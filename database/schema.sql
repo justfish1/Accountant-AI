@@ -585,3 +585,20 @@ group by a.organization_id,a.company_id,a.id,a.code,a.name,a.account_type;
 
 revoke all on public.trial_balance from anon,authenticated;
 grant select on public.trial_balance to authenticated;
+
+
+-- Posted-only general ledger read model; invoker security preserves base-table RLS.
+create or replace view public.general_ledger
+with (security_invoker=true)
+as
+select je.organization_id,je.company_id,je.id as journal_entry_id,je.entry_number,
+  je.entry_date,je.description as entry_description,je.status,
+  l.id as line_id,l.line_number,l.account_id,a.code as account_code,a.name as account_name,
+  l.description as line_description,l.debit,l.credit
+from public.journal_entries je
+join public.journal_entry_lines l on l.journal_entry_id=je.id and l.company_id=je.company_id
+join public.accounts a on a.id=l.account_id and a.company_id=l.company_id
+where je.status='posted';
+
+revoke all on public.general_ledger from anon,authenticated;
+grant select on public.general_ledger to authenticated;
