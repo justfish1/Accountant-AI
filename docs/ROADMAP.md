@@ -32,7 +32,7 @@
 - [ ] Reversal approval/posting end-to-end database integration tests.
 - [x] Posted-only income statement and balance sheet database RPCs and API routes; balance sheet includes current earnings.
 - [ ] Cash flow statement (requires a reviewed cash-flow classification model).
-- [ ] Period close/reopen controls and permissions.
+- [x] Owner/admin-only period close and reason-required reopen RPCs, with audit events and a close guard for unresolved draft/approved entries.
 
 ## Phase 3 — Documents and AI assistance
 - [ ] Document upload and metadata.
@@ -52,4 +52,4 @@
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, and posted-only reporting views. Security advisors previously returned no lints; rerun them after subsequent database changes.
 
-The journal workflow, reversal, and financial statement SQL are now recorded in the repository as additive source files. Income statement and balance sheet API routes and automated request/aggregation tests have been added; their GitHub Actions checks are running. The reversal API route and request-validation tests have been added; its GitHub Actions checks are currently running. The original hosted project was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. GitHub Actions backend checks have passed through the general-ledger milestone. No live customer data has been inserted. The application is not deployed, and no paid infrastructure should be provisioned without explicit approval.
+The journal workflow, reversal, financial statement, and period-control SQL are now recorded in the repository as additive source files. Period close/reopen API routes and request-validation tests have been added; their GitHub Actions checks are running. Income statement and balance sheet API routes and automated request/aggregation tests have been added; their GitHub Actions checks are running. The reversal API route and request-validation tests have been added; its GitHub Actions checks are currently running. The original hosted project was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. GitHub Actions backend checks have passed through the general-ledger milestone. No live customer data has been inserted. The application is not deployed, and no paid infrastructure should be provisioned without explicit approval.
