@@ -18,9 +18,10 @@ export default function Dashboard({ email }: { email: string }) {
   async function api(path: string, token: string, init?: RequestInit) {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL;
     if (!base) throw new Error("رابط API غير مضبوط في إعدادات الواجهة.");
-    const response = await fetch(base.replace(/\/$/, "") + path, {
-      ...init, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(init?.headers || {}) }, cache: "no-store",
-    });
+    const headers = new Headers(init?.headers);
+    headers.set("Content-Type", "application/json");
+    headers.set("Authorization", "Bearer " + token);
+    const response = await fetch(base.replace(/\/$/, "") + path, { ...init, headers, cache: "no-store" });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.detail || "تعذر الاتصال بالخدمة.");
     return body;
