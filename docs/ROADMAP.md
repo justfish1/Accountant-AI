@@ -15,7 +15,8 @@
 - [x] Organization creation and membership-scoped organization listing.
 - [x] Company creation with owner/admin authorization.
 - [x] Account and accounting-period list/create APIs and secure database RPCs.
-- [ ] Membership invitations and role administration.
+- [x] Organization member listing, role changes, and member removal through restricted owner/admin RPCs with audit events.
+- [ ] Email invitations and invitation acceptance flow (requires a secure Auth Admin integration).
 - [ ] Hosted tenant-isolation and RLS integration tests.
 
 ## Phase 2 — Accounting core
@@ -52,4 +53,4 @@
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, and posted-only reporting views. Security advisors previously returned no lints; rerun them after subsequent database changes.
 
-The journal workflow, reversal, financial statement, and period-control SQL are now recorded in the repository as additive source files. Period close/reopen API routes and request-validation tests have been added; their GitHub Actions checks are running. Income statement and balance sheet API routes and automated request/aggregation tests have been added; their GitHub Actions checks are running. The reversal API route and request-validation tests have been added; its GitHub Actions checks are currently running. The original hosted project was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. GitHub Actions backend checks have passed through the general-ledger milestone. No live customer data has been inserted. The application is not deployed, and no paid infrastructure should be provisioned without explicit approval.
+The journal workflow, reversal, financial statement, period-control, and membership-administration SQL are now recorded in the repository as additive source files. Member listing/role/removal API routes and tests have been added; their GitHub Actions checks are running. Period close/reopen API routes and request-validation tests have been added; their GitHub Actions checks are running. Income statement and balance sheet API routes and automated request/aggregation tests have been added; their GitHub Actions checks are running. The reversal API route and request-validation tests have been added; its GitHub Actions checks are currently running. The original hosted project was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. GitHub Actions backend checks have passed through the general-ledger milestone. No live customer data has been inserted. The application is not deployed, and no paid infrastructure should be provisioned without explicit approval.
