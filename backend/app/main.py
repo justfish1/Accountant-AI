@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.config import get_settings
 from app.core.security import get_current_user
 from app.domain.journal import JournalLine, validate_journal_lines
+from app.agents.contracts import AgentRouteRequest
+from app.agents.routing import route_request
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
@@ -705,3 +707,12 @@ def list_journal_entries(
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid journal service response")
     return {"journal_entries": rows, "limit": limit}
+
+
+@app.post("/v1/ai/route", tags=["ai"], response_model=None)
+def route_ai_request(
+    payload: AgentRouteRequest, user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    """Classify an authenticated request locally; no model call or side effect occurs."""
+    result = route_request(payload.message)
+    return result.model_dump(mode="json")
