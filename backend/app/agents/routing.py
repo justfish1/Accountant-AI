@@ -1,0 +1,77 @@
+import re
+
+from app.agents.contracts import ActionRisk, AgentName, AgentRouteResponse
+
+
+_RULES: tuple[tuple[AgentName, str, tuple[str, ...]], ...] = (
+    (AgentName.tax, "tax", ("ضريبة", "ضرائب", "ضريبي", "vat", "tax", "e-invoice", "فاتورة إلكترونية")),
+    (AgentName.cost_accounting, "cost_accounting", ("تكلفة", "تكاليف", "مراكز تكلفة", "cost", "costing", "variance")),
+    (AgentName.audit_controls, "audit_controls", ("مراجعة", "تدقيق", "احتيال", "تلاعب", "audit", "fraud", "control")),
+    (AgentName.inventory_procurement, "inventory_procurement", ("مخزون", "مخازن", "مشتريات", "مورد", "inventory", "procurement", "stock")),
+    (AgentName.sales_receivables, "sales_receivables", ("مبيعات", "عميل", "عملاء", "تحصيل", "sales", "receivable", "customer")),
+    (AgentName.payroll, "payroll", ("مرتبات", "رواتب", "أجور", "payroll", "salary", "wages")),
+    (AgentName.fixed_assets, "fixed_assets", ("أصول ثابتة", "إهلاك", "اهلاك", "بيع أصل", "fixed asset", "depreciation")),
+    (AgentName.treasury_banking, "treasury_banking", ("بنك", "بنوك", "خزينة", "نقدية", "تحويل", "bank", "treasury", "cash")),
+    (AgentName.management_reporting, "management_reporting", ("موازنة", "ميزانية تقديرية", "تدفقات نقدية", "تحليل مالي", "budget", "forecast", "cash flow", "financial analysis")),
+    (AgentName.financial_accounting, "financial_accounting", ("قيد", "قيود", "دفتر الأستاذ", "ميزان مراجعة", "قائمة الدخل", "ميزانية عمومية", "journal", "ledger", "trial balance", "income statement", "balance sheet")),
+)
+
+_HIGH_IMPACT = (
+    "تحويل بنكي", "تحويل أموال", "صرف رواتب", "دفع رواتب", "تقديم الإقرار",
+    "إقرار ضريبي نهائي", "إقفال الفترة", "إقفال السنة", "ترحيل القيد", "اعتماد القيد",
+    "bank transfer", "wire transfer", "pay payroll", "disburse", "submit tax return",
+    "file tax return", "close period", "close books", "post journal", "approve journal",
+)
+
+
+def _contains(text: str, phrase: str) -> bool:
+    # Arabic terms are matched as substrings; English terms use word boundaries
+    # unless they contain punctuation/whitespace, in which case substring is safer.
+    if any("\u0600" <= char <= "\u06ff" for char in phrase):
+        return phrase in text
+    if phrase.replace(" ", "").isalpha():
+        return re.search(r"\b" + re.escape(phrase) + r"\b", text) is not None
+    return phrase in text
+
+
+def route_request(message: str) -> AgentRouteResponse:
+    normalized = " ".join(message.casefold().split())
+    if any(_contains(normalized, phrase) for phrase in _HIGH_IMPACT):
+        return AgentRouteResponse(
+            agent=AgentName.orchestrator,
+            risk=ActionRisk.human_approval_required,
+            matched_topics=["high_impact_action"],
+            explanation="الطلب قد يتضمن إجراءً ماليًا أو نظاميًا حساسًا؛ يلزم تحديد الصلاحية وموافقة بشرية صريحة. لم يتم تنفيذ أي إجراء.",
+        )
+
+    matches: list[tuple[int, AgentName, str]] = []
+    for agent, topic, phrases in _RULES:
+        score = sum(1 for phrase in phrases if _contains(normalized, phrase))
+        if score:
+            matches.append((score, agent, topic))
+
+    if not matches:
+        return AgentRouteResponse(
+            agent=AgentName.orchestrator,
+            risk=ActionRisk.read_only,
+            explanation="لم تتحدد مهمة تخصصية بوضوح. يلزم توضيح المطلوب قبل توجيهه إلى وكيل متخصص.",
+        )
+
+    matches.sort(key=lambda item: item[0], reverse=True)
+    best_score = matches[0][0]
+    best = [item for item in matches if item[0] == best_score]
+    if len(best) > 1:
+        return AgentRouteResponse(
+            agent=AgentName.orchestrator,
+            risk=ActionRisk.read_only,
+            matched_topics=[item[2] for item in best],
+            explanation="الطلب يشمل أكثر من تخصص بدرجة متساوية؛ يلزم تقسيمه أو توضيح الأولوية قبل المعالجة.",
+        )
+
+    _, agent, topic = best[0]
+    return AgentRouteResponse(
+        agent=agent,
+        risk=ActionRisk.draft_only,
+        matched_topics=[topic],
+        explanation="تم تحديد التخصص مبدئيًا بواسطة قواعد محلية ثابتة. هذا توجيه فقط وليس رأيًا محاسبيًا أو تنفيذًا لأي عملية.",
+    )
