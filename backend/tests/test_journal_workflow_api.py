@@ -94,3 +94,46 @@ def test_post_journal_entry_calls_rpc(monkeypatch):
         teardown_user()
     assert response.status_code==200
     assert captured["url"].endswith("/rest/v1/rpc/post_journal_entry")
+
+
+
+def test_create_journal_reversal_calls_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "entry_id": "reversal-1", "status": "draft",
+            "reversal_of_entry_id": "entry-1", "line_count": 2,
+            "total_debit": 125, "total_credit": 125,
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/journal-entries/entry-1/reverse",
+            json={"period_id": "period-2", "reversal_date": "2026-02-01",
+                  "description": "Reverse incorrect posting"},
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 201
+    assert captured["url"].endswith("/rest/v1/rpc/create_journal_reversal")
+    assert captured["json"]["p_original_entry_id"] == "entry-1"
+    assert captured["json"]["p_reversal_date"] == "2026-02-01"
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+
+
+def test_create_journal_reversal_requires_period_and_date(monkeypatch):
+    setup_user(monkeypatch)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/journal-entries/entry-1/reverse",
+            json={"description": "Missing period and date"},
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 422
