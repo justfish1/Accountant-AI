@@ -1,0 +1,27 @@
+# ACCOUNTANT AI Web
+
+Next.js 16 App Router frontend with Arabic RTL layout and Supabase Auth.
+
+## Local setup
+
+1. Copy `.env.example` to `.env.local`.
+2. Set the Supabase project URL and **publishable** key only.
+3. Set `NEXT_PUBLIC_API_BASE_URL` to the FastAPI origin.
+4. From this folder run `npm install`, then `npm run dev`.
+
+## Supabase Auth email confirmation
+
+The signup form redirects to `/auth/confirm`. Configure the Supabase Confirm signup email template to use a token-hash URL:
+
+    {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email
+
+Add local and production frontend URLs to Supabase Auth redirect URL allowlists. Configure the deployed frontend origin in the API's `FRONTEND_ORIGINS` setting.
+
+## Current UI scope
+
+- Email/password sign-in and signup.
+- Protected dashboard using verified Supabase claims and cookie-based SSR sessions.
+- Organization list/create and company list/create.
+- Responsive Arabic RTL shell.
+
+Accounting screens are intentionally marked as upcoming until connected to their verified APIs. This is a development foundation, not production-ready accounting software.
