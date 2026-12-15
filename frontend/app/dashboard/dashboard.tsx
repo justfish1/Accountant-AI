@@ -51,6 +51,9 @@ export default function Dashboard({ email }: { email: string }) {
   const [creating, setCreating] = useState(false);
   const [orgName, setOrgName] = useState("");
   const [companyName, setCompanyName] = useState("");
+  const [members, setMembers] = useState<{ user_id: string; role: string; created_at: string }[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState("");
 
   async function api(path: string, token: string, init?: RequestInit) {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -82,6 +85,17 @@ export default function Dashboard({ email }: { email: string }) {
     setLine2Account(accountRows[1]?.id || accountRows[0]?.id || "");
   }
 
+  async function loadMembers(orgId: string, token: string) {
+    setMembersLoading(true); setMembersError("");
+    try {
+      const result = await api("/v1/organizations/" + orgId + "/members", token);
+      setMembers((result.members || []) as { user_id: string; role: string; created_at: string }[]);
+    } catch (e) {
+      setMembers([]);
+      setMembersError(e instanceof Error ? e.message : "لا يمكن عرض أعضاء المؤسسة. يلزم أن تكون مالكاً أو مسؤولاً.");
+    } finally { setMembersLoading(false); }
+  }
+
   async function loadCompanies(orgId: string, token: string) {
     const result = await api("/v1/organizations/" + orgId + "/companies", token);
     const rows = (result.companies || []) as Company[];
@@ -103,7 +117,7 @@ export default function Dashboard({ email }: { email: string }) {
       setOrganizations(orgs);
       const active = orgs.find(o => o.organization_id === selectedOrg)?.organization_id || orgs[0]?.organization_id || "";
       setSelectedOrg(active);
-      if (active) await loadCompanies(active, data.session.access_token); else setCompanies([]);
+      if (active) await Promise.all([loadCompanies(active, data.session.access_token), loadMembers(active, data.session.access_token)]); else { setCompanies([]); setMembers([]); }
     } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع."); }
     finally { setLoading(false); }
   }
@@ -115,8 +129,34 @@ export default function Dashboard({ email }: { email: string }) {
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
-      await loadCompanies(orgId, data.session.access_token);
+      await Promise.all([loadCompanies(orgId, data.session.access_token), loadMembers(orgId, data.session.access_token)]);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الشركات."); }
+  }
+
+  async function changeMemberRole(targetUserId: string, role: string) {
+    if (!selectedOrg) return;
+    setCreating(true); setMembersError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await api("/v1/organizations/" + selectedOrg + "/members/" + targetUserId + "/role", data.session.access_token, {
+        method: "PATCH", body: JSON.stringify({ role }),
+      });
+      await loadMembers(selectedOrg, data.session.access_token);
+    } catch (e) { setMembersError(e instanceof Error ? e.message : "تعذر تحديث صلاحية العضو."); }
+    finally { setCreating(false); }
+  }
+
+  async function removeMember(targetUserId: string) {
+    if (!selectedOrg || !window.confirm("هل تريد إزالة هذا العضو من المؤسسة؟")) return;
+    setCreating(true); setMembersError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await api("/v1/organizations/" + selectedOrg + "/members/" + targetUserId, data.session.access_token, { method: "DELETE" });
+      await loadMembers(selectedOrg, data.session.access_token);
+    } catch (e) { setMembersError(e instanceof Error ? e.message : "تعذر إزالة العضو."); }
+    finally { setCreating(false); }
   }
 
   async function createOrganization(event: FormEvent<HTMLFormElement>) {
@@ -320,6 +360,24 @@ export default function Dashboard({ email }: { email: string }) {
           <form className="inline-create" onSubmit={createCompany}><input value={companyName} onChange={e => setCompanyName(e.target.value)} minLength={2} required placeholder="اسم الشركة الجديدة" /><button disabled={creating}>{creating ? "..." : "إضافة شركة"}</button></form>
         </div>
       </div> : <div className="empty-state"><h3>لم تنشئ مؤسسة بعد</h3><p>أنشئ مؤسستك الأولى لبدء إعداد الشركات والحسابات.</p></div>}
+      {!loading && selectedOrg && <section className="accounting-workspace">
+        <div className="section-heading"><div><h2>إدارة أعضاء المؤسسة</h2><p>إدارة الصلاحيات وإزالة الأعضاء. الدعوات عبر البريد الإلكتروني ستضاف في مرحلة لاحقة.</p></div><span className="count">{members.length} عضو</span></div>
+        <div className="company-panel">
+          {membersLoading ? <div className="mini-empty">جارٍ تحميل الأعضاء...</div> : membersError ? <div className="mini-empty">{membersError}</div> : members.length ? <div className="account-table">
+            <div className="account-table-head"><span>معرّف المستخدم</span><span>الصلاحية</span><span>الإجراء</span></div>
+            {members.map(member => <div className="account-table-row" key={member.user_id}>
+              <strong title={member.user_id}>{member.user_id.slice(0, 8)}…</strong>
+              <span>{member.role === "owner" ? "مالك" : member.role === "admin" ? "مسؤول" : member.role === "accountant" ? "محاسب" : member.role === "approver" ? "معتمد" : member.role === "auditor" ? "مراجع" : member.role}</span>
+              <small>{member.role === "owner" ? "المالك محمي" : (organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || (organizations.find(o => o.organization_id === selectedOrg)?.role === "admin" && member.role !== "admin")) ? <select aria-label="تغيير صلاحية العضو" disabled={creating} value={member.role} onChange={e => void changeMemberRole(member.user_id, e.target.value)}>
+                <option value="accountant">محاسب</option><option value="approver">معتمد</option><option value="auditor">مراجع</option>{organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" && <option value="admin">مسؤول</option>}
+              </select> : "—"}
+              {member.role !== "owner" && (organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || (organizations.find(o => o.organization_id === selectedOrg)?.role === "admin" && member.role !== "admin")) && <button type="button" className="period-action" disabled={creating} onClick={() => void removeMember(member.user_id)}>إزالة</button>}
+              </small>
+            </div>)}
+          </div> : <div className="mini-empty">لا يوجد أعضاء لعرضهم، أو لا تملك صلاحية إدارة الأعضاء.</div>}
+          {(organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || organizations.find(o => o.organization_id === selectedOrg)?.role === "admin") && <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>تحديث قائمة الأعضاء</button>}
+        </div>
+      </section>}
       {!loading && selectedCompany && <section className="accounting-workspace">
         <div className="section-heading"><div><h2>دليل الحسابات</h2><p>الحسابات المسجلة للشركة المحددة</p></div><span className="count">{accounts.length} حساب</span></div>
         <div className="accounting-grid">
