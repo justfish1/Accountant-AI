@@ -17,7 +17,7 @@
 - [x] Account and accounting-period list/create APIs and secure database RPCs.
 - [x] Organization member listing, role changes, and member removal through restricted owner/admin RPCs with audit events.
 - [ ] Email invitations and invitation acceptance flow (requires a secure Auth Admin integration).
-- [x] Live catalog review: all nine exposed application tables have RLS and membership-scoped SELECT policies; see docs/TENANT_ISOLATION_REVIEW.md.
+- [x] Live catalog review: all exposed application tables have RLS and membership-scoped SELECT policies; see docs/TENANT_ISOLATION_REVIEW.md.
 - [ ] Automated cross-tenant isolation tests using two synthetic identities (direct Data API and RPC coverage).
 
 ## Phase 2 — Accounting core
@@ -40,9 +40,12 @@
 - [x] Define safe multi-agent orchestration, specialist roles, evidence requirements, approval gates, and provider/privacy constraints (docs/AI_AGENT_ORCHESTRATION.md).
 - [x] Typed agent contracts and deterministic local intent routing endpoint (no external model provider).
 - [x] Bilingual high-impact action gate for payment/transfer, payroll, tax filing, journal posting/approval, and period close; 74 backend tests passed in GitHub Actions.
-- [x] Secure document intake architecture and threat model documented (docs/DOCUMENT_INTAKE_DESIGN.md); no bucket or table provisioned.
-- [x] Local document upload-intent validation contract (PDF/JPEG/PNG allowlist, path-safe display filename, type/extension consistency, size bound, strict input fields); 83 backend tests passed in GitHub Actions.
-- [ ] Document upload authorization, metadata persistence, and private Storage policies.
+- [x] Secure document intake architecture and threat model documented (docs/DOCUMENT_INTAKE_DESIGN.md).
+- [x] Local document upload-intent validation contract (PDF/JPEG/PNG allowlist, path-safe display filename, type/extension consistency, size bound, strict input fields).
+- [x] Tenant-scoped source_documents table, RLS, role-gated metadata creation RPC, audit event, and journal source-document tenant foreign key applied to development Supabase.
+- [x] Authenticated metadata create/list API; no file upload is performed; backend CI passed with 88 tests (run 49649966300).
+- [ ] Private Storage bucket, tenant-aware Storage policies, and upload authorization.
+- [ ] Server-side file verification, malware scanning, and quarantine workflow.
 - [ ] OCR and extraction pipeline.
 - [ ] AI journal suggestions with evidence, confidence, and human review.
 - [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
@@ -66,10 +69,10 @@
 
 ## Current status and limitations
 
-The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, and posted-only reporting views. Security advisors previously returned no lints; rerun them after subsequent database changes.
+The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, and source-document metadata. Security advisors returned no issues after the source-document changes.
 
-The repository contains additive SQL source files for journal workflows, reversal, financial statements, period controls, and membership administration. The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, journal draft creation, journal approval/posting queue, reversal draft form, income statement/balance sheet reports, and member management. Frontend typecheck/build workflows have passed for the implemented screens. Backend CI passed with 83 tests after adding the document metadata preflight contract (run 49649411063). No frontend deployment has been performed.
+The repository contains additive SQL source files for journal workflows, reversal, financial statements, period controls, membership administration, and document intake. The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, journal draft creation, journal approval/posting queue, reversal draft form, income statement/balance sheet reports, and member management. Frontend typecheck/build workflows have passed for the implemented screens. Backend CI passed with 88 tests after adding the authenticated document metadata API (run 49649966300). No frontend deployment has been performed.
 
-The document intake architecture and local metadata validation are in place, but no document table, Storage bucket, Storage policy, upload endpoint, OCR worker, or external AI provider has been provisioned. Supabase Storage documentation confirms Storage access is controlled separately through RLS on storage.objects; these policies must be designed and tested independently from application-table RLS. No Storage resource has been created or charged.
+Document metadata can now be registered and listed through authenticated API routes. The metadata creation RPC derives organization identity from the company and caller membership, restricts creation to owner/admin/accountant, logs an audit event, and keeps payroll-support metadata restricted to those same roles. Direct table writes remain denied. The endpoint does not upload file bytes. No Storage bucket, Storage policy, file verification, OCR worker, or external AI provider has been provisioned.
 
-A live Supabase catalog review verified RLS on all nine exposed application tables and membership-scoped SELECT policies; security checks returned no issues at the time of review. This does not replace two-identity end-to-end isolation tests. The hosted database was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
+A live Supabase catalog review verified RLS and membership-scoped policies on the exposed application tables. This does not replace two-identity end-to-end isolation tests. The hosted database was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
