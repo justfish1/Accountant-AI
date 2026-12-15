@@ -13,8 +13,8 @@ from app.domain.journal import JournalLine, validate_journal_lines
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
-    version="0.5.0",
-    description="API foundation, authenticated organization management, and deterministic accounting validation.",
+    version="0.6.0",
+    description="Multi-tenant accounting API with controlled journal workflows and posted-only financial reports. Development environment only.",
 )
 
 _cors_origins = [origin.strip() for origin in (get_settings().frontend_origins or "").split(",") if origin.strip()]
@@ -70,8 +70,8 @@ def health_check() -> dict[str, str]:
 def root() -> dict[str, str]:
     return {
         "name": "ACCOUNTANT AI",
-        "status": "foundation",
-        "message": "Accounting functionality is not yet enabled.",
+        "status": "development",
+        "message": "Accounting APIs are under active development; do not use for production books or statutory filings.",
     }
 
 
