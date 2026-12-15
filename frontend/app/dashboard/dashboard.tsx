@@ -328,14 +328,26 @@ export default function Dashboard({ email }: { email: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الميزانية العمومية."); }
   }
 
-  const debitCents = journalLines.reduce((sum, line) => sum + Math.round((Number(line.debit) || 0) * 100), 0);
-  const creditCents = journalLines.reduce((sum, line) => sum + Math.round((Number(line.credit) || 0) * 100), 0);
-  const journalLinesValid = journalLines.length >= 2 && journalLines.every(line =>
-    Boolean(line.accountId) &&
-    ((Number(line.debit) > 0 && Number(line.credit) === 0) ||
-      (Number(line.credit) > 0 && Number(line.debit) === 0))
-  );
-  const journalBalanced = debitCents > 0 && debitCents === creditCents && journalLinesValid;
+  function decimalToUnits(value: string): bigint | null {
+    if (!/^\\d+(?:\\.\\d{1,4})?$/.test(value)) return null;
+    const [whole, fraction = ""] = value.split(".");
+    try { return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, "0")); }
+    catch { return null; }
+  }
+  const debitUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.debit) ?? 0n), 0n);
+  const creditUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.credit) ?? 0n), 0n);
+  const journalLinesValid = journalLines.length >= 2 && journalLines.every(line => {
+    const debit = decimalToUnits(line.debit);
+    const credit = decimalToUnits(line.credit);
+    return Boolean(line.accountId) && debit !== null && credit !== null &&
+      ((debit > 0n && credit === 0n) || (credit > 0n && debit === 0n));
+  });
+  const journalBalanced = debitUnits > 0n && debitUnits === creditUnits && journalLinesValid;
+  function formatJournalUnits(units: bigint): string {
+    const whole = units / 10000n;
+    const fraction = (units % 10000n).toString().padStart(4, "0");
+    return whole.toString() + "." + fraction;
+  }
   function updateJournalLine(index: number, patch: Partial<JournalLineDraft>) {
     setJournalLines(lines => lines.map((line, i) => i === index ? { ...line, ...patch } : line));
   }
@@ -435,12 +447,12 @@ export default function Dashboard({ email }: { email: string }) {
               {journalLines.map((line, index) => <div className="journal-line" key={index}>
                 <strong>السطر {index + 1}</strong>
                 <select aria-label={"حساب السطر " + (index + 1)} value={line.accountId} onChange={e => updateJournalLine(index, { accountId: e.target.value })}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select>
-                <input aria-label={"مدين السطر " + (index + 1)} type="number" min="0" step="0.01" value={line.debit} onChange={e => updateJournalLine(index, { debit: e.target.value, credit: e.target.value === "0" ? line.credit : "0" })} />
-                <input aria-label={"دائن السطر " + (index + 1)} type="number" min="0" step="0.01" value={line.credit} onChange={e => updateJournalLine(index, { credit: e.target.value, debit: e.target.value === "0" ? line.debit : "0" })} />
+                <input aria-label={"مدين السطر " + (index + 1)} type="number" min="0" step="0.0001" value={line.debit} onChange={e => updateJournalLine(index, { debit: e.target.value, credit: e.target.value === "0" ? line.credit : "0" })} />
+                <input aria-label={"دائن السطر " + (index + 1)} type="number" min="0" step="0.0001" value={line.credit} onChange={e => updateJournalLine(index, { credit: e.target.value, debit: e.target.value === "0" ? line.debit : "0" })} />
                 <button type="button" className="outline-button" disabled={journalLines.length <= 2} onClick={() => removeJournalLine(index)} aria-label={"حذف السطر " + (index + 1)}>حذف</button>
               </div>)}
               <button type="button" className="outline-button" disabled={journalLines.length >= 500} onClick={addJournalLine}>+ إضافة سطر</button>
-              <p className="field-hint">إجمالي المدين: {(debitCents / 100).toFixed(2)} · إجمالي الدائن: {(creditCents / 100).toFixed(2)} — {journalBalanced ? "القيد متوازن وجاهز للحفظ كمسودة" : "أدخل قيمة واحدة لكل سطر واجعل الطرفين متساويين."}</p>
+              <p className="field-hint">إجمالي المدين: {formatJournalUnits(debitUnits)} · إجمالي الدائن: {formatJournalUnits(creditUnits)} — {journalBalanced ? "القيد متوازن وجاهز للحفظ كمسودة" : "أدخل قيمة واحدة لكل سطر واجعل الطرفين متساويين."}</p>
               <button className="primary-button" disabled={creating || !entryDate || !journalBalanced}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
             </form>}
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
