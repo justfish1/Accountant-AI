@@ -4,11 +4,19 @@ import { createClient } from "@/lib/supabase/client";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string; default_locale?: string } };
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
+type TrialBalanceRow = { account_code: string; account_name: string; total_debit: string; total_credit: string; debit_balance: string; credit_balance: string };
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedOrg, setSelectedOrg] = useState("");
+  const [selectedCompany, setSelectedCompany] = useState("");
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [trialBalance, setTrialBalance] = useState<TrialBalanceRow[]>([]);
+  const [accountCode, setAccountCode] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [accountType, setAccountType] = useState("asset");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -27,9 +35,23 @@ export default function Dashboard({ email }: { email: string }) {
     return body;
   }
 
+  async function loadCompanyData(companyId: string, token: string) {
+    const [accountResult, balanceResult] = await Promise.all([
+      api("/v1/companies/" + companyId + "/accounts", token),
+      api("/v1/companies/" + companyId + "/trial-balance", token),
+    ]);
+    setAccounts(accountResult.accounts || []);
+    setTrialBalance(balanceResult.trial_balance || []);
+  }
+
   async function loadCompanies(orgId: string, token: string) {
     const result = await api("/v1/organizations/" + orgId + "/companies", token);
-    setCompanies(result.companies || []);
+    const rows = (result.companies || []) as Company[];
+    setCompanies(rows);
+    const active = rows.some(c => c.id === selectedCompany) ? selectedCompany : rows[0]?.id || "";
+    setSelectedCompany(active);
+    if (active) await loadCompanyData(active, token);
+    else { setAccounts([]); setTrialBalance([]); }
   }
 
   async function load() {
@@ -83,6 +105,31 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setCreating(false); }
   }
 
+  async function selectCompany(companyId: string) {
+    setSelectedCompany(companyId); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await loadCompanyData(companyId, data.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل بيانات الشركة."); }
+  }
+
+  async function createAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedOrg || !selectedCompany) return;
+    setCreating(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/accounts", data.session.access_token, {
+        method: "POST", body: JSON.stringify({ code: accountCode, name: accountName, account_type: accountType }),
+      });
+      setAccountCode(""); setAccountName("");
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء الحساب."); }
+    finally { setCreating(false); }
+  }
+
   async function signOut() {
     await createClient().auth.signOut();
     window.location.href = "/login";
@@ -106,10 +153,31 @@ export default function Dashboard({ email }: { email: string }) {
       {loading ? <div className="empty-state">جارٍ تحميل بيانات حسابك...</div> : organizations.length ? <div className="org-layout">
         <div className="org-list">{organizations.map(org => <button key={org.organization_id} onClick={() => void selectOrganization(org.organization_id)} className={"org-card " + (selectedOrg === org.organization_id ? "org-active" : "")}><span className="org-avatar">{(org.organizations?.name || "م").slice(0, 1)}</span><span><strong>{org.organizations?.name || "مؤسسة"}</strong><small>{org.role === "owner" ? "مالك" : org.role}</small></span><b>›</b></button>)}</div>
         <div className="company-panel"><div className="section-heading compact"><div><h3>الشركات</h3><p>الشركات التابعة للمؤسسة المحددة</p></div><span className="count">{companies.length}</span></div>
-          {companies.length ? <div className="company-list">{companies.map(company => <div className="company-row" key={company.id}><span className="company-icon">▦</span><div><strong>{company.legal_name}</strong><small>{company.country_code} · {company.base_currency}</small></div><span className="active-tag">مضافة</span></div>)}</div> : <div className="mini-empty">لا توجد شركات مضافة لهذه المؤسسة بعد.</div>}
+          {companies.length ? <div className="company-list">{companies.map(company => <button type="button" className={"company-row company-choice " + (selectedCompany === company.id ? "company-selected" : "")} key={company.id} onClick={() => void selectCompany(company.id)}><span className="company-icon">▦</span><div><strong>{company.legal_name}</strong><small>{company.country_code} · {company.base_currency}</small></div><span className="active-tag">{selectedCompany === company.id ? "محددة" : "اختيار"}</span></button>)}</div> : <div className="mini-empty">لا توجد شركات مضافة لهذه المؤسسة بعد.</div>}
           <form className="inline-create" onSubmit={createCompany}><input value={companyName} onChange={e => setCompanyName(e.target.value)} minLength={2} required placeholder="اسم الشركة الجديدة" /><button disabled={creating}>{creating ? "..." : "إضافة شركة"}</button></form>
         </div>
       </div> : <div className="empty-state"><h3>لم تنشئ مؤسسة بعد</h3><p>أنشئ مؤسستك الأولى لبدء إعداد الشركات والحسابات.</p></div>}
+      {!loading && selectedCompany && <section className="accounting-workspace">
+        <div className="section-heading"><div><h2>دليل الحسابات</h2><p>الحسابات المسجلة للشركة المحددة</p></div><span className="count">{accounts.length} حساب</span></div>
+        <div className="accounting-grid">
+          <div className="company-panel">
+            {accounts.length ? <div className="account-table"><div className="account-table-head"><span>الكود</span><span>اسم الحساب</span><span>النوع</span></div>{accounts.map(account => <div className="account-table-row" key={account.id}><strong>{account.code}</strong><span>{account.name}</span><small>{account.account_type}</small></div>)}</div> : <div className="mini-empty">دليل الحسابات فارغ حالياً. أضف أول حساب.</div>}
+            <form className="account-create" onSubmit={createAccount}>
+              <h3>إضافة حساب جديد</h3>
+              <div className="account-form-grid">
+                <input value={accountCode} onChange={e => setAccountCode(e.target.value)} required placeholder="كود الحساب" />
+                <input value={accountName} onChange={e => setAccountName(e.target.value)} minLength={1} required placeholder="اسم الحساب" />
+                <select value={accountType} onChange={e => setAccountType(e.target.value)}><option value="asset">أصول</option><option value="liability">التزامات</option><option value="equity">حقوق ملكية</option><option value="revenue">إيرادات</option><option value="expense">مصروفات</option></select>
+                <button className="primary-button" disabled={creating}>{creating ? "جارٍ الحفظ..." : "حفظ الحساب"}</button>
+              </div>
+            </form>
+          </div>
+          <div className="company-panel">
+            <div className="section-heading compact"><div><h3>ميزان المراجعة</h3><p>أرصدة القيود المرحلة فقط</p></div><span className="count">{trialBalance.length} بند</span></div>
+            {trialBalance.length ? <div className="account-table"><div className="balance-head"><span>الحساب</span><span>مدين</span><span>دائن</span></div>{trialBalance.map(row => <div className="balance-row" key={row.account_code}><span><strong>{row.account_code}</strong><small>{row.account_name}</small></span><b>{row.debit_balance}</b><b>{row.credit_balance}</b></div>)}</div> : <div className="mini-empty">لا توجد قيود مرحلة لعرض أرصدة بعد.</div>}
+          </div>
+        </div>
+      </section>}
       {!loading && <form className="create-org" onSubmit={createOrganization}><label>إنشاء مؤسسة جديدة</label><div><input value={orgName} onChange={e => setOrgName(e.target.value)} minLength={2} required placeholder="مثال: شركة النور للاستثمار" /><button className="primary-button" disabled={creating}>{creating ? "جارٍ الإنشاء..." : "إنشاء مؤسسة"}</button></div></form>}
       <footer>ACCOUNTANT AI <span>·</span> منصة قيد التطوير — لا تستخدم بيانات مالية حقيقية حالياً</footer>
     </section>
