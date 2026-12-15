@@ -15,6 +15,7 @@ type JournalLineDraft = { accountId: string; debit: string; credit: string };
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [currentUserId, setCurrentUserId] = useState("");
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedOrg, setSelectedOrg] = useState("");
   const [selectedCompany, setSelectedCompany] = useState("");
@@ -155,6 +156,7 @@ export default function Dashboard({ email }: { email: string }) {
       const supabase = createClient();
       const { data, error: sessionError } = await supabase.auth.getSession();
       if (sessionError || !data.session) throw new Error("انتهت الجلسة. سجّل الدخول مرة أخرى.");
+      setCurrentUserId(data.session.user.id);
       const result = await api("/v1/organizations", data.session.access_token);
       const orgs = (result.organizations || []) as Organization[];
       setOrganizations(orgs);
@@ -376,6 +378,12 @@ export default function Dashboard({ email }: { email: string }) {
     try { return BigInt(whole) * BigInt(10000) + BigInt(fraction.padEnd(4, "0")); }
     catch { return null; }
   }
+  const currentRole = organizations.find(org => org.organization_id === selectedOrg)?.role || "";
+  const canManageAccounting = ["owner", "admin", "accountant"].includes(currentRole);
+  const canApproveEntries = ["owner", "admin", "approver"].includes(currentRole);
+  const canPostEntries = ["owner", "admin", "accountant"].includes(currentRole);
+  const canManagePeriods = ["owner", "admin"].includes(currentRole);
+
   const debitUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.debit) ?? BigInt(0)), BigInt(0));
   const creditUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.credit) ?? BigInt(0)), BigInt(0));
   const journalLinesValid = journalLines.length >= 2 && journalLines.every(line => {
@@ -453,7 +461,7 @@ export default function Dashboard({ email }: { email: string }) {
         <div className="accounting-grid">
           <div className="company-panel">
             {accounts.length ? <div className="account-table"><div className="account-table-head"><span>الكود</span><span>اسم الحساب</span><span>النوع</span></div>{accounts.map(account => <div className="account-table-row" key={account.id}><strong>{account.code}</strong><span>{account.name}</span><small>{account.account_type}</small></div>)}</div> : <div className="mini-empty">دليل الحسابات فارغ حالياً. أضف أول حساب.</div>}
-            <form className="account-create" onSubmit={createAccount}>
+            {canManageAccounting && <form className="account-create" onSubmit={createAccount}>
               <h3>إضافة حساب جديد</h3>
               <div className="account-form-grid">
                 <input value={accountCode} onChange={e => setAccountCode(e.target.value)} required placeholder="كود الحساب" />
@@ -492,16 +500,16 @@ export default function Dashboard({ email }: { email: string }) {
         <div className="accounting-grid">
           <div className="company-panel">
             <div className="section-heading compact"><div><h3>الفترات المحاسبية</h3><p>الفترة المفتوحة فقط تقبل القيود الجديدة</p></div></div>
-            {periods.length ? periods.map(period => <div className="period-row" key={period.id}><span><strong>{period.name}</strong><small>{period.starts_on} — {period.ends_on}</small></span><b className={period.status === "open" ? "period-open" : "period-closed"}>{period.status === "open" ? "مفتوحة" : "مغلقة"}</b>{period.status === "open" ? <button type="button" className="period-action" disabled={creating} onClick={() => void closePeriod(period.id)}>إقفال</button> : <button type="button" className="period-action" onClick={() => setReopenPeriodId(period.id)}>إعادة فتح</button>}</div>) : <div className="mini-empty">لا توجد فترات محاسبية مسجلة.</div>}
-            {reopenPeriodId && <form className="reopen-form" onSubmit={reopenPeriod}><label>سبب إعادة فتح الفترة<input value={reopenReason} onChange={e => setReopenReason(e.target.value)} minLength={10} maxLength={500} required placeholder="اكتب سبباً موثقاً (10 أحرف على الأقل)" /></label><div><button className="primary-button" disabled={creating || reopenReason.trim().length < 10}>تأكيد إعادة الفتح</button><button type="button" className="outline-button" onClick={() => setReopenPeriodId("")}>إلغاء</button></div></form>}
-            <form className="account-create" onSubmit={createPeriod}>
+            {periods.length ? periods.map(period => <div className="period-row" key={period.id}><span><strong>{period.name}</strong><small>{period.starts_on} — {period.ends_on}</small></span><b className={period.status === "open" ? "period-open" : "period-closed"}>{period.status === "open" ? "مفتوحة" : "مغلقة"}</b>{period.status === "open" && canManagePeriods ? <button type="button" className="period-action" disabled={creating} onClick={() => void closePeriod(period.id)}>إقفال</button> : period.status !== "open" && canManagePeriods ? <button type="button" className="period-action" onClick={() => setReopenPeriodId(period.id)}>إعادة فتح</button> : null}</div>) : <div className="mini-empty">لا توجد فترات محاسبية مسجلة.</div>}
+            {reopenPeriodId && canManagePeriods && <form className="reopen-form" onSubmit={reopenPeriod}><label>سبب إعادة فتح الفترة<input value={reopenReason} onChange={e => setReopenReason(e.target.value)} minLength={10} maxLength={500} required placeholder="اكتب سبباً موثقاً (10 أحرف على الأقل)" /></label><div><button className="primary-button" disabled={creating || reopenReason.trim().length < 10}>تأكيد إعادة الفتح</button><button type="button" className="outline-button" onClick={() => setReopenPeriodId("")}>إلغاء</button></div></form>}
+            {canManageAccounting && <form className="account-create" onSubmit={createPeriod}>
               <h3>إنشاء فترة مالية</h3>
               <div className="period-form-grid"><input value={periodName} onChange={e => setPeriodName(e.target.value)} required placeholder="اسم الفترة" /><input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} required /><input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} required /><button className="primary-button" disabled={creating}>{creating ? "..." : "إضافة الفترة"}</button></div>
             </form>
           </div>
           <div className="company-panel">
             <div className="section-heading compact"><div><h3>مسودة قيد يومية</h3><p>المسودة لا تُرحّل تلقائياً</p></div></div>
-            {!periods.some(p => p.status === "open") || accounts.length < 2 ? <div className="mini-empty">يلزم وجود فترة مفتوحة وحسابين على الأقل لإنشاء قيد.</div> : <form className="journal-form" onSubmit={createDraft}>
+            {!canManageAccounting ? <div className="mini-empty">صلاحية المحاسب أو المسؤول مطلوبة لإنشاء القيود.</div> : !periods.some(p => p.status === "open") || accounts.length < 2 ? <div className="mini-empty">يلزم وجود فترة مفتوحة وحسابين على الأقل لإنشاء قيد.</div> : <form className="journal-form" onSubmit={createDraft}>
               <label>الفترة<select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
               <label>تاريخ القيد<input type="date" value={entryDate} onChange={e => setEntryDate(e.target.value)} required /></label>
               <label>البيان<input value={entryDescription} onChange={e => setEntryDescription(e.target.value)} required placeholder="وصف العملية المحاسبية" /></label>
@@ -526,9 +534,9 @@ export default function Dashboard({ email }: { email: string }) {
           {journalEntries.length ? journalEntries.map(entry => <div className="journal-entry-row" key={entry.id}>
             <div><strong>{entry.entry_number ? "قيد #" + entry.entry_number : "مسودة"}</strong><small>{entry.entry_date} · {entry.description}</small></div>
             <span className={"journal-status status-" + entry.status}>{entry.status === "draft" ? "مسودة" : entry.status === "approved" ? "معتمد" : entry.status === "posted" ? "مرحّل" : "معكوس"}</span>
-            {entry.status === "draft" && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "approve")}>اعتماد</button>}
-            {entry.status === "approved" && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "post")}>ترحيل</button>}
-            {entry.status === "posted" && <button type="button" disabled={creating} onClick={() => setReverseEntryId(entry.id)}>إنشاء عكس</button>}
+            {entry.status === "draft" && canApproveEntries && entry.created_by !== currentUserId && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "approve")}>اعتماد</button>}{entry.status === "draft" && entry.created_by === currentUserId && <small>لا يمكنك اعتماد قيد أنشأته بنفسك</small>}{entry.status === "draft" && !canApproveEntries && <small>لا تملك صلاحية الاعتماد</small>}
+            {entry.status === "approved" && canPostEntries && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "post")}>ترحيل</button>}{entry.status === "approved" && !canPostEntries && <small>لا تملك صلاحية الترحيل</small>}
+            {entry.status === "posted" && canManageAccounting && <button type="button" disabled={creating} onClick={() => setReverseEntryId(entry.id)}>إنشاء عكس</button>}
           </div>) : <div className="mini-empty">لا توجد قيود مسجلة لهذه الشركة بعد.</div>}
         </div>
         {reverseEntryId && <form className="company-panel reversal-form" onSubmit={createReversal}>
