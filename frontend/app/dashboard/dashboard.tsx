@@ -191,6 +191,12 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setCreating(false); }
   }
 
+  const debitCents = Math.round((Number(line1Debit) || 0) * 100) + Math.round((Number(line2Debit) || 0) * 100);
+  const creditCents = Math.round((Number(line1Credit) || 0) * 100) + Math.round((Number(line2Credit) || 0) * 100);
+  const line1Valid = (Number(line1Debit) > 0 && Number(line1Credit) === 0) || (Number(line1Credit) > 0 && Number(line1Debit) === 0);
+  const line2Valid = (Number(line2Debit) > 0 && Number(line2Credit) === 0) || (Number(line2Credit) > 0 && Number(line2Debit) === 0);
+  const journalBalanced = debitCents > 0 && debitCents === creditCents && line1Valid && line2Valid;
+
   async function signOut() {
     await createClient().auth.signOut();
     window.location.href = "/login";
@@ -258,8 +264,8 @@ export default function Dashboard({ email }: { email: string }) {
               <label>البيان<input value={entryDescription} onChange={e => setEntryDescription(e.target.value)} required placeholder="وصف العملية المحاسبية" /></label>
               <div className="journal-line"><strong>السطر الأول</strong><select value={line1Account} onChange={e => setLine1Account(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select><input aria-label="مدين السطر الأول" type="number" min="0" step="0.01" value={line1Debit} onChange={e => setLine1Debit(e.target.value)} /><input aria-label="دائن السطر الأول" type="number" min="0" step="0.01" value={line1Credit} onChange={e => setLine1Credit(e.target.value)} /></div>
               <div className="journal-line"><strong>السطر الثاني</strong><select value={line2Account} onChange={e => setLine2Account(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select><input aria-label="مدين السطر الثاني" type="number" min="0" step="0.01" value={line2Debit} onChange={e => setLine2Debit(e.target.value)} /><input aria-label="دائن السطر الثاني" type="number" min="0" step="0.01" value={line2Credit} onChange={e => setLine2Credit(e.target.value)} /></div>
-              <p className="field-hint">أدخل قيمة في خانة واحدة فقط لكل سطر، وتأكد أن إجمالي المدين يساوي إجمالي الدائن.</p>
-              <button className="primary-button" disabled={creating || !entryDate || !line1Account || !line2Account}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
+              <p className="field-hint">إجمالي المدين: {(debitCents / 100).toFixed(2)} · إجمالي الدائن: {(creditCents / 100).toFixed(2)} — {journalBalanced ? "القيد متوازن وجاهز للحفظ كمسودة" : "أدخل قيمة واحدة لكل سطر واجعل الطرفين متساويين."}</p>
+              <button className="primary-button" disabled={creating || !entryDate || !line1Account || !line2Account || !journalBalanced}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
             </form>}
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
           </div>
