@@ -469,7 +469,7 @@ export default function Dashboard({ email }: { email: string }) {
                 <select value={accountType} onChange={e => setAccountType(e.target.value)}><option value="asset">أصول</option><option value="liability">التزامات</option><option value="equity">حقوق ملكية</option><option value="revenue">إيرادات</option><option value="expense">مصروفات</option></select>
                 <button className="primary-button" disabled={creating}>{creating ? "جارٍ الحفظ..." : "حفظ الحساب"}</button>
               </div>
-            </form>
+            </form>}
           </div>
           <div className="company-panel">
             <div className="section-heading compact"><div><h3>ميزان المراجعة</h3><p>أرصدة القيود المرحلة فقط</p></div><span className="count">{trialBalance.length} بند</span></div>
@@ -505,7 +505,7 @@ export default function Dashboard({ email }: { email: string }) {
             {canManageAccounting && <form className="account-create" onSubmit={createPeriod}>
               <h3>إنشاء فترة مالية</h3>
               <div className="period-form-grid"><input value={periodName} onChange={e => setPeriodName(e.target.value)} required placeholder="اسم الفترة" /><input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} required /><input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} required /><button className="primary-button" disabled={creating}>{creating ? "..." : "إضافة الفترة"}</button></div>
-            </form>
+            </form>}
           </div>
           <div className="company-panel">
             <div className="section-heading compact"><div><h3>مسودة قيد يومية</h3><p>المسودة لا تُرحّل تلقائياً</p></div></div>
