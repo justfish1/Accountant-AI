@@ -17,3 +17,5 @@
 @media(max-width:650px){.journal-entry-row{gap:7px;flex-wrap:wrap}.journal-entry-row>div{flex-basis:100%}.journal-entry-row button{margin-right:auto}}
 
 .reversal-form{margin-top:12px;display:grid;gap:10px}.reversal-form h3{font-size:13px;margin:0}.reversal-form>label{display:grid;gap:5px;font-size:10px;font-weight:700}.reversal-form input,.reversal-form select{border:1px solid #dfe6ed;border-radius:9px;padding:10px;background:#fff;color:#33475b;font-size:11px}.reversal-actions{display:flex;gap:8px}.reversal-actions button{font-size:11px}
+
+.period-action{border:1px solid #dfe6ed;background:#fff;color:#53667b;border-radius:7px;padding:5px 8px;font-size:9px;white-space:nowrap}.period-action:hover{border-color:#16a89a;color:#0d897e}.reopen-form{display:grid;gap:9px;padding:12px;background:#f8fafc;border-radius:9px;margin-top:10px}.reopen-form label{display:grid;gap:5px;font-size:10px;font-weight:700}.reopen-form input{border:1px solid #dfe6ed;border-radius:8px;padding:9px;font-size:10px}.reopen-form>div{display:flex;gap:8px}.reopen-form button{font-size:10px}
