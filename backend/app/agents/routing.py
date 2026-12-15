@@ -13,7 +13,7 @@ _RULES: tuple[tuple[AgentName, str, tuple[str, ...]], ...] = (
     (AgentName.fixed_assets, "fixed_assets", ("أصول ثابتة", "إهلاك", "اهلاك", "بيع أصل", "fixed asset", "depreciation")),
     (AgentName.treasury_banking, "treasury_banking", ("بنك", "بنوك", "خزينة", "نقدية", "تحويل", "bank", "treasury", "cash")),
     (AgentName.management_reporting, "management_reporting", ("موازنة", "ميزانية تقديرية", "تدفقات نقدية", "تحليل مالي", "budget", "forecast", "cash flow", "financial analysis")),
-    (AgentName.financial_accounting, "financial_accounting", ("قيد", "قيود", "دفتر الأستاذ", "ميزان مراجعة", "قائمة الدخل", "ميزانية عمومية", "journal", "ledger", "trial balance", "income statement", "balance sheet")),
+    (AgentName.financial_accounting, "financial_accounting", ("قيد", "قيود", "دفتر الأستاذ", "ميزان مراجعة", "ميزان المراجعة", "قائمة الدخل", "ميزانية عمومية", "journal", "ledger", "trial balance", "income statement", "balance sheet")),
 )
 
 _HIGH_IMPACT = (
