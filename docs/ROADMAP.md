@@ -3,43 +3,51 @@
 ## Phase 0 — Foundation
 - [x] Confirm repository and branch access.
 - [x] Add product, architecture, security, and roadmap documentation.
-- [x] Provision Supabase development project in Frankfurt; initial quoted project cost was $0/month.
-- [x] Apply initial PostgreSQL schema with tenant-scoped relationships and RLS.
-- [x] Add covering indexes for foreign keys identified by the database advisor.
-- [x] Restrict Data API grants: no anon table access, authenticated read-only grants, RLS enabled on all nine public tables.
-- [x] Add deterministic journal-line validation helper and unit test cases.
-- [x] Add GitHub Actions workflow to run backend tests on pushes and pull requests.
-- [x] Verify CI runs for API validation and Supabase Auth foundation completed successfully.
+- [x] Provision the Supabase development project in Frankfurt.
+- [x] Apply the tenant-scoped PostgreSQL baseline and RLS policies.
+- [x] Restrict Data API grants: no anon table access; authenticated table access is read-only.
+- [x] Add deterministic journal-line validation and automated tests.
+- [x] Add GitHub Actions backend test workflow.
 
 ## Phase 1 — API and identity
-- [x] Minimal FastAPI health endpoint.
-- [x] Deterministic journal validation endpoint (validation only; does not save or post).
-- [x] Supabase Auth access-token verification delegated to the Auth user endpoint.
-- [x] Authenticated identity endpoint exposing only the immutable Auth user ID.
-- [x] Document server environment configuration; no service-role key is used by the auth foundation.
-- [x] RLS-scoped API to list the authenticated user's organization memberships.\n- [x] Authenticated organization creation endpoint backed by a restricted RPC in a non-exposed schema.\n- [x] Atomic organization creation RPC; assigns the verified caller as owner only.\n- [x] Company creation RPC validates tenant membership and owner/admin role before inserting.\n- [x] Company creation restricted to organization owners/admins.\n- [ ] Membership invitation and role administration.
-- [x] Automated API tests for membership filtering and fail-closed errors.\n- [ ] Tenant-isolation and RLS integration tests against the hosted database.
+- [x] FastAPI health endpoint and authenticated identity endpoint.
+- [x] Supabase Auth access-token verification.
+- [x] Organization creation and membership-scoped organization listing.
+- [x] Company creation with owner/admin authorization.
+- [x] Account and accounting-period list/create APIs and secure database RPCs.
+- [ ] Membership invitations and role administration.
+- [ ] Hosted tenant-isolation and RLS integration tests.
 
 ## Phase 2 — Accounting core
-- [x] Journal-line shape and balanced-total validation helper.
-- [x] Deterministic chart-of-accounts validation for unique codes, supported types, parent references, and hierarchy cycles.\n- [x] Deterministic accounting-period validation for date ranges and company-scoped overlap prevention.\n- [x] Authenticated company, chart-of-accounts, and accounting-period list/create API routes.\n- [x] Secure database RPCs for account and period creation, role-checked and audit-logged; period overlap is serialized per company.\n- [x] Journal draft creation validates balanced lines, active same-company accounts, and open period dates in one database transaction.\n- [x] Separate approver approval (creator cannot self-approve), controlled posting, audit events, and database immutability for posted entries.\n- [x] Posted-only trial balance view with security_invoker enabled and membership-scoped underlying RLS.\n- [x] Posted-only general ledger view and paginated, account-filterable API.\n- [ ] Reversal workflow.
-- [ ] Journal draft API and transactional posting workflow.
-- [ ] Approval workflow and immutable posted-entry corrections.
-- [ ] General ledger and trial balance.
+- [x] Deterministic journal-line validation.
+- [x] Chart-of-accounts and accounting-period domain validation.
+- [x] Journal draft creation with balanced lines, active same-company accounts, and open-period checks.
+- [x] Independent approval; the creator cannot approve their own entry.
+- [x] Controlled posting, audit events, and posted-entry/line immutability.
+- [x] Posted-only trial balance and general ledger read models.
+- [x] Paginated, account-filterable general-ledger API.
+- [x] Store the hosted journal workflow function and trigger definitions in `database/journal_workflow.sql`.
+- [x] Document database setup order and known verification limits.
+- [ ] Reversal workflow and immutable corrections.
+- [ ] Financial statements: income statement, balance sheet, and cash flow.
+- [ ] Period close/reopen controls and permissions.
 
-## Phase 3 — Documents and reporting
-- [ ] Basic financial statements.
+## Phase 3 — Documents and AI assistance
 - [ ] Document upload and metadata.
-- [ ] OCR/extraction pipeline.
-- [ ] AI journal suggestions with evidence and human review.
+- [ ] OCR and extraction pipeline.
+- [ ] AI journal suggestions with evidence, confidence, and human review.
+- [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
 
-## Phase 4 — Pilot readiness
-- [ ] Arabic/English interface.
-- [ ] Audit and security review.
-- [ ] Synthetic-data end-to-end tests.
-- [ ] Backup/restore and monitoring.
+## Phase 4 — Product experience and pilot readiness
+- [ ] Arabic/English web interface and company switcher.
+- [ ] Approval queue and accounting reports UI.
+- [ ] Invitations, role administration, and tenant-isolation tests.
+- [ ] Synthetic-data end-to-end tests and independent security review.
+- [ ] Backup/restore, monitoring, and operational runbooks.
 - [ ] Pilot with professional accounting review.
 
-Deferred modules follow only after the core ledger is reliable.
+## Current status and limitations
 
-> Status note: hosted development schema and grant hardening have been applied and checked. Supabase security advisors currently report no lints. API authentication and organization-listing tests pass in GitHub Actions; hosted end-to-end tenant-isolation tests remain outstanding. Organization onboarding API tests pass in CI; company-creation tests pass in CI; chart-of-accounts and accounting-period domain tests have been added; Company/account/period API tests passed in CI; journal workflow API tests passed; trial-balance and general-ledger API tests are running. Supabase security advisor currently reports no lints. No live company data has been inserted. Hosted API deployment and membership provisioning remain incomplete.
+The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, and posted-only reporting views. Security advisors previously returned no lints; rerun them after subsequent database changes.
+
+The journal workflow SQL is now recorded in the repository as a repeatable additive source file. The original hosted project was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. GitHub Actions backend checks have passed through the general-ledger milestone. No live customer data has been inserted. The application is not deployed, and no paid infrastructure should be provisioned without explicit approval.
