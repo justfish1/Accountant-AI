@@ -7,7 +7,7 @@ Next.js 16 App Router frontend with Arabic RTL layout and Supabase Auth.
 1. Copy `.env.example` to `.env.local`.
 2. Set the Supabase project URL and **publishable** key only.
 3. Set `NEXT_PUBLIC_API_BASE_URL` to the FastAPI origin.
-4. From this folder run `npm install`, then `npm run dev`.
+4. From this folder run `npm ci`, then `npm run dev`.
 
 ## Supabase Auth email confirmation
 
