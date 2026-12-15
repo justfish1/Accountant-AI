@@ -16,8 +16,7 @@ _RULES: tuple[tuple[AgentName, str, tuple[str, ...]], ...] = (
     (AgentName.financial_accounting, "financial_accounting", ("قيد", "قيود", "دفتر الأستاذ", "ميزان مراجعة", "ميزان المراجعة", "قائمة الدخل", "ميزانية عمومية", "journal", "ledger", "trial balance", "income statement", "balance sheet")),
 )
 
-# This is a conservative policy gate, intentionally evaluated before specialist routing.
-# Matching a phrase never executes the requested action; it only raises the approval risk.
+# Conservative policy gate: it classifies risk only and never executes an action.
 _HIGH_IMPACT = (
     "تحويل بنكي", "تحويل أموال", "تحويل مبلغ", "صرف رواتب", "دفع رواتب",
     "اعتماد الرواتب", "اعتمد الرواتب", "تقديم الإقرار", "تقديم الإقرار الضريبي",
@@ -32,12 +31,10 @@ _HIGH_IMPACT = (
 
 
 def _contains(text: str, phrase: str) -> bool:
-    # Arabic terms are matched as substrings; English terms use word boundaries
-    # unless they contain punctuation/whitespace, in which case substring is safer.
-    if any("\\u0600" <= char <= "\\u06ff" for char in phrase):
+    if any("\u0600" <= char <= "\u06ff" for char in phrase):
         return phrase in text
     if phrase.replace(" ", "").isalpha():
-        return re.search(r"\\b" + re.escape(phrase) + r"\\b", text) is not None
+        return re.search(r"\b" + re.escape(phrase) + r"\b", text) is not None
     return phrase in text
 
 
