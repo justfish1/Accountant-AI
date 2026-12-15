@@ -251,3 +251,18 @@ create policy "members_read_their_audit_events"
 -- Deliberately no INSERT/UPDATE/DELETE policies for authenticated users.
 -- Posted-entry immutability and balanced posting are enforced by the API
 -- transaction/domain service in addition to database constraints.
+
+-- Covering indexes for foreign keys (added after database advisor review).
+create index if not exists accounting_periods_org_company_fk_idx on public.accounting_periods(organization_id, company_id);
+create index if not exists accounting_periods_org_fk_idx on public.accounting_periods(organization_id);
+create index if not exists accounts_company_parent_fk_idx on public.accounts(company_id, parent_account_id);
+create index if not exists audit_events_actor_fk_idx on public.audit_events(actor_user_id);
+create index if not exists audit_events_org_company_fk_idx on public.audit_events(organization_id, company_id);
+create index if not exists journal_entries_approved_by_fk_idx on public.journal_entries(approved_by);
+create index if not exists journal_entries_company_period_fk_idx on public.journal_entries(company_id, period_id);
+create index if not exists journal_entries_company_reversal_fk_idx on public.journal_entries(company_id, reversal_of_entry_id);
+create index if not exists journal_entries_created_by_fk_idx on public.journal_entries(created_by);
+create index if not exists journal_entries_org_company_fk_idx on public.journal_entries(organization_id, company_id);
+create index if not exists journal_entries_posted_by_fk_idx on public.journal_entries(posted_by);
+create index if not exists journal_lines_org_company_fk_idx on public.journal_entry_lines(organization_id, company_id);
+create index if not exists journal_lines_org_fk_idx on public.journal_entry_lines(organization_id);
