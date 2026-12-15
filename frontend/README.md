@@ -22,6 +22,9 @@ Add local and production frontend URLs to Supabase Auth redirect URL allowlists.
 - Email/password sign-in and signup.
 - Protected dashboard using verified Supabase claims and cookie-based SSR sessions.
 - Organization list/create and company list/create.
+- Chart of accounts list/create and posted-only trial balance.
+- Accounting period list/create and balanced two-line journal draft form.
+- Income statement and balance sheet report filters.
 - Responsive Arabic RTL shell.
 
 Accounting screens are intentionally marked as upcoming until connected to their verified APIs. This is a development foundation, not production-ready accounting software.
