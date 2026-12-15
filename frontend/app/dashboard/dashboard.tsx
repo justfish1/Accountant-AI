@@ -6,6 +6,7 @@ type Organization = { organization_id: string; role: string; organizations?: { n
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type TrialBalanceRow = { account_code: string; account_name: string; total_debit: string; total_credit: string; debit_balance: string; credit_balance: string };
+type GeneralLedgerRow = { journal_entry_id: string; entry_number: number; entry_date: string; entry_description: string; line_number: number; account_id: string; account_code: string; account_name: string; line_description: string | null; debit: string; credit: string };
 type Period = { id: string; name: string; starts_on: string; ends_on: string; status: string };
 type JournalEntry = { id: string; entry_number: number | null; entry_date: string; description: string; status: string; created_by: string | null };
 type IncomeStatementReport = { total_revenue: string; total_expenses: string; net_income: string };
@@ -19,6 +20,11 @@ export default function Dashboard({ email }: { email: string }) {
   const [selectedCompany, setSelectedCompany] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [trialBalance, setTrialBalance] = useState<TrialBalanceRow[]>([]);
+  const [generalLedger, setGeneralLedger] = useState<GeneralLedgerRow[]>([]);
+  const [ledgerAccountId, setLedgerAccountId] = useState("");
+  const [ledgerOffset, setLedgerOffset] = useState(0);
+  const [ledgerHasMore, setLedgerHasMore] = useState(false);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
   const [periods, setPeriods] = useState<Period[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [periodName, setPeriodName] = useState("");
@@ -67,16 +73,22 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function loadCompanyData(companyId: string, token: string) {
-    const [accountResult, balanceResult, periodResult, journalResult] = await Promise.all([
+    const [accountResult, balanceResult, periodResult, journalResult, ledgerResult] = await Promise.all([
       api("/v1/companies/" + companyId + "/accounts", token),
       api("/v1/companies/" + companyId + "/trial-balance", token),
       api("/v1/companies/" + companyId + "/accounting-periods", token),
       api("/v1/companies/" + companyId + "/journal-entries", token),
+      api("/v1/companies/" + companyId + "/general-ledger?limit=100&offset=0", token),
     ]);
     const accountRows = (accountResult.accounts || []) as Account[];
     const periodRows = (periodResult.accounting_periods || []) as Period[];
     setAccounts(accountRows);
     setTrialBalance(balanceResult.trial_balance || []);
+    const ledgerRows = (ledgerResult.general_ledger || []) as GeneralLedgerRow[];
+    setGeneralLedger(ledgerRows);
+    setLedgerAccountId("");
+    setLedgerOffset(ledgerRows.length);
+    setLedgerHasMore(ledgerRows.length === 100);
     setPeriods(periodRows);
     setJournalEntries(journalResult.journal_entries || []);
     setSelectedPeriod(periodRows.find(p => p.status === "open")?.id || "");
@@ -84,6 +96,36 @@ export default function Dashboard({ email }: { email: string }) {
       { accountId: accountRows[0]?.id || "", debit: "0", credit: "0" },
       { accountId: accountRows[1]?.id || accountRows[0]?.id || "", debit: "0", credit: "0" },
     ]);
+  }
+
+  async function filterGeneralLedger(accountId: string) {
+    if (!selectedCompany) return;
+    setLedgerLoading(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const query = new URLSearchParams({ limit: "100", offset: "0" });
+      if (accountId) query.set("account_id", accountId);
+      const result = await api("/v1/companies/" + selectedCompany + "/general-ledger?" + query.toString(), data.session.access_token);
+      const rows = (result.general_ledger || []) as GeneralLedgerRow[];
+      setLedgerAccountId(accountId); setGeneralLedger(rows); setLedgerOffset(rows.length); setLedgerHasMore(rows.length === 100);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل دفتر الأستاذ."); }
+    finally { setLedgerLoading(false); }
+  }
+
+  async function loadMoreGeneralLedger() {
+    if (!selectedCompany || !ledgerHasMore || ledgerLoading) return;
+    setLedgerLoading(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const query = new URLSearchParams({ limit: "100", offset: String(ledgerOffset) });
+      if (ledgerAccountId) query.set("account_id", ledgerAccountId);
+      const result = await api("/v1/companies/" + selectedCompany + "/general-ledger?" + query.toString(), data.session.access_token);
+      const rows = (result.general_ledger || []) as GeneralLedgerRow[];
+      setGeneralLedger(current => [...current, ...rows]); setLedgerOffset(current => current + rows.length); setLedgerHasMore(rows.length === 100);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل المزيد من دفتر الأستاذ."); }
+    finally { setLedgerLoading(false); }
   }
 
   async function loadMembers(orgId: string, token: string) {
@@ -372,6 +414,7 @@ export default function Dashboard({ email }: { email: string }) {
       <div className="nav-label">المحاسبة</div>
       <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
+      <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
       <a className="nav-item" href="#reports">▥ <span>التقارير المالية</span></a>
       <div className="sidebar-bottom"><div className="user-dot">{email.slice(0, 1).toUpperCase() || "U"}</div><div className="user-info"><strong>{email || "حساب المستخدم"}</strong><small>مستخدم موثّق</small></div><button onClick={signOut} className="signout">خروج</button></div>
     </aside>
@@ -424,6 +467,24 @@ export default function Dashboard({ email }: { email: string }) {
             <div className="section-heading compact"><div><h3>ميزان المراجعة</h3><p>أرصدة القيود المرحلة فقط</p></div><span className="count">{trialBalance.length} بند</span></div>
             {trialBalance.length ? <div className="account-table"><div className="balance-head"><span>الحساب</span><span>مدين</span><span>دائن</span></div>{trialBalance.map(row => <div className="balance-row" key={row.account_code}><span><strong>{row.account_code}</strong><small>{row.account_name}</small></span><b>{row.debit_balance}</b><b>{row.credit_balance}</b></div>)}</div> : <div className="mini-empty">لا توجد قيود مرحلة لعرض أرصدة بعد.</div>}
           </div>
+        </div>
+        <div id="ledger" className="company-panel">
+          <div className="section-heading compact"><div><h3>دفتر الأستاذ العام</h3><p>حركة الحسابات من القيود المرحلة فقط</p></div><span className="count">{generalLedger.length} حركة</span></div>
+          <label className="report-filter">تصفية حسب الحساب
+            <select value={ledgerAccountId} disabled={ledgerLoading} onChange={e => void filterGeneralLedger(e.target.value)}>
+              <option value="">كل الحسابات</option>
+              {accounts.map(account => <option key={account.id} value={account.id}>{account.code} - {account.name}</option>)}
+            </select>
+          </label>
+          {ledgerLoading && !generalLedger.length ? <div className="mini-empty">جارٍ تحميل دفتر الأستاذ...</div> : generalLedger.length ? <div className="account-table">
+            <div className="account-table-head"><span>التاريخ / القيد</span><span>الحساب والبيان</span><span>مدين / دائن</span></div>
+            {generalLedger.map((row, index) => <div className="account-table-row" key={row.journal_entry_id + "-" + row.line_number + "-" + index}>
+              <strong>{row.entry_date}<small>قيد #{row.entry_number}</small></strong>
+              <span>{row.account_code} · {row.account_name}<small>{row.line_description || row.entry_description}</small></span>
+              <small>مدين: {row.debit} · دائن: {row.credit}</small>
+            </div>)}
+          </div> : <div className="mini-empty">لا توجد حركات مرحلة للحسابات المحددة.</div>}
+          {ledgerHasMore && <button type="button" className="outline-button" disabled={ledgerLoading} onClick={() => void loadMoreGeneralLedger()}>{ledgerLoading ? "جارٍ التحميل..." : "تحميل 100 حركة إضافية"}</button>}
         </div>
       </section>}
       {!loading && selectedCompany && <section id="journals" className="accounting-workspace">
