@@ -10,6 +10,7 @@ type Period = { id: string; name: string; starts_on: string; ends_on: string; st
 type JournalEntry = { id: string; entry_number: number | null; entry_date: string; description: string; status: string; created_by: string | null };
 type IncomeStatementReport = { total_revenue: string; total_expenses: string; net_income: string };
 type BalanceSheetReport = { total_assets: string; total_liabilities: string; total_equity: string; balance_difference: string };
+type JournalLineDraft = { accountId: string; debit: string; credit: string };
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -28,12 +29,10 @@ export default function Dashboard({ email }: { email: string }) {
   const [reopenReason, setReopenReason] = useState("");
   const [entryDate, setEntryDate] = useState("");
   const [entryDescription, setEntryDescription] = useState("");
-  const [line1Account, setLine1Account] = useState("");
-  const [line2Account, setLine2Account] = useState("");
-  const [line1Debit, setLine1Debit] = useState("0");
-  const [line1Credit, setLine1Credit] = useState("0");
-  const [line2Debit, setLine2Debit] = useState("0");
-  const [line2Credit, setLine2Credit] = useState("0");
+  const [journalLines, setJournalLines] = useState<JournalLineDraft[]>([
+    { accountId: "", debit: "0", credit: "0" },
+    { accountId: "", debit: "0", credit: "0" },
+  ]);
   const [lastDraft, setLastDraft] = useState("");
   const [reverseEntryId, setReverseEntryId] = useState("");
   const [reversalDate, setReversalDate] = useState("");
@@ -81,8 +80,10 @@ export default function Dashboard({ email }: { email: string }) {
     setPeriods(periodRows);
     setJournalEntries(journalResult.journal_entries || []);
     setSelectedPeriod(periodRows.find(p => p.status === "open")?.id || "");
-    setLine1Account(accountRows[0]?.id || "");
-    setLine2Account(accountRows[1]?.id || accountRows[0]?.id || "");
+    setJournalLines([
+      { accountId: accountRows[0]?.id || "", debit: "0", credit: "0" },
+      { accountId: accountRows[1]?.id || accountRows[0]?.id || "", debit: "0", credit: "0" },
+    ]);
   }
 
   async function loadMembers(orgId: string, token: string) {
@@ -291,14 +292,14 @@ export default function Dashboard({ email }: { email: string }) {
         method: "POST",
         body: JSON.stringify({
           period_id: selectedPeriod, entry_date: entryDate, description: entryDescription,
-          lines: [
-            { account_id: line1Account, debit: line1Debit, credit: line1Credit },
-            { account_id: line2Account, debit: line2Debit, credit: line2Credit },
-          ],
+          lines: journalLines.map(line => ({
+            account_id: line.accountId, debit: line.debit, credit: line.credit,
+          })),
         }),
       });
       setLastDraft("تم إنشاء مسودة القيد: " + (result.journal_entry.entry_number || result.journal_entry.id || "تم الحفظ"));
-      setEntryDescription(""); setLine1Debit("0"); setLine1Credit("0"); setLine2Debit("0"); setLine2Credit("0");
+      setEntryDescription("");
+      setJournalLines(lines => lines.map(line => ({ ...line, debit: "0", credit: "0" })));
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء مسودة القيد."); }
     finally { setCreating(false); }
   }
@@ -327,11 +328,25 @@ export default function Dashboard({ email }: { email: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الميزانية العمومية."); }
   }
 
-  const debitCents = Math.round((Number(line1Debit) || 0) * 100) + Math.round((Number(line2Debit) || 0) * 100);
-  const creditCents = Math.round((Number(line1Credit) || 0) * 100) + Math.round((Number(line2Credit) || 0) * 100);
-  const line1Valid = (Number(line1Debit) > 0 && Number(line1Credit) === 0) || (Number(line1Credit) > 0 && Number(line1Debit) === 0);
-  const line2Valid = (Number(line2Debit) > 0 && Number(line2Credit) === 0) || (Number(line2Credit) > 0 && Number(line2Debit) === 0);
-  const journalBalanced = debitCents > 0 && debitCents === creditCents && line1Valid && line2Valid;
+  const debitCents = journalLines.reduce((sum, line) => sum + Math.round((Number(line.debit) || 0) * 100), 0);
+  const creditCents = journalLines.reduce((sum, line) => sum + Math.round((Number(line.credit) || 0) * 100), 0);
+  const journalLinesValid = journalLines.length >= 2 && journalLines.every(line =>
+    Boolean(line.accountId) &&
+    ((Number(line.debit) > 0 && Number(line.credit) === 0) ||
+      (Number(line.credit) > 0 && Number(line.debit) === 0))
+  );
+  const journalBalanced = debitCents > 0 && debitCents === creditCents && journalLinesValid;
+  function updateJournalLine(index: number, patch: Partial<JournalLineDraft>) {
+    setJournalLines(lines => lines.map((line, i) => i === index ? { ...line, ...patch } : line));
+  }
+  function addJournalLine() {
+    if (journalLines.length >= 500) return;
+    setJournalLines(lines => [...lines, { accountId: accounts[0]?.id || "", debit: "0", credit: "0" }]);
+  }
+  function removeJournalLine(index: number) {
+    if (journalLines.length <= 2) return;
+    setJournalLines(lines => lines.filter((_, i) => i !== index));
+  }
 
   async function signOut() {
     await createClient().auth.signOut();
@@ -417,10 +432,16 @@ export default function Dashboard({ email }: { email: string }) {
               <label>الفترة<select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
               <label>تاريخ القيد<input type="date" value={entryDate} onChange={e => setEntryDate(e.target.value)} required /></label>
               <label>البيان<input value={entryDescription} onChange={e => setEntryDescription(e.target.value)} required placeholder="وصف العملية المحاسبية" /></label>
-              <div className="journal-line"><strong>السطر الأول</strong><select value={line1Account} onChange={e => setLine1Account(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select><input aria-label="مدين السطر الأول" type="number" min="0" step="0.01" value={line1Debit} onChange={e => setLine1Debit(e.target.value)} /><input aria-label="دائن السطر الأول" type="number" min="0" step="0.01" value={line1Credit} onChange={e => setLine1Credit(e.target.value)} /></div>
-              <div className="journal-line"><strong>السطر الثاني</strong><select value={line2Account} onChange={e => setLine2Account(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select><input aria-label="مدين السطر الثاني" type="number" min="0" step="0.01" value={line2Debit} onChange={e => setLine2Debit(e.target.value)} /><input aria-label="دائن السطر الثاني" type="number" min="0" step="0.01" value={line2Credit} onChange={e => setLine2Credit(e.target.value)} /></div>
+              {journalLines.map((line, index) => <div className="journal-line" key={index}>
+                <strong>السطر {index + 1}</strong>
+                <select aria-label={"حساب السطر " + (index + 1)} value={line.accountId} onChange={e => updateJournalLine(index, { accountId: e.target.value })}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select>
+                <input aria-label={"مدين السطر " + (index + 1)} type="number" min="0" step="0.01" value={line.debit} onChange={e => updateJournalLine(index, { debit: e.target.value, credit: e.target.value === "0" ? line.credit : "0" })} />
+                <input aria-label={"دائن السطر " + (index + 1)} type="number" min="0" step="0.01" value={line.credit} onChange={e => updateJournalLine(index, { credit: e.target.value, debit: e.target.value === "0" ? line.debit : "0" })} />
+                <button type="button" className="outline-button" disabled={journalLines.length <= 2} onClick={() => removeJournalLine(index)} aria-label={"حذف السطر " + (index + 1)}>حذف</button>
+              </div>)}
+              <button type="button" className="outline-button" disabled={journalLines.length >= 500} onClick={addJournalLine}>+ إضافة سطر</button>
               <p className="field-hint">إجمالي المدين: {(debitCents / 100).toFixed(2)} · إجمالي الدائن: {(creditCents / 100).toFixed(2)} — {journalBalanced ? "القيد متوازن وجاهز للحفظ كمسودة" : "أدخل قيمة واحدة لكل سطر واجعل الطرفين متساويين."}</p>
-              <button className="primary-button" disabled={creating || !entryDate || !line1Account || !line2Account || !journalBalanced}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
+              <button className="primary-button" disabled={creating || !entryDate || !journalBalanced}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
             </form>}
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
           </div>
