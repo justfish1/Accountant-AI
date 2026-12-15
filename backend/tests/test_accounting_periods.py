@@ -55,3 +55,15 @@ def test_duplicate_period_ids_are_rejected() -> None:
                 period("p1", "c1", "February", "2026-02-01", "2026-02-28"),
             ]
         )
+
+
+
+def test_nested_overlap_is_not_missed() -> None:
+    with pytest.raises(ValueError, match="overlap"):
+        validate_accounting_periods(
+            [
+                period("p1", "c1", "Long", "2026-01-01", "2026-12-31"),
+                period("p2", "c1", "Short", "2026-02-01", "2026-02-28"),
+                period("p3", "c1", "Later", "2026-03-01", "2026-03-31"),
+            ]
+        )
