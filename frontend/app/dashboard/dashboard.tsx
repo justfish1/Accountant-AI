@@ -331,21 +331,21 @@ export default function Dashboard({ email }: { email: string }) {
   function decimalToUnits(value: string): bigint | null {
     if (!/^\\d+(?:\\.\\d{1,4})?$/.test(value)) return null;
     const [whole, fraction = ""] = value.split(".");
-    try { return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, "0")); }
+    try { return BigInt(whole) * BigInt(10000) + BigInt(fraction.padEnd(4, "0")); }
     catch { return null; }
   }
-  const debitUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.debit) ?? 0n), 0n);
-  const creditUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.credit) ?? 0n), 0n);
+  const debitUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.debit) ?? BigInt(0)), BigInt(0));
+  const creditUnits = journalLines.reduce((sum, line) => sum + (decimalToUnits(line.credit) ?? BigInt(0)), BigInt(0));
   const journalLinesValid = journalLines.length >= 2 && journalLines.every(line => {
     const debit = decimalToUnits(line.debit);
     const credit = decimalToUnits(line.credit);
     return Boolean(line.accountId) && debit !== null && credit !== null &&
-      ((debit > 0n && credit === 0n) || (credit > 0n && debit === 0n));
+      ((debit > BigInt(0) && credit === BigInt(0)) || (credit > BigInt(0) && debit === BigInt(0)));
   });
-  const journalBalanced = debitUnits > 0n && debitUnits === creditUnits && journalLinesValid;
+  const journalBalanced = debitUnits > BigInt(0) && debitUnits === creditUnits && journalLinesValid;
   function formatJournalUnits(units: bigint): string {
-    const whole = units / 10000n;
-    const fraction = (units % 10000n).toString().padStart(4, "0");
+    const whole = units / BigInt(10000);
+    const fraction = (units % BigInt(10000)).toString().padStart(4, "0");
     return whole.toString() + "." + fraction;
   }
   function updateJournalLine(index: number, patch: Partial<JournalLineDraft>) {
