@@ -1,0 +1,161 @@
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from app.main import app, get_current_user
+
+client = TestClient(app)
+COMPANY_ID = "00000000-0000-0000-0000-000000000001"
+
+
+def setup_user(monkeypatch):
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id",
+        "access_token": "verified-access-token",
+    }
+    monkeypatch.setattr(
+        "app.main.get_settings",
+        lambda: SimpleNamespace(
+            supabase_url="https://example.supabase.co",
+            supabase_publishable_key="sb_publishable_test",
+        ),
+    )
+
+
+def teardown_user():
+    app.dependency_overrides.clear()
+
+
+def test_create_document_metadata_calls_tenant_checked_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(
+            status_code=201,
+            json=lambda: [{
+                "id": "document-1",
+                "company_id": COMPANY_ID,
+                "original_filename": "invoice.pdf",
+                "status": "pending_upload",
+            }],
+        )
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/source-documents/metadata",
+            json={
+                "company_id": COMPANY_ID,
+                "original_filename": "C:\\fakepath\\invoice.pdf",
+                "declared_media_type": "application/pdf",
+                "byte_size": 2048,
+                "category": "invoice",
+            },
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 201
+    assert response.json()["file_uploaded"] is False
+    assert response.json()["document"]["status"] == "pending_upload"
+    assert captured["url"].endswith("/rest/v1/rpc/create_source_document")
+    assert captured["json"] == {
+        "p_company_id": COMPANY_ID,
+        "p_original_filename": "invoice.pdf",
+        "p_declared_media_type": "application/pdf",
+        "p_byte_size": 2048,
+        "p_category": "invoice",
+    }
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+    assert "service_role" not in captured["headers"]["apikey"]
+
+
+def test_create_document_metadata_maps_permission_denial(monkeypatch):
+    setup_user(monkeypatch)
+    monkeypatch.setattr(
+        "app.main.httpx.post",
+        lambda *args, **kwargs: SimpleNamespace(status_code=403),
+    )
+    try:
+        response = client.post(
+            "/v1/source-documents/metadata",
+            json={
+                "company_id": COMPANY_ID,
+                "original_filename": "invoice.pdf",
+                "declared_media_type": "application/pdf",
+                "byte_size": 1024,
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 403
+
+
+def test_list_documents_uses_company_filter_and_user_token(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [
+            {"id": "document-1", "status": "pending_upload"}
+        ])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(f"/v1/companies/{COMPANY_ID}/source-documents?limit=25")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["source_documents"][0]["id"] == "document-1"
+    assert captured["url"].endswith("/rest/v1/source_documents")
+    assert captured["params"]["company_id"] == f"eq.{COMPANY_ID}"
+    assert captured["params"]["limit"] == "25"
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+
+
+def test_document_metadata_endpoints_require_authentication():
+    app.dependency_overrides.clear()
+    create_response = client.post(
+        "/v1/source-documents/metadata",
+        json={
+            "company_id": COMPANY_ID,
+            "original_filename": "invoice.pdf",
+            "declared_media_type": "application/pdf",
+            "byte_size": 1024,
+        },
+    )
+    list_response = client.get(f"/v1/companies/{COMPANY_ID}/source-documents")
+    assert create_response.status_code == 401
+    assert list_response.status_code == 401
+
+
+def test_document_metadata_rejects_unsupported_file_type_before_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    called = False
+
+    def fake_post(*args, **kwargs):
+        nonlocal called
+        called = True
+        return SimpleNamespace(status_code=201, json=lambda: [])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/source-documents/metadata",
+            json={
+                "company_id": COMPANY_ID,
+                "original_filename": "script.exe",
+                "declared_media_type": "application/pdf",
+                "byte_size": 1024,
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 422
+    assert called is False
