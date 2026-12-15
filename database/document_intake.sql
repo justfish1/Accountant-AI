@@ -30,9 +30,9 @@ create table if not exists public.source_documents (
     references public.companies(organization_id, id) on delete restrict,
   check ((storage_bucket is null) = (storage_path is null)),
   check (
-    (declared_media_type = 'application/pdf' and lower(original_filename) ~ '\\.pdf$')
-    or (declared_media_type = 'image/jpeg' and lower(original_filename) ~ '\\.(jpg|jpeg)$')
-    or (declared_media_type = 'image/png' and lower(original_filename) ~ '\\.png$')
+    (declared_media_type = 'application/pdf' and right(lower(original_filename), 4) = '.pdf')
+    or (declared_media_type = 'image/jpeg' and (right(lower(original_filename), 4) = '.jpg' or right(lower(original_filename), 5) = '.jpeg'))
+    or (declared_media_type = 'image/png' and right(lower(original_filename), 4) = '.png')
   ),
   check (position('/' in original_filename) = 0 and position(chr(92) in original_filename) = 0),
   check (original_filename !~ '[[:cntrl:]]')
@@ -149,9 +149,9 @@ begin
   end if;
 
   if not (
-    (p_declared_media_type = 'application/pdf' and lower(v_filename) ~ '\\.pdf$')
-    or (p_declared_media_type = 'image/jpeg' and lower(v_filename) ~ '\\.(jpg|jpeg)$')
-    or (p_declared_media_type = 'image/png' and lower(v_filename) ~ '\\.png$')
+    (p_declared_media_type = 'application/pdf' and right(lower(v_filename), 4) = '.pdf')
+    or (p_declared_media_type = 'image/jpeg' and (right(lower(v_filename), 4) = '.jpg' or right(lower(v_filename), 5) = '.jpeg'))
+    or (p_declared_media_type = 'image/png' and right(lower(v_filename), 4) = '.png')
   ) then
     raise exception using errcode = '22023', message = 'Filename extension does not match declared media type';
   end if;
