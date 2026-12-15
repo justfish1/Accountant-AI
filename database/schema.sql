@@ -274,3 +274,52 @@ grant select on all tables in schema public to authenticated;
 revoke all privileges on all sequences in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
+
+-- Atomic self-service organization onboarding. The definer function is
+-- deliberately narrow: caller identity comes only from auth.uid(), and the
+-- caller cannot choose their role or add another user.
+create or replace function public.create_organization(
+  p_name text,
+  p_default_locale text default 'ar-EG'
+)
+returns table (
+  organization_id uuid,
+  organization_name text,
+  member_role text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_user_id uuid;
+  v_organization_id uuid;
+  v_name text;
+begin
+  v_user_id := auth.uid();
+  if v_user_id is null then
+    raise exception using errcode = '42501', message = 'Authentication required';
+  end if;
+
+  v_name := pg_catalog.btrim(p_name);
+  if v_name is null or pg_catalog.length(v_name) < 2 or pg_catalog.length(v_name) > 160 then
+    raise exception using errcode = '22023', message = 'Organization name must be between 2 and 160 characters';
+  end if;
+
+  if p_default_locale not in ('ar-EG', 'en-US') then
+    raise exception using errcode = '22023', message = 'Unsupported organization locale';
+  end if;
+
+  insert into public.organizations(name, default_locale)
+  values (v_name, p_default_locale)
+  returning id into v_organization_id;
+
+  insert into public.organization_members(organization_id, user_id, role)
+  values (v_organization_id, v_user_id, 'owner');
+
+  return query select v_organization_id, v_name, 'owner'::text;
+end;
+$function$;
+
+revoke all on function public.create_organization(text, text) from public, anon, authenticated;
+grant execute on function public.create_organization(text, text) to authenticated;
