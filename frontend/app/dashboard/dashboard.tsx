@@ -29,6 +29,11 @@ export default function Dashboard({ email }: { email: string }) {
   const [line2Debit, setLine2Debit] = useState("0");
   const [line2Credit, setLine2Credit] = useState("0");
   const [lastDraft, setLastDraft] = useState("");
+  const [incomeStart, setIncomeStart] = useState("");
+  const [incomeEnd, setIncomeEnd] = useState("");
+  const [balanceDate, setBalanceDate] = useState("");
+  const [incomeReport, setIncomeReport] = useState<any>(null);
+  const [balanceReport, setBalanceReport] = useState<any>(null);
   const [accountCode, setAccountCode] = useState("");
   const [accountName, setAccountName] = useState("");
   const [accountType, setAccountType] = useState("asset");
@@ -191,6 +196,30 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setCreating(false); }
   }
 
+  async function runIncomeReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompany) return;
+    setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api("/v1/companies/" + selectedCompany + "/reports/income-statement?start_date=" + incomeStart + "&end_date=" + incomeEnd, data.session.access_token);
+      setIncomeReport(result);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل قائمة الدخل."); }
+  }
+
+  async function runBalanceReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompany) return;
+    setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api("/v1/companies/" + selectedCompany + "/reports/balance-sheet?as_of_date=" + balanceDate, data.session.access_token);
+      setBalanceReport(result);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الميزانية العمومية."); }
+  }
+
   const debitCents = Math.round((Number(line1Debit) || 0) * 100) + Math.round((Number(line2Debit) || 0) * 100);
   const creditCents = Math.round((Number(line1Credit) || 0) * 100) + Math.round((Number(line2Credit) || 0) * 100);
   const line1Valid = (Number(line1Debit) > 0 && Number(line1Credit) === 0) || (Number(line1Credit) > 0 && Number(line1Debit) === 0);
@@ -268,6 +297,28 @@ export default function Dashboard({ email }: { email: string }) {
               <button className="primary-button" disabled={creating || !entryDate || !line1Account || !line2Account || !journalBalanced}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
             </form>}
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
+          </div>
+        </div>
+      </section>}
+      {!loading && selectedCompany && <section className="accounting-workspace">
+        <div className="section-heading"><div><h2>القوائم المالية</h2><p>تقارير مستخرجة من القيود المرحلة فقط</p></div></div>
+        <div className="accounting-grid">
+          <div className="company-panel">
+            <h3 className="report-title">قائمة الدخل</h3>
+            <form className="report-filter" onSubmit={runIncomeReport}>
+              <label>من تاريخ<input type="date" value={incomeStart} onChange={e => setIncomeStart(e.target.value)} required /></label>
+              <label>إلى تاريخ<input type="date" value={incomeEnd} onChange={e => setIncomeEnd(e.target.value)} required /></label>
+              <button className="primary-button">عرض التقرير</button>
+            </form>
+            {incomeReport && <div className="report-results"><div><span>الإيرادات</span><b>{incomeReport.total_revenue}</b></div><div><span>المصروفات</span><b>{incomeReport.total_expenses}</b></div><div className="report-net"><span>صافي الربح / (الخسارة)</span><b>{incomeReport.net_income}</b></div></div>}
+          </div>
+          <div className="company-panel">
+            <h3 className="report-title">الميزانية العمومية</h3>
+            <form className="report-filter" onSubmit={runBalanceReport}>
+              <label>كما في تاريخ<input type="date" value={balanceDate} onChange={e => setBalanceDate(e.target.value)} required /></label>
+              <button className="primary-button">عرض التقرير</button>
+            </form>
+            {balanceReport && <div className="report-results"><div><span>إجمالي الأصول</span><b>{balanceReport.total_assets}</b></div><div><span>إجمالي الالتزامات</span><b>{balanceReport.total_liabilities}</b></div><div><span>إجمالي حقوق الملكية</span><b>{balanceReport.total_equity}</b></div><div className="report-net"><span>فرق المعادلة المحاسبية</span><b>{balanceReport.balance_difference}</b></div></div>}
           </div>
         </div>
       </section>}
