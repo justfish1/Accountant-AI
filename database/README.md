@@ -4,8 +4,10 @@ The database source is split into a baseline and an additive journal workflow la
 
 1. `schema.sql` — core tenant/accounting tables, RLS policies, restricted Data API grants, organization/company/account/period RPCs, and posted-only reporting views.
 2. `journal_workflow.sql` — transactional journal draft creation, independent approval, posting, audit events, and database triggers that prevent mutation of posted entries.
+3. `journal_reversal.sql` — one-time reversal draft creation for an original posted entry, with swapped debit/credit lines, an open-period check, and audit trail.
+4. `financial_statements.sql` — posted-only income statement and balance sheet RPCs. The balance sheet includes current earnings so the accounting equation can be checked before year-end closing entries.
 
-Apply these files in order to a disposable development project first. They are source artifacts; the hosted development project was originally provisioned iteratively, so treat a clean rebuild from these files as requiring verification before production use.
+Apply these files in the listed order to a disposable development project first. They are source artifacts; the hosted development project was originally provisioned iteratively, so treat a clean rebuild from these files as requiring verification before production use.
 
 ## Scope
 
