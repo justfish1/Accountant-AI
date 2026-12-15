@@ -28,7 +28,8 @@
 - [x] Paginated, account-filterable general-ledger API.
 - [x] Store the hosted journal workflow function and trigger definitions in `database/journal_workflow.sql`.
 - [x] Document database setup order and known verification limits.
-- [ ] Reversal workflow and immutable corrections.
+- [x] Reversal draft workflow: creates an opposite-side entry linked to the posted original, requires an open period, audit-logs the action, and prevents a second reversal.
+- [ ] Reversal approval/posting end-to-end database integration tests.
 - [ ] Financial statements: income statement, balance sheet, and cash flow.
 - [ ] Period close/reopen controls and permissions.
 
@@ -50,4 +51,4 @@
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, and posted-only reporting views. Security advisors previously returned no lints; rerun them after subsequent database changes.
 
-The journal workflow SQL is now recorded in the repository as a repeatable additive source file. The original hosted project was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. GitHub Actions backend checks have passed through the general-ledger milestone. No live customer data has been inserted. The application is not deployed, and no paid infrastructure should be provisioned without explicit approval.
+The journal workflow and reversal SQL are now recorded in the repository as repeatable additive source files. The reversal API route and request-validation tests have been added; its GitHub Actions checks are currently running. The original hosted project was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. GitHub Actions backend checks have passed through the general-ledger milestone. No live customer data has been inserted. The application is not deployed, and no paid infrastructure should be provisioned without explicit approval.
