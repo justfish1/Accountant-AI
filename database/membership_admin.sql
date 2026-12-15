@@ -13,10 +13,10 @@ begin
   if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
   select m.role into v_actor_role from public.organization_members m
     where m.organization_id=p_organization_id and m.user_id=v_actor;
-  if v_actor_role not in ('owner','admin') then
+  if v_actor_role is null or v_actor_role not in ('owner','admin') then
     raise exception using errcode='42501',message='Organization administrator access required';
   end if;
-  if p_new_role not in ('admin','accountant','approver','auditor') then
+  if p_new_role is null or p_new_role not in ('admin','accountant','approver','auditor') then
     raise exception using errcode='22023',message='Unsupported member role';
   end if;
   if p_new_role='admin' and v_actor_role<>'owner' then
