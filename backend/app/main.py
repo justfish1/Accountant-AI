@@ -11,8 +11,8 @@ from app.domain.journal import JournalLine, validate_journal_lines
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
-    version="0.4.0",
-    description="API foundation, authenticated organization access, and deterministic accounting validation.",
+    version="0.5.0",
+    description="API foundation, authenticated organization management, and deterministic accounting validation.",
 )
 
 
@@ -30,6 +30,13 @@ class JournalValidationRequest(BaseModel):
     currency: str = Field(default="EGP", min_length=3, max_length=3, pattern=r"^[A-Z]{3}$")
     decimal_places: int = Field(default=2, ge=0, le=4)
     lines: list[JournalLineInput] = Field(min_length=2, max_length=500)
+
+
+class CreateOrganizationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=2, max_length=160)
+    default_locale: str = Field(default="ar-EG", pattern=r"^(ar-EG|en-US)$")
 
 
 @app.get("/health", tags=["system"])
@@ -85,6 +92,42 @@ def list_my_organizations(user: dict = Depends(get_current_user)) -> dict[str, A
         raise HTTPException(status_code=502, detail="Invalid organization service response")
 
     return {"organizations": memberships}
+
+
+@app.post("/v1/organizations", tags=["organizations"], status_code=201)
+def create_organization(
+    payload: CreateOrganizationRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Atomically create an organization and assign its verified caller as owner."""
+    settings = get_settings()
+    url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_organization"
+    try:
+        response = httpx.post(
+            url,
+            json={"p_name": payload.name, "p_default_locale": payload.default_locale},
+            headers={
+                "apikey": settings.supabase_publishable_key,
+                "Authorization": f"Bearer {user['access_token']}",
+                "Content-Type": "application/json",
+            },
+            timeout=8.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Organization service temporarily unavailable") from exc
+
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Organization details were rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create organization")
+    try:
+        result = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid organization service response") from exc
+    if not isinstance(result, list) or len(result) != 1:
+        raise HTTPException(status_code=502, detail="Invalid organization service response")
+
+    return {"organization": result[0]}
 
 
 @app.post("/v1/journal-entries/validate", tags=["accounting"])
