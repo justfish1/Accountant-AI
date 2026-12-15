@@ -789,4 +789,35 @@ def create_source_document_metadata(
         raise HTTPException(status_code=502, detail="Invalid document service response") from exc
     if not isinstance(rows, list) or len(rows) != 1:
         raise HTTPException(status_code=502, detail="Invalid document service response")
-    return {"document": rows[0], "file_uploaded": False}
+
+    document_id = rows[0].get("id")
+    if not document_id:
+        raise HTTPException(status_code=502, detail="Document service omitted its identifier")
+    try:
+        path_response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/source_documents",
+            params={
+                "select": "storage_bucket,storage_path",
+                "id": f"eq.{document_id}",
+                "limit": "1",
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Document upload preparation temporarily unavailable") from exc
+    if path_response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve reserved upload path")
+    try:
+        path_rows = path_response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid document path response") from exc
+    if not isinstance(path_rows, list) or len(path_rows) != 1:
+        raise HTTPException(status_code=502, detail="Reserved upload path was not found")
+
+    return {
+        "document": rows[0],
+        "storage_bucket": path_rows[0]["storage_bucket"],
+        "storage_path": path_rows[0]["storage_path"],
+        "file_uploaded": False,
+    }
