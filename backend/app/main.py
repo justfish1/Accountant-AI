@@ -390,3 +390,27 @@ def post_journal_entry(company_id: str, entry_id: str,
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail="Journal service temporarily unavailable") from exc
     return {"journal_entry": _rpc_result(response, "Journal posting")}
+
+
+@app.get("/v1/companies/{company_id}/trial-balance", tags=["reports"])
+def read_trial_balance(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Read posted-only balances through an invoker-secured database view."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/trial_balance",
+            params={"select": "account_id,account_code,account_name,account_type,total_debit,total_credit,debit_balance,credit_balance",
+                    "company_id": f"eq.{company_id}", "order": "account_code.asc"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Reporting service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve trial balance")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid trial balance response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid trial balance response")
+    return {"trial_balance": rows}
