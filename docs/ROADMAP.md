@@ -17,8 +17,8 @@
 - [x] Supabase Auth access-token verification delegated to the Auth user endpoint.
 - [x] Authenticated identity endpoint exposing only the immutable Auth user ID.
 - [x] Document server environment configuration; no service-role key is used by the auth foundation.
-- [ ] Organization/company membership provisioning.
-- [ ] Tenant-isolation and RLS integration tests against the hosted database.
+- [x] RLS-scoped API to list the authenticated user's organization memberships.\n- [ ] Organization/company creation and membership provisioning.
+- [x] Automated API tests for membership filtering and fail-closed errors.\n- [ ] Tenant-isolation and RLS integration tests against the hosted database.
 
 ## Phase 2 — Accounting core
 - [x] Journal-line shape and balanced-total validation helper.
@@ -42,4 +42,4 @@
 
 Deferred modules follow only after the core ledger is reliable.
 
-> Status note: hosted development schema and grant hardening have been applied and checked. Supabase security advisors currently report no lints. API changes have passing CI runs; no live company data has been inserted. Hosted API deployment and membership provisioning remain incomplete.
+> Status note: hosted development schema and grant hardening have been applied and checked. Supabase security advisors currently report no lints. API authentication and organization-listing tests pass in GitHub Actions; hosted end-to-end tenant-isolation tests remain outstanding. No live company data has been inserted. Hosted API deployment and membership provisioning remain incomplete.
