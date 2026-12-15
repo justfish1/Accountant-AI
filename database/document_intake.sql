@@ -54,6 +54,10 @@ create policy members_read_their_source_documents
       from public.organization_members m
       where m.organization_id = source_documents.organization_id
         and m.user_id = (select auth.uid())
+        and (
+          source_documents.category <> 'payroll_support'
+          or m.role in ('owner', 'admin', 'accountant')
+        )
     )
   );
 
