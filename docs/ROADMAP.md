@@ -6,16 +6,19 @@
 - [x] Provision Supabase development project in Frankfurt; initial quoted project cost was $0/month.
 - [x] Apply initial PostgreSQL schema with tenant-scoped relationships and RLS.
 - [x] Add covering indexes for foreign keys identified by the database advisor.
+- [x] Restrict Data API grants: no anon table access, authenticated read-only grants, RLS enabled on all nine public tables.
 - [x] Add deterministic journal-line validation helper and unit test cases.
 - [x] Add GitHub Actions workflow to run backend tests on pushes and pull requests.
-- [x] Verify an initial GitHub Actions test run completed successfully.
+- [x] Verify CI runs for API validation and Supabase Auth foundation completed successfully.
 
 ## Phase 1 — API and identity
 - [x] Minimal FastAPI health endpoint.
 - [x] Deterministic journal validation endpoint (validation only; does not save or post).
-- [ ] Authentication integration and server-side token verification.
+- [x] Supabase Auth access-token verification delegated to the Auth user endpoint.
+- [x] Authenticated identity endpoint exposing only the immutable Auth user ID.
+- [x] Document server environment configuration; no service-role key is used by the auth foundation.
 - [ ] Organization/company membership provisioning.
-- [ ] Automated tenant-isolation and RLS tests.
+- [ ] Tenant-isolation and RLS integration tests against the hosted database.
 
 ## Phase 2 — Accounting core
 - [x] Journal-line shape and balanced-total validation helper.
@@ -39,4 +42,4 @@
 
 Deferred modules follow only after the core ledger is reliable.
 
-> Status note: the development database schema is applied and verified. The current journal-validation API change has a GitHub Actions run in progress; a previous CI run completed successfully. No live company data has been inserted.
+> Status note: hosted development schema and grant hardening have been applied and checked. Supabase security advisors currently report no lints. API changes have passing CI runs; no live company data has been inserted. Hosted API deployment and membership provisioning remain incomplete.
