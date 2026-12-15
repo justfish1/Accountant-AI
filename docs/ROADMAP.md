@@ -56,7 +56,7 @@
 ## Phase 4 — Product experience and pilot readiness
 - [x] Initial Arabic RTL Next.js app shell, Supabase email/password auth, protected dashboard, organization/company management.
 - [x] Chart-of-accounts list/create and posted-only trial-balance screen.
-- [x] Accounting-period list/create and two-line journal draft form with live debit/credit validation (draft only; approval and posting remain separate).
+- [x] Accounting-period list/create and dynamic journal draft form (2–500 lines) with exact four-decimal debit/credit validation; draft only, with approval and posting kept separate.
 - [x] Income statement and balance sheet report filters and totals.
 - [x] Journal entry list, separate approval/posting actions, and linked reversal-draft form.
 - [x] Accounting-period close and reason-required reopen controls in the UI.
