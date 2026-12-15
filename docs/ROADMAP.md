@@ -43,11 +43,11 @@
 - [x] Secure document intake architecture and threat model documented (docs/DOCUMENT_INTAKE_DESIGN.md).
 - [x] Local document upload-intent validation contract (PDF/JPEG/PNG allowlist, path-safe display filename, type/extension consistency, size bound, strict input fields).
 - [x] Tenant-scoped source_documents table, RLS, role-gated metadata creation RPC, audit event, and journal source-document tenant foreign key applied to development Supabase.
-- [x] Authenticated metadata create/list API; no file upload is performed; backend CI passed with 88 tests (run 49649966300).
+- [x] Authenticated metadata create/list API; no file upload is performed; later backend CI includes additional document verifier coverage.
 - [x] Private `accounting-documents` Storage bucket with 15 MiB and PDF/JPEG/PNG restrictions.
 - [x] Tenant-aware Storage INSERT/SELECT policies bound to the exact pending metadata path; no update/delete/upsert policy; unauthenticated guessed-path upload denied in a hosted negative test.
 - [x] Authenticated metadata API returns the server-reserved Storage bucket/path (no file bytes uploaded).
-- [x] Reusable backend PDF/JPEG/PNG magic-byte and 15 MiB verifier with unit tests (not yet connected to uploaded objects).
+- [x] Reusable backend PDF/JPEG/PNG magic-byte and 15 MiB verifier with unit tests (not yet connected to uploaded objects; latest verifier CI run 49651888391 passed 100 tests).
 - [ ] Server-side Storage download verification, malware scanning, and quarantine workflow.
 - [ ] OCR and extraction pipeline.
 - [ ] AI journal suggestions with evidence, confidence, and human review.
