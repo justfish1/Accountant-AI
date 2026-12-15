@@ -451,3 +451,34 @@ def read_general_ledger(
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid general ledger response")
     return {"general_ledger": rows, "limit": limit, "offset": offset}
+
+
+class JournalReversalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    period_id: str = Field(min_length=1, max_length=100)
+    reversal_date: date
+    description: str | None = Field(default=None, max_length=500)
+
+
+@app.post("/v1/companies/{company_id}/journal-entries/{entry_id}/reverse",
+          tags=["accounting"], status_code=201)
+def create_journal_reversal(company_id: str, entry_id: str, payload: JournalReversalRequest,
+                             user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Create a balanced reversal draft; approval and posting remain separate steps."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_journal_reversal",
+            json={
+                "p_company_id": company_id,
+                "p_original_entry_id": entry_id,
+                "p_period_id": payload.period_id,
+                "p_reversal_date": payload.reversal_date.isoformat(),
+                "p_description": payload.description,
+            },
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Journal service temporarily unavailable") from exc
+    return {"journal_entry": _rpc_result(response, "Journal reversal")}
