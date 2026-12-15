@@ -2,27 +2,31 @@
 
 ## Phase 0 — Foundation
 - [x] Confirm repository and branch access.
-- [x] Add initial product and architecture documentation.
-- [ ] Add test/lint automation.
-- [ ] Confirm hosting/database costs and region before provisioning.
+- [x] Add initial product, architecture, security, and roadmap documentation.
+- [x] Add initial PostgreSQL schema design with tenant-scoped relationships and RLS.
+- [x] Add deterministic journal-line validation helper and unit test cases.
+- [ ] Add continuous test/lint automation.
+- [ ] Confirm hosting/database organization, region, and costs before provisioning.
 
 ## Phase 1 — API and identity
-- [ ] Health endpoint and configuration.
-- [ ] Authentication integration.
-- [ ] Organization/company membership model.
-- [ ] Database migrations and tenant isolation tests.
+- [x] Minimal FastAPI health endpoint.
+- [ ] Authentication integration and server-side token verification.
+- [ ] Organization/company membership provisioning.
+- [ ] Apply schema to a disposable development database.
+- [ ] Automated tenant-isolation and RLS tests.
 
 ## Phase 2 — Accounting core
-- [ ] Chart of accounts and periods.
-- [ ] Journal drafts and deterministic validation.
-- [ ] Approval and posting workflow.
+- [x] Journal-line shape and balanced-total validation helper.
+- [ ] Chart of accounts and accounting-period API.
+- [ ] Journal draft API and transactional posting workflow.
+- [ ] Approval workflow and immutable posted-entry corrections.
 - [ ] General ledger and trial balance.
 
 ## Phase 3 — Documents and reporting
 - [ ] Basic financial statements.
 - [ ] Document upload and metadata.
 - [ ] OCR/extraction pipeline.
-- [ ] AI journal suggestions with evidence and review.
+- [ ] AI journal suggestions with evidence and human review.
 
 ## Phase 4 — Pilot readiness
 - [ ] Arabic/English interface.
@@ -32,3 +36,5 @@
 - [ ] Pilot with professional accounting review.
 
 Deferred modules follow only after the core ledger is reliable.
+
+> Status note: the SQL is a design baseline in the repository; it has not been applied to a hosted database. Journal validation code is committed, but the automated test suite has not yet been run in CI.
