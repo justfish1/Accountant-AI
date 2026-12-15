@@ -16,3 +16,12 @@ The `/health` endpoint remains public and does not reveal configuration. The `/v
 No service-role key is required by this authentication foundation. Never put a Supabase secret or service-role key in browser code, a public repository, or a `NEXT_PUBLIC_*` variable.
 
 The authenticated `GET /v1/organizations` route forwards the verified user's access token to PostgREST and relies on the database's membership RLS policy. It does not use a service-role key or trust a caller-supplied organization ID for membership discovery.
+
+## Web frontend
+
+The Next.js frontend lives in `frontend/`. Copy `frontend/.env.example` to `.env.local` and set:
+- `NEXT_PUBLIC_SUPABASE_URL`: same Supabase project URL.
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: publishable key only.
+- `NEXT_PUBLIC_API_BASE_URL`: FastAPI origin, e.g. `http://localhost:8000`.
+
+The API accepts browser requests only from comma-separated origins in `FRONTEND_ORIGINS`; its development default is `http://localhost:3000`. Set the exact deployed frontend origin before hosting. Do not use a wildcard origin.
