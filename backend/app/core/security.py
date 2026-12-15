@@ -1,7 +1,7 @@
 from typing import Annotated, Any
 
 import httpx
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import get_settings
@@ -21,11 +21,11 @@ def get_current_user(
     if not settings.supabase_url or not settings.supabase_publishable_key:
         raise HTTPException(status_code=503, detail="Authentication service is not configured")
 
+    token = credentials.credentials
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/auth/v1/user",
-            headers={"apikey": settings.supabase_publishable_key,
-                     "Authorization": f"Bearer {credentials.credentials}"},
+            headers={"apikey": settings.supabase_publishable_key, "Authorization": f"Bearer {token}"},
             timeout=5.0,
         )
     except httpx.RequestError as exc:
@@ -40,4 +40,6 @@ def get_current_user(
         raise HTTPException(status_code=503, detail="Invalid authentication service response") from exc
     if not isinstance(user, dict) or not isinstance(user.get("id"), str):
         raise HTTPException(status_code=503, detail="Invalid authentication service response")
-    return {"id": user["id"]}
+
+    # Keep the verified token internal to the request; never return it in API payloads.
+    return {"id": user["id"], "access_token": token}
