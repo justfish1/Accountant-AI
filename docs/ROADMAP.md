@@ -22,7 +22,7 @@
 
 ## Phase 2 — Accounting core
 - [x] Journal-line shape and balanced-total validation helper.
-- [x] Deterministic chart-of-accounts validation for unique codes, supported types, parent references, and hierarchy cycles.\n- [x] Deterministic accounting-period validation for date ranges and company-scoped overlap prevention.\n- [ ] Chart of accounts and accounting-period API.
+- [x] Deterministic chart-of-accounts validation for unique codes, supported types, parent references, and hierarchy cycles.\n- [x] Deterministic accounting-period validation for date ranges and company-scoped overlap prevention.\n- [x] Authenticated company, chart-of-accounts, and accounting-period list/create API routes.\n- [x] Secure database RPCs for account and period creation, role-checked and audit-logged; period overlap is serialized per company.\n- [ ] Journal draft, approval, and atomic posting workflow.
 - [ ] Journal draft API and transactional posting workflow.
 - [ ] Approval workflow and immutable posted-entry corrections.
 - [ ] General ledger and trial balance.
@@ -42,4 +42,4 @@
 
 Deferred modules follow only after the core ledger is reliable.
 
-> Status note: hosted development schema and grant hardening have been applied and checked. Supabase security advisors currently report no lints. API authentication and organization-listing tests pass in GitHub Actions; hosted end-to-end tenant-isolation tests remain outstanding. Organization onboarding API tests pass in CI; company-creation tests pass in CI; chart-of-accounts and accounting-period domain tests have been added; latest CI verification is pending. No live company data has been inserted. Hosted API deployment and membership provisioning remain incomplete.
+> Status note: hosted development schema and grant hardening have been applied and checked. Supabase security advisors currently report no lints. API authentication and organization-listing tests pass in GitHub Actions; hosted end-to-end tenant-isolation tests remain outstanding. Organization onboarding API tests pass in CI; company-creation tests pass in CI; chart-of-accounts and accounting-period domain tests have been added; CI verification for the API routes is pending. No live company data has been inserted. Hosted API deployment and membership provisioning remain incomplete.
