@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     supabase_url: AnyHttpUrl | None = None
     supabase_publishable_key: str | None = Field(default=None, min_length=1)
+    frontend_origins: str = "http://localhost:3000"
 
 
 @lru_cache
