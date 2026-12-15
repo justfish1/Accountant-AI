@@ -1,15 +1,18 @@
 from decimal import Decimal
+from typing import Any
 
+import httpx
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.config import get_settings
 from app.core.security import get_current_user
 from app.domain.journal import JournalLine, validate_journal_lines
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
-    version="0.3.0",
-    description="API foundation, authentication, and deterministic accounting validation.",
+    version="0.4.0",
+    description="API foundation, authenticated organization access, and deterministic accounting validation.",
 )
 
 
@@ -48,6 +51,40 @@ def root() -> dict[str, str]:
 def read_current_user(user: dict = Depends(get_current_user)) -> dict[str, str]:
     """Return the authenticated Supabase user ID; no profile metadata is trusted."""
     return {"user_id": user["id"]}
+
+
+@app.get("/v1/organizations", tags=["organizations"])
+def list_my_organizations(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """List only memberships visible to the verified user through database RLS."""
+    settings = get_settings()
+    url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1/organization_members"
+    try:
+        response = httpx.get(
+            url,
+            params={
+                "select": "organization_id,role,organizations(name,default_locale)",
+                "user_id": f"eq.{user['id']}",
+                "order": "created_at.asc",
+            },
+            headers={
+                "apikey": settings.supabase_publishable_key,
+                "Authorization": f"Bearer {user['access_token']}",
+            },
+            timeout=8.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Organization service temporarily unavailable") from exc
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve organization memberships")
+    try:
+        memberships = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid organization service response") from exc
+    if not isinstance(memberships, list):
+        raise HTTPException(status_code=502, detail="Invalid organization service response")
+
+    return {"organizations": memberships}
 
 
 @app.post("/v1/journal-entries/validate", tags=["accounting"])
