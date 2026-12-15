@@ -1,7 +1,7 @@
 # Document Intake and Evidence Storage Design
 
 ## Status
-Design only. No Storage bucket, table, policy, upload endpoint, OCR service, or paid provider has been provisioned or enabled by this document.
+Design and local metadata-validation foundation only. No Storage bucket, database table, Storage policy, upload endpoint, OCR service, or paid provider has been provisioned or enabled.
 
 ## Goals
 - Accept accounting source documents for a specific organization and company.
@@ -70,4 +70,6 @@ Extraction output should be stored separately and versioned. It should retain ex
 7. Add OCR/LLM providers only after explicit provider, privacy, retention, region, and budget approval.
 
 ## Current boundary
-This is a design specification only. The current product does not yet accept or store accounting documents, run OCR, extract invoice fields, or generate AI journal suggestions. The hosted project currently has no document metadata table created by this design, and no Storage bucket or policies have been provisioned for this feature.
+A backend Pydantic preflight contract now validates company ID shape, supported declared media types (PDF/JPEG/PNG), filename/path sanitization, extension/type consistency, nonzero file size, a 15 MiB initial metadata limit, and rejects unexpected client-supplied fields. The backend CI passed with 83 tests and one dependency deprecation warning (run 49649411063).
+
+This is metadata validation only. It does not inspect file bytes, verify tenant membership, create metadata rows, upload files, or issue Storage permissions. The current product still does not accept or store accounting documents, run OCR, extract invoice fields, or generate AI journal suggestions. The hosted project has no document metadata table, Storage bucket, or Storage policies for this feature.
