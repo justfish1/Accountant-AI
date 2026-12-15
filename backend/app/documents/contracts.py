@@ -28,8 +28,8 @@ class DocumentUploadIntent(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     company_id: UUID
-    original_filename: str = Field(min_length=1, max_length=255)
     declared_media_type: Literal["application/pdf", "image/jpeg", "image/png"]
+    original_filename: str = Field(min_length=1, max_length=255)
     byte_size: int = Field(gt=0, le=MAX_DOCUMENT_BYTES)
     category: DocumentCategory = DocumentCategory.other
 
@@ -52,10 +52,7 @@ class DocumentUploadIntent(BaseModel):
     @classmethod
     def extension_matches_declared_type(cls, value: str, info):
         media_type = info.data.get("declared_media_type")
-        if media_type:
-            import os
-
-            extension = os.path.splitext(value)[1].casefold()
-            if extension not in _ALLOWED_EXTENSIONS[media_type]:
-                raise ValueError("Filename extension does not match declared media type")
+        extension = __import__("os").path.splitext(value)[1].casefold()
+        if extension not in _ALLOWED_EXTENSIONS[media_type]:
+            raise ValueError("Filename extension does not match declared media type")
         return value
