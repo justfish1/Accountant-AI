@@ -482,3 +482,79 @@ def create_journal_reversal(company_id: str, entry_id: str, payload: JournalReve
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail="Journal service temporarily unavailable") from exc
     return {"journal_entry": _rpc_result(response, "Journal reversal")}
+
+
+
+def _statement_rows(response: Any, label: str) -> list[dict[str, Any]]:
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail=f"{label} parameters were rejected")
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Unable to retrieve {label.lower()}")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=f"Invalid {label.lower()} response") from exc
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(status_code=502, detail=f"Invalid {label.lower()} response")
+    return rows
+
+
+@app.get("/v1/companies/{company_id}/reports/income-statement", tags=["reports"])
+def read_income_statement(
+    company_id: str,
+    start_date: date,
+    end_date: date,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    if end_date < start_date:
+        raise HTTPException(status_code=422, detail="End date cannot precede start date")
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/get_income_statement",
+            json={"p_company_id": company_id, "p_start_date": start_date.isoformat(),
+                  "p_end_date": end_date.isoformat()},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Reporting service temporarily unavailable") from exc
+    rows = _statement_rows(response, "Income statement")
+    revenue = sum((Decimal(str(row["amount"])) for row in rows if row["account_type"] == "revenue"), Decimal("0"))
+    expenses = sum((Decimal(str(row["amount"])) for row in rows if row["account_type"] == "expense"), Decimal("0"))
+    return {
+        "period": {"start_date": start_date.isoformat(), "end_date": end_date.isoformat()},
+        "accounts": rows,
+        "total_revenue": str(revenue),
+        "total_expenses": str(expenses),
+        "net_income": str(revenue - expenses),
+    }
+
+
+@app.get("/v1/companies/{company_id}/reports/balance-sheet", tags=["reports"])
+def read_balance_sheet(
+    company_id: str,
+    as_of_date: date,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/get_balance_sheet",
+            json={"p_company_id": company_id, "p_as_of_date": as_of_date.isoformat()},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Reporting service temporarily unavailable") from exc
+    rows = _statement_rows(response, "Balance sheet")
+    assets = sum((Decimal(str(row["amount"])) for row in rows if row["account_type"] == "asset"), Decimal("0"))
+    liabilities = sum((Decimal(str(row["amount"])) for row in rows if row["account_type"] == "liability"), Decimal("0"))
+    equity = sum((Decimal(str(row["amount"])) for row in rows if row["account_type"] == "equity"), Decimal("0"))
+    return {
+        "as_of_date": as_of_date.isoformat(),
+        "accounts": rows,
+        "total_assets": str(assets),
+        "total_liabilities": str(liabilities),
+        "total_equity": str(equity),
+        "liabilities_and_equity": str(liabilities + equity),
+        "balance_difference": str(assets - liabilities - equity),
+    }
