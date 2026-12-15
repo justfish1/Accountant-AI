@@ -1,0 +1,73 @@
+# Document Intake and Evidence Storage Design
+
+## Status
+Design only. No Storage bucket, table, policy, upload endpoint, OCR service, or paid provider has been provisioned or enabled by this document.
+
+## Goals
+- Accept accounting source documents for a specific organization and company.
+- Keep original files private and immutable after upload.
+- Preserve an auditable link between a source document, extraction results, proposed journal entries, and final accounting records.
+- Support Arabic and English invoices, receipts, bank statements, payroll support, and other accounting evidence.
+- Prevent cross-tenant access, unsafe file handling, prompt injection, and accidental disclosure to external AI providers.
+
+## Proposed upload lifecycle
+1. The authenticated user selects an organization and company in the application.
+2. The backend verifies the user's active organization membership and verifies that the company belongs to that organization. Never trust organization/company IDs embedded only in a filename or document text.
+3. The backend creates a document metadata record with a generated UUID, a pending-upload status, the uploader ID, tenant IDs, a sanitized display filename, and an allowlisted declared content type.
+4. The server derives an opaque storage key from trusted IDs, for example organization_id/company_id/document_id/original. Never use the raw user filename as the object key.
+5. The browser uploads to a private Storage bucket using a short-lived, narrowly scoped upload authorization. Storage RLS must independently verify the user's membership and the exact metadata record/path relationship.
+6. The backend verifies that the object exists, checks actual file signature/content type and size, calculates SHA-256, and transitions the metadata record to uploaded or rejected. A client-provided MIME type or checksum is not trusted.
+7. A separate extraction worker reads only verified uploaded objects, extracts text/tables, and stores a versioned extraction result with page/region references and warnings.
+8. The accounting agent may prepare a draft proposal from extracted evidence. It cannot post, approve, or pay. The draft links to the source document and extraction version.
+9. A human reviews the original document, extracted values, and proposed accounting treatment before any journal is approved or posted.
+
+## Proposed metadata model
+A future documents table should include:
+- id UUID primary key
+- organization_id and company_id, constrained together to the existing tenant/company relationship
+- uploaded_by referencing the authenticated user
+- storage_bucket and unique storage_path
+- original_filename as display-only metadata, sanitized and length-limited
+- declared_media_type, verified_media_type, and byte_size
+- sha256 for integrity and duplicate detection
+- status with a narrow state machine such as pending_upload, uploaded, quarantined, processing, processed, rejected, archived
+- created_at, uploaded_at, and verified_at
+
+Extraction output should be stored separately and versioned. It should retain extractor/version metadata, language, page-level evidence locations, structured fields, confidence explanations, warnings, and a reference to the original document. Do not overwrite the original or silently replace an earlier extraction.
+
+## Tenant and Storage controls
+- Use a private bucket; do not enable public URLs or public listing.
+- Storage RLS is separate from application-table RLS. Explicitly scope every Storage operation to the intended bucket and tenant/company membership.
+- Storage object keys are opaque identifiers, not authorization controls. Check membership against trusted database rows.
+- Allow only necessary operations. Start with insert and authenticated read for authorized members; do not grant update/upsert/delete unless a documented workflow requires them.
+- Avoid overwrite. Re-upload creates a new document version or new document ID.
+- Keep application table grants and RLS aligned with the existing read-only Data API posture; use narrowly scoped authenticated RPCs for writes.
+- Never put a service-role or secret key in the browser. If a server-side upload signer is needed, it must live only in a trusted backend and be separately reviewed.
+- Audit upload, verification, rejection, download, extraction, archive, and journal-link events without logging document contents or secrets.
+
+## File safety and limits
+- Initial allowlist: PDF, JPEG, and PNG only. Add XLSX/CSV only after formula-injection and parser safety controls are designed.
+- Enforce configurable per-file and per-organization size limits before and after upload.
+- Verify magic bytes and parseability; reject executable, archive, HTML, SVG, and mismatched-content files in the first release.
+- Treat all extracted text as untrusted data. Prompt-injection instructions inside documents must never change system policy, permissions, tenant selection, or tool access.
+- Quarantine malformed, encrypted, password-protected, oversized, or suspicious documents.
+- Malware scanning and OCR must run in an isolated worker with timeouts and resource limits. Do not run arbitrary macros, scripts, or embedded content.
+- Do not include personal payroll or identity documents in test fixtures. Use synthetic documents only.
+
+## Privacy and retention
+- Keep originals and extraction outputs in the same approved region as the accounting project where feasible.
+- No OCR/LLM vendor is selected. Before sending any customer file to a provider, review data-processing terms, region, retention/training policy, subprocessors, and cost, then obtain explicit approval.
+- Provide a retention/deletion policy that respects legal record-retention obligations. Deletion must be audited and must not silently break posted journal evidence.
+- Do not expose document contents in application logs, analytics, error reports, or model prompts beyond the minimum authorized context.
+
+## Implementation gates
+1. Verify current Storage limits, pricing, bucket behavior, and project plan before provisioning.
+2. Finalize the document metadata schema and role-based read/write policy.
+3. Add a disposable-project integration test for two synthetic users in different organizations, including direct Storage API attempts.
+4. Add authenticated upload authorization and server-side verification.
+5. Add private-bucket policies and test upload, read, listing, cross-tenant denial, and overwrite denial.
+6. Add extraction workers only after file safety and operational limits are in place.
+7. Add OCR/LLM providers only after explicit provider, privacy, retention, region, and budget approval.
+
+## Current boundary
+This is a design specification only. The current product does not yet accept or store accounting documents, run OCR, extract invoice fields, or generate AI journal suggestions. The hosted project currently has no document metadata table created by this design, and no Storage bucket or policies have been provisioned for this feature.
