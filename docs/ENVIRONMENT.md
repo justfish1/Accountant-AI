@@ -25,3 +25,18 @@ The Next.js frontend lives in `frontend/`. Copy `frontend/.env.example` to `.env
 - `NEXT_PUBLIC_API_BASE_URL`: FastAPI origin, e.g. `http://localhost:8000`.
 
 The API accepts browser requests only from comma-separated origins in `FRONTEND_ORIGINS`; its development default is `http://localhost:3000`. Set the exact deployed frontend origin before hosting. Do not use a wildcard origin.
+
+## Backend container
+
+The backend can be packaged from the repository's `backend/` directory:
+
+```bash
+docker build -t accountant-ai-api:local ./backend
+docker run --rm -p 8000:8000 \
+  -e SUPABASE_URL="https://your-project.supabase.co" \
+  -e SUPABASE_PUBLISHABLE_KEY="your-publishable-key" \
+  -e FRONTEND_ORIGINS="https://your-frontend.example" \
+  accountant-ai-api:local
+```
+
+The image runs Uvicorn as a non-root user and exposes a `/health` health check. The Docker build context excludes local environment files, virtual environments, tests, and Git metadata. Supply environment values through the hosting platform's secret/environment settings; never bake keys into the image or commit real values. The container definition is a packaging foundation, not evidence that the API has been deployed or security-reviewed for production.
