@@ -10,9 +10,6 @@ on:
       - "frontend/**"
       - ".github/workflows/frontend.yml"
 
-permissions:
-  contents: write
-
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -24,18 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
-      - name: Commit generated dependency lockfile
-        if: github.event_name == 'push'
-        run: |
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "chore(frontend): lock dependency tree"
-            git push
-          fi
+        run: npm ci --no-audit --no-fund
       - name: Type check
         run: npm run typecheck
       - name: Build
