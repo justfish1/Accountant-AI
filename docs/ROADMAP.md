@@ -40,6 +40,7 @@
 - [x] Define safe multi-agent orchestration, specialist roles, evidence requirements, approval gates, and provider/privacy constraints (docs/AI_AGENT_ORCHESTRATION.md).
 - [x] Typed agent contracts and deterministic local intent routing endpoint (no external model provider).
 - [x] Bilingual high-impact action gate for payment/transfer, payroll, tax filing, journal posting/approval, and period close; 74 backend tests passed in GitHub Actions.
+- [x] Secure document intake architecture and threat model documented (docs/DOCUMENT_INTAKE_DESIGN.md); no bucket or table provisioned.
 - [ ] Document upload and metadata.
 - [ ] OCR and extraction pipeline.
 - [ ] AI journal suggestions with evidence, confidence, and human review.
@@ -67,5 +68,7 @@
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, and posted-only reporting views. Security advisors previously returned no lints; rerun them after subsequent database changes.
 
 The repository contains additive SQL source files for journal workflows, reversal, financial statements, period controls, and membership administration. The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, journal draft creation, journal approval/posting queue, reversal draft form, income statement/balance sheet reports, and member management. Frontend typecheck/build workflows have passed for the implemented screens. Backend CI passed with 74 tests after the bilingual high-impact agent policy update (run 49648985529). No frontend deployment has been performed.
+
+The document intake architecture is specified, but no document table, Storage bucket, Storage policy, upload endpoint, OCR worker, or external AI provider has been provisioned. Supabase Storage documentation confirms Storage access is controlled separately through RLS on storage.objects; these policies must be designed and tested independently from application-table RLS. No Storage resource has been created or charged.
 
 A live Supabase catalog review verified RLS on all nine exposed application tables and membership-scoped SELECT policies; security checks returned no issues at the time of review. This does not replace two-identity end-to-end isolation tests. The hosted database was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
