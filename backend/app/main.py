@@ -1,15 +1,15 @@
 from decimal import Decimal
-from typing import Literal
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.security import get_current_user
 from app.domain.journal import JournalLine, validate_journal_lines
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
-    version="0.2.0",
-    description="API foundation and deterministic accounting validation.",
+    version="0.3.0",
+    description="API foundation, authentication, and deterministic accounting validation.",
 )
 
 
@@ -44,17 +44,19 @@ def root() -> dict[str, str]:
     }
 
 
+@app.get("/v1/auth/me", tags=["identity"])
+def read_current_user(user: dict = Depends(get_current_user)) -> dict[str, str]:
+    """Return the authenticated Supabase user ID; no profile metadata is trusted."""
+    return {"user_id": user["id"]}
+
+
 @app.post("/v1/journal-entries/validate", tags=["accounting"])
 def validate_journal_entry(payload: JournalValidationRequest) -> dict:
     """Validate a proposed entry only; this endpoint never saves or posts it."""
     try:
         debit, credit = validate_journal_lines(
             [
-                JournalLine(
-                    account_id=line.account_id,
-                    debit=line.debit,
-                    credit=line.credit,
-                )
+                JournalLine(account_id=line.account_id, debit=line.debit, credit=line.credit)
                 for line in payload.lines
             ],
             decimal_places=payload.decimal_places,
