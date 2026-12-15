@@ -64,14 +64,18 @@ Extraction output should be stored separately and versioned. It should retain ex
 1. Verify current Storage limits, pricing, bucket behavior, and project plan before provisioning.
 2. Finalize the document metadata schema and role-based read/write policy.
 3. Add a disposable-project integration test for two synthetic users in different organizations, including direct Storage API attempts.
-4. Add authenticated upload authorization and server-side verification.
-5. Add private-bucket policies and test upload, read, listing, cross-tenant denial, and overwrite denial.
-6. Add extraction workers only after file safety and operational limits are in place.
-7. Add OCR/LLM providers only after explicit provider, privacy, retention, region, and budget approval.
+4. [x] Add a private bucket with strict content-type and size limits.
+5. [x] Add tenant-aware Storage INSERT/SELECT policies; no update, delete, or upsert policy.
+6. Add two-identity Storage integration tests for upload, read, listing, cross-tenant denial, and overwrite denial.
+7. Add server-side file signature verification, malware scanning, and upload-completion state transition.
+8. Add extraction workers only after file safety and operational limits are in place.
+9. Add OCR/LLM providers only after explicit provider, privacy, retention, region, and budget approval.
 
 ## Current boundary
-A backend Pydantic preflight contract validates company ID shape, supported declared media types (PDF/JPEG/PNG), filename/path sanitization, extension/type consistency, nonzero file size, a 15 MiB initial metadata limit, and rejects unexpected client-supplied fields. An authenticated metadata API now creates records through a tenant-checked database RPC and lists records through RLS. The backend CI passed with 88 tests and one dependency deprecation warning (run 49649966300).
+A backend Pydantic preflight contract validates company ID shape, supported declared media types (PDF/JPEG/PNG), filename/path sanitization, extension/type consistency, nonzero file size, a 15 MiB metadata limit, and rejects unexpected client-supplied fields. The authenticated metadata API creates records through a tenant-checked database RPC and lists records through RLS. Metadata creation reserves a server-generated object path and returns the bucket/path to the authenticated caller.
 
-The hosted development database now has a source_documents metadata table with RLS, read-only authenticated table access, no anon access, an authenticated create RPC that derives the organization from the company and caller membership, role restrictions for creation, extra payroll metadata read restrictions, and a composite tenant/company foreign key for journal source-document links. Security advisors returned no issues after the change. Direct authenticated table writes are denied, and the RPC rejects calls without an authenticated identity.
+The hosted development database has a source_documents metadata table with RLS, read-only authenticated table access, no anon access, an authenticated create RPC that derives the organization from the company and caller membership, role restrictions for creation, extra payroll metadata read restrictions, and a composite tenant/company foreign key for journal source-document links.
 
-This is metadata registration only. The API explicitly reports file_uploaded=false. It does not inspect file bytes, verify a completed upload, create a Storage object, or issue Storage permissions. The current product still does not upload/store accounting files, run OCR, extract invoice fields, or generate AI journal suggestions. No Storage bucket or Storage policies have been provisioned for this feature.
+A private `accounting-documents` Storage bucket is now provisioned with a 15 MiB limit and PDF/JPEG/PNG allowlist. Storage RLS is enabled. INSERT is restricted to the exact pending path reserved by a metadata row created by the authenticated uploader, and SELECT requires organization membership; payroll-support documents are limited to owner/admin/accountant. No update, delete, or upsert policy exists. Security advisors returned no issues after these changes.
+
+**Important limitation:** this milestone establishes bucket and access policies, not a complete upload pipeline. No file has been uploaded. File signatures, server-side size/content verification, malware scanning, quarantine, upload-completion state transitions, and OCR are not implemented. Two-identity end-to-end Storage policy tests are still required. The API metadata response currently returns `file_uploaded=false`.
