@@ -6,7 +6,7 @@ from app.agents.contracts import ActionRisk, AgentName, AgentRouteResponse
 _RULES: tuple[tuple[AgentName, str, tuple[str, ...]], ...] = (
     (AgentName.tax, "tax", ("ضريبة", "ضرائب", "ضريبي", "vat", "tax", "e-invoice", "فاتورة إلكترونية")),
     (AgentName.cost_accounting, "cost_accounting", ("تكلفة", "تكاليف", "مراكز تكلفة", "cost", "costing", "variance")),
-    (AgentName.audit_controls, "audit_controls", ("مراجعة", "تدقيق", "احتيال", "تلاعب", "audit", "fraud", "control")),
+    (AgentName.audit_controls, "audit_controls", ("مراجعة داخلية", "مراجعة حسابات", "تدقيق", "احتيال", "تلاعب", "audit", "fraud", "control")),
     (AgentName.inventory_procurement, "inventory_procurement", ("مخزون", "مخازن", "مشتريات", "مورد", "inventory", "procurement", "stock")),
     (AgentName.sales_receivables, "sales_receivables", ("مبيعات", "عميل", "عملاء", "تحصيل", "sales", "receivable", "customer")),
     (AgentName.payroll, "payroll", ("مرتبات", "رواتب", "أجور", "payroll", "salary", "wages")),
