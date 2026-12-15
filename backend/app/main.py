@@ -597,3 +597,62 @@ def reopen_accounting_period(
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail="Accounting period service temporarily unavailable") from exc
     return {"accounting_period": _rpc_result(response, "Accounting period reopen")}
+
+
+
+class UpdateMemberRoleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: str = Field(pattern=r"^(admin|accountant|approver|auditor)$")
+
+
+@app.get("/v1/organizations/{organization_id}/members", tags=["organizations"])
+def list_organization_members(
+    organization_id: str, user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/list_organization_members",
+            json={"p_organization_id": organization_id},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Membership service temporarily unavailable") from exc
+    rows = _statement_rows(response, "Organization members")
+    return {"members": rows}
+
+
+@app.patch("/v1/organizations/{organization_id}/members/{target_user_id}/role",
+           tags=["organizations"])
+def update_organization_member_role(
+    organization_id: str, target_user_id: str, payload: UpdateMemberRoleRequest,
+    user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/update_member_role",
+            json={"p_organization_id": organization_id, "p_target_user_id": target_user_id,
+                  "p_new_role": payload.role},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Membership service temporarily unavailable") from exc
+    return {"membership": _rpc_result(response, "Member role update")}
+
+
+@app.delete("/v1/organizations/{organization_id}/members/{target_user_id}",
+            tags=["organizations"])
+def remove_organization_member(
+    organization_id: str, target_user_id: str, user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/remove_organization_member",
+            json={"p_organization_id": organization_id, "p_target_user_id": target_user_id},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Membership service temporarily unavailable") from exc
+    return {"membership": _rpc_result(response, "Member removal")}
