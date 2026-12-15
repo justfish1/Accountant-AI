@@ -23,7 +23,8 @@ AI-assisted, multi-company accounting platform. Egypt is the first target market
 - `docs/ARCHITECTURE.md` — system boundaries and data flow.
 - `docs/SECURITY.md` — minimum security controls.
 - `docs/ROADMAP.md` — delivery phases.
-- `backend/` — initial API foundation.
+- `backend/` — authenticated FastAPI and accounting API foundation.
+- `frontend/` — Next.js 16 Arabic RTL web application foundation.
 
 ## Run the API locally
 Requires Python 3.11+.
@@ -38,6 +39,10 @@ uvicorn app.main:app --reload
 
 Health check: `http://127.0.0.1:8000/health`  
 API docs: `http://127.0.0.1:8000/docs`
+
+## Web frontend
+
+See `frontend/README.md` for local setup and Supabase Auth email confirmation configuration. The frontend requires the FastAPI API origin in `NEXT_PUBLIC_API_BASE_URL`; set the matching `FRONTEND_ORIGINS` value on the API.
 
 ## Accounting safeguards
 1. Posted journal entries must balance.
