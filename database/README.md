@@ -1,24 +1,37 @@
-# Database schema baseline
+# Database setup
 
-The canonical initial PostgreSQL schema is in `schema.sql`.
+The database source is split into a baseline and an additive journal workflow layer:
+
+1. `schema.sql` — core tenant/accounting tables, RLS policies, restricted Data API grants, organization/company/account/period RPCs, and posted-only reporting views.
+2. `journal_workflow.sql` — transactional journal draft creation, independent approval, posting, audit events, and database triggers that prevent mutation of posted entries.
+
+Apply these files in order to a disposable development project first. They are source artifacts; the hosted development project was originally provisioned iteratively, so treat a clean rebuild from these files as requiring verification before production use.
 
 ## Scope
-Organizations, memberships, companies, branches, accounting periods, accounts, journal entries, journal lines, and audit events.
+
+Organizations, memberships, companies, branches, accounting periods, accounts, journal entries, journal lines, audit events, trial balance, and general ledger.
 
 ## Security model
-- RLS is enabled on every public table.
-- Authenticated browser users can read rows only when they have a matching organization membership.
-- No browser-side write policies are created. Writes must pass through the authenticated application API.
-- Membership provisioning and role changes are privileged server-side operations.
-- Do not expose service-role or database-owner credentials to the browser.
 
-## Important implementation notes
-- The schema is a reviewed starting point, not yet applied to a hosted database.
-- Journal line constraints enforce positive debit XOR positive credit.
-- Cross-company foreign keys prevent linking a journal line to an account in another company.
-- A cross-row balance invariant cannot be expressed as a simple CHECK constraint. The posting service must sum debit and credit using Decimal/numeric arithmetic and post in one transaction; a database posting routine/trigger can be added after integration tests.
-- Posted-entry immutability, period status enforcement, sequence allocation, and audit event creation must be enforced in the transaction layer before production.
-- No Data API grants are added. Supabase changed the default exposure behavior for new tables in 2026; if the browser Data API is later needed, explicitly review GRANTs together with RLS.
+- RLS is enabled on all exposed public tables.
+- Tenant reads are membership-scoped.
+- Browser-facing table privileges are restricted; authenticated users receive read-only table grants.
+- Writes go through authenticated API/RPC operations with explicit organization-role checks.
+- Privileged implementations live in the non-exposed `private` schema; public RPC wrappers are SECURITY INVOKER.
+- Never expose service-role, secret, or database-owner credentials to a browser.
 
-## Provisioning
-Do not apply this schema until the owner approves the Supabase organization, region, and current project cost. Apply in a disposable development project first, then verify policies and constraints with test identities.
+## Journal workflow guarantees
+
+- Draft creation validates 2–500 lines, active same-company accounts, open period/date, one-sided positive line amounts, at most four decimal places, and balanced non-zero totals.
+- Entry number allocation is serialized by locking the company row.
+- A creator cannot approve their own entry.
+- Posting requires approval, an open period, active accounts, and balanced totals.
+- Posting and its audit event occur in one database transaction.
+- Posted headers and their lines are immutable; corrections must use a separately audited reversal/correction workflow (not implemented yet).
+
+## Verification and rollout
+
+- Verify RLS, grants, function execute privileges, triggers, and security advisors after applying.
+- Run backend tests and hosted integration tests with synthetic identities and data.
+- The hosted development project has been iteratively updated and checked; this repository now records the journal workflow SQL as a repeatable source file. A fully clean-room rebuild and end-to-end tenant-isolation test are still required before production.
+- Do not use real customer data during development. Do not deploy paid infrastructure without explicit owner approval.
