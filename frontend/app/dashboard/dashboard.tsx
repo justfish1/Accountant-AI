@@ -33,6 +33,9 @@ export default function Dashboard({ email }: { email: string }) {
   const [line2Debit, setLine2Debit] = useState("0");
   const [line2Credit, setLine2Credit] = useState("0");
   const [lastDraft, setLastDraft] = useState("");
+  const [reverseEntryId, setReverseEntryId] = useState("");
+  const [reversalDate, setReversalDate] = useState("");
+  const [reversalDescription, setReversalDescription] = useState("");
   const [incomeStart, setIncomeStart] = useState("");
   const [incomeEnd, setIncomeEnd] = useState("");
   const [balanceDate, setBalanceDate] = useState("");
@@ -171,6 +174,24 @@ export default function Dashboard({ email }: { email: string }) {
       await api("/v1/companies/" + selectedCompany + "/journal-entries/" + entryId + "/" + action, data.session.access_token, { method: "POST" });
       await loadCompanyData(selectedCompany, data.session.access_token);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء على القيد."); }
+    finally { setCreating(false); }
+  }
+
+  async function createReversal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompany || !selectedPeriod || !reverseEntryId) return;
+    setCreating(true); setError(""); setLastDraft("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api("/v1/companies/" + selectedCompany + "/journal-entries/" + reverseEntryId + "/reverse", data.session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ period_id: selectedPeriod, reversal_date: reversalDate, description: reversalDescription || null }),
+      });
+      setLastDraft("تم إنشاء مسودة القيد العكسي: " + (result.journal_entry.entry_number || result.journal_entry.id || "تم الحفظ"));
+      setReverseEntryId(""); setReversalDescription("");
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء القيد العكسي."); }
     finally { setCreating(false); }
   }
 
@@ -325,8 +346,17 @@ export default function Dashboard({ email }: { email: string }) {
             <span className={"journal-status status-" + entry.status}>{entry.status === "draft" ? "مسودة" : entry.status === "approved" ? "معتمد" : entry.status === "posted" ? "مرحّل" : "معكوس"}</span>
             {entry.status === "draft" && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "approve")}>اعتماد</button>}
             {entry.status === "approved" && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "post")}>ترحيل</button>}
+            {entry.status === "posted" && <button type="button" disabled={creating} onClick={() => setReverseEntryId(entry.id)}>إنشاء عكس</button>}
           </div>) : <div className="mini-empty">لا توجد قيود مسجلة لهذه الشركة بعد.</div>}
         </div>
+        {reverseEntryId && <form className="company-panel reversal-form" onSubmit={createReversal}>
+          <h3>إنشاء قيد عكسي</h3>
+          <p className="field-hint">سيتم إنشاء مسودة عكسية مرتبطة بالقيد الأصلي. الاعتماد والترحيل يظلان خطوتين منفصلتين.</p>
+          <label>الفترة المفتوحة<select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label>تاريخ العكس<input type="date" value={reversalDate} onChange={e => setReversalDate(e.target.value)} required /></label>
+          <label>البيان (اختياري)<input value={reversalDescription} onChange={e => setReversalDescription(e.target.value)} placeholder="سبب أو وصف العكس" /></label>
+          <div className="reversal-actions"><button className="primary-button" disabled={creating || !periods.some(p => p.status === "open") || !reversalDate}>إنشاء المسودة العكسية</button><button type="button" className="outline-button" onClick={() => setReverseEntryId("")}>إلغاء</button></div>
+        </form>}
       </section>}
       {!loading && selectedCompany && <section className="accounting-workspace">
         <div className="section-heading"><div><h2>القوائم المالية</h2><p>تقارير مستخرجة من القيود المرحلة فقط</p></div></div>
