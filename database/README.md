@@ -7,6 +7,7 @@ The database source is split into a baseline and an additive journal workflow la
 3. `journal_reversal.sql` — one-time reversal draft creation for an original posted entry, with swapped debit/credit lines, an open-period check, and audit trail.
 4. `financial_statements.sql` — posted-only income statement and balance sheet RPCs. The balance sheet includes current earnings so the accounting equation can be checked before year-end closing entries.
 5. `accounting_period_controls.sql` — owner/admin-only period close and reason-required reopen operations, both audit-logged. Closing is blocked while draft or approved journal entries remain unresolved.
+6. `membership_admin.sql` — owner/admin-only member listing, role changes, and removal with audit events. Owners cannot be modified or removed through this API; only owners can assign/remove admins.
 
 Apply these files in the listed order to a disposable development project first. They are source artifacts; the hosted development project was originally provisioned iteratively, so treat a clean rebuild from these files as requiring verification before production use.
 
