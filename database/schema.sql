@@ -1,0 +1,253 @@
+-- ACCOUNTANT AI initial relational schema (design baseline).
+-- Apply only after a Supabase project is provisioned and reviewed.
+-- No browser-facing grants are issued here. The application API owns writes.
+-- All exposed public tables have RLS enabled; tenant reads require membership.
+
+create table if not exists public.organizations (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(btrim(name)) > 0),
+  default_locale text not null default 'ar-EG',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.organization_members (
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null check (role in ('owner', 'admin', 'accountant', 'approver', 'auditor')),
+  created_at timestamptz not null default now(),
+  primary key (organization_id, user_id)
+);
+create index if not exists organization_members_user_idx
+  on public.organization_members(user_id, organization_id);
+
+create table if not exists public.companies (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  legal_name text not null check (length(btrim(legal_name)) > 0),
+  country_code char(2) not null default 'EG',
+  base_currency char(3) not null default 'EGP',
+  fiscal_year_start_month smallint not null default 1
+    check (fiscal_year_start_month between 1 and 12),
+  created_at timestamptz not null default now(),
+  unique (organization_id, id),
+  unique (organization_id, legal_name)
+);
+create index if not exists companies_org_idx on public.companies(organization_id);
+
+create table if not exists public.branches (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  company_id uuid not null,
+  name text not null check (length(btrim(name)) > 0),
+  created_at timestamptz not null default now(),
+  unique (company_id, id),
+  unique (company_id, name),
+  foreign key (organization_id, company_id)
+    references public.companies(organization_id, id) on delete restrict
+);
+create index if not exists branches_org_company_idx
+  on public.branches(organization_id, company_id);
+
+create table if not exists public.accounting_periods (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  company_id uuid not null,
+  name text not null,
+  starts_on date not null,
+  ends_on date not null,
+  status text not null default 'open' check (status in ('open', 'closed')),
+  created_at timestamptz not null default now(),
+  unique (company_id, id),
+  check (ends_on >= starts_on),
+  foreign key (organization_id, company_id)
+    references public.companies(organization_id, id) on delete restrict
+);
+create index if not exists accounting_periods_company_dates_idx
+  on public.accounting_periods(company_id, starts_on, ends_on);
+
+create table if not exists public.accounts (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  company_id uuid not null,
+  code text not null check (length(btrim(code)) > 0),
+  name text not null check (length(btrim(name)) > 0),
+  account_type text not null check (
+    account_type in ('asset', 'liability', 'equity', 'revenue', 'expense')
+  ),
+  parent_account_id uuid,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (company_id, id),
+  unique (company_id, code),
+  foreign key (organization_id, company_id)
+    references public.companies(organization_id, id) on delete restrict,
+  foreign key (company_id, parent_account_id)
+    references public.accounts(company_id, id) on delete restrict
+);
+create index if not exists accounts_org_company_idx on public.accounts(organization_id, company_id);
+
+create table if not exists public.journal_entries (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  company_id uuid not null,
+  period_id uuid not null,
+  entry_number bigint,
+  entry_date date not null,
+  description text not null check (length(btrim(description)) > 0),
+  status text not null default 'draft'
+    check (status in ('draft', 'approved', 'posted', 'reversed')),
+  source_document_id uuid,
+  created_by uuid references auth.users(id) on delete set null,
+  approved_by uuid references auth.users(id) on delete set null,
+  posted_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  approved_at timestamptz,
+  posted_at timestamptz,
+  reversal_of_entry_id uuid,
+  unique (company_id, id),
+  unique (company_id, entry_number),
+  foreign key (organization_id, company_id)
+    references public.companies(organization_id, id) on delete restrict,
+  foreign key (company_id, period_id)
+    references public.accounting_periods(company_id, id) on delete restrict,
+  foreign key (company_id, reversal_of_entry_id)
+    references public.journal_entries(company_id, id) on delete restrict,
+  check (reversal_of_entry_id is null or reversal_of_entry_id <> id),
+  check (
+    (status <> 'posted') or
+    (posted_by is not null and posted_at is not null and entry_number is not null)
+  )
+);
+create index if not exists journal_entries_company_date_idx
+  on public.journal_entries(company_id, entry_date desc);
+create index if not exists journal_entries_org_status_idx
+  on public.journal_entries(organization_id, status);
+
+create table if not exists public.journal_entry_lines (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  company_id uuid not null,
+  journal_entry_id uuid not null,
+  line_number integer not null check (line_number > 0),
+  account_id uuid not null,
+  description text,
+  debit numeric(20, 4) not null default 0 check (debit >= 0),
+  credit numeric(20, 4) not null default 0 check (credit >= 0),
+  created_at timestamptz not null default now(),
+  unique (journal_entry_id, line_number),
+  foreign key (organization_id, company_id)
+    references public.companies(organization_id, id) on delete restrict,
+  foreign key (company_id, journal_entry_id)
+    references public.journal_entries(company_id, id) on delete restrict,
+  foreign key (company_id, account_id)
+    references public.accounts(company_id, id) on delete restrict,
+  check ((debit > 0 and credit = 0) or (credit > 0 and debit = 0))
+);
+create index if not exists journal_lines_entry_idx
+  on public.journal_entry_lines(company_id, journal_entry_id);
+create index if not exists journal_lines_account_idx
+  on public.journal_entry_lines(company_id, account_id);
+
+create table if not exists public.audit_events (
+  id bigint generated always as identity primary key,
+  organization_id uuid not null references public.organizations(id) on delete restrict,
+  company_id uuid,
+  actor_user_id uuid references auth.users(id) on delete set null,
+  event_type text not null,
+  entity_type text not null,
+  entity_id uuid,
+  details jsonb not null default '{}'::jsonb,
+  occurred_at timestamptz not null default now(),
+  foreign key (organization_id, company_id)
+    references public.companies(organization_id, id) on delete restrict
+);
+create index if not exists audit_events_org_time_idx
+  on public.audit_events(organization_id, occurred_at desc);
+create index if not exists audit_events_entity_idx
+  on public.audit_events(entity_type, entity_id);
+
+-- RLS is enabled on every public table. The API will perform writes using
+-- a server-side database role and must still enforce authorization explicitly.
+alter table public.organizations enable row level security;
+alter table public.organization_members enable row level security;
+alter table public.companies enable row level security;
+alter table public.branches enable row level security;
+alter table public.accounting_periods enable row level security;
+alter table public.accounts enable row level security;
+alter table public.journal_entries enable row level security;
+alter table public.journal_entry_lines enable row level security;
+alter table public.audit_events enable row level security;
+
+-- Members can inspect their own membership rows; no client-side membership
+-- creation or role changes are allowed in this first schema baseline.
+create policy "members_read_own_memberships"
+  on public.organization_members for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+create policy "members_read_their_organizations"
+  on public.organizations for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = organizations.id
+      and m.user_id = (select auth.uid())
+  ));
+
+create policy "members_read_their_companies"
+  on public.companies for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = companies.organization_id
+      and m.user_id = (select auth.uid())
+  ));
+
+create policy "members_read_their_branches"
+  on public.branches for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = branches.organization_id
+      and m.user_id = (select auth.uid())
+  ));
+
+create policy "members_read_their_periods"
+  on public.accounting_periods for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = accounting_periods.organization_id
+      and m.user_id = (select auth.uid())
+  ));
+
+create policy "members_read_their_accounts"
+  on public.accounts for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = accounts.organization_id
+      and m.user_id = (select auth.uid())
+  ));
+
+create policy "members_read_their_journal_entries"
+  on public.journal_entries for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = journal_entries.organization_id
+      and m.user_id = (select auth.uid())
+  ));
+
+create policy "members_read_their_journal_lines"
+  on public.journal_entry_lines for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = journal_entry_lines.organization_id
+      and m.user_id = (select auth.uid())
+  ));
+
+create policy "members_read_their_audit_events"
+  on public.audit_events for select to authenticated
+  using (exists (
+    select 1 from public.organization_members m
+    where m.organization_id = audit_events.organization_id
+      and m.user_id = (select auth.uid())
+  ));
+
+-- Deliberately no INSERT/UPDATE/DELETE policies for authenticated users.
+-- Posted-entry immutability and balanced posting are enforced by the API
+-- transaction/domain service in addition to database constraints.
