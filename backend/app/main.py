@@ -558,3 +558,42 @@ def read_balance_sheet(
         "liabilities_and_equity": str(liabilities + equity),
         "balance_difference": str(assets - liabilities - equity),
     }
+
+
+
+class ReopenAccountingPeriodRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=10, max_length=500)
+
+
+@app.post("/v1/companies/{company_id}/accounting-periods/{period_id}/close", tags=["accounting"])
+def close_accounting_period(
+    company_id: str, period_id: str, user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/close_accounting_period",
+            json={"p_company_id": company_id, "p_period_id": period_id},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Accounting period service temporarily unavailable") from exc
+    return {"accounting_period": _rpc_result(response, "Accounting period close")}
+
+
+@app.post("/v1/companies/{company_id}/accounting-periods/{period_id}/reopen", tags=["accounting"])
+def reopen_accounting_period(
+    company_id: str, period_id: str, payload: ReopenAccountingPeriodRequest,
+    user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/reopen_accounting_period",
+            json={"p_company_id": company_id, "p_period_id": period_id, "p_reason": payload.reason},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Accounting period service temporarily unavailable") from exc
+    return {"accounting_period": _rpc_result(response, "Accounting period reopen")}
