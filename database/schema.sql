@@ -557,3 +557,31 @@ language sql security invoker set search_path=''
 as $function$ select * from private.create_accounting_period(p_organization_id,p_company_id,p_name,p_starts_on,p_ends_on); $function$;
 revoke all on function public.create_accounting_period(uuid,uuid,text,date,date) from public,anon,authenticated;
 grant execute on function public.create_accounting_period(uuid,uuid,text,date,date) to authenticated;
+
+
+
+-- Posted-only trial balance read model. SECURITY INVOKER is required so the
+-- underlying membership-scoped RLS policies are evaluated for the caller.
+create or replace view public.trial_balance
+with (security_invoker=true)
+as
+select
+  a.organization_id,
+  a.company_id,
+  a.id as account_id,
+  a.code as account_code,
+  a.name as account_name,
+  a.account_type,
+  coalesce(sum(case when je.status='posted' then l.debit else 0 end),0)::numeric(20,4) as total_debit,
+  coalesce(sum(case when je.status='posted' then l.credit else 0 end),0)::numeric(20,4) as total_credit,
+  greatest(coalesce(sum(case when je.status='posted' then l.debit else 0 end),0) -
+           coalesce(sum(case when je.status='posted' then l.credit else 0 end),0),0)::numeric(20,4) as debit_balance,
+  greatest(coalesce(sum(case when je.status='posted' then l.credit else 0 end),0) -
+           coalesce(sum(case when je.status='posted' then l.debit else 0 end),0),0)::numeric(20,4) as credit_balance
+from public.accounts a
+left join public.journal_entry_lines l on l.account_id=a.id and l.company_id=a.company_id
+left join public.journal_entries je on je.id=l.journal_entry_id and je.company_id=l.company_id
+group by a.organization_id,a.company_id,a.id,a.code,a.name,a.account_type;
+
+revoke all on public.trial_balance from anon,authenticated;
+grant select on public.trial_balance to authenticated;
