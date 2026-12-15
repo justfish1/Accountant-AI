@@ -266,3 +266,11 @@ create index if not exists journal_entries_org_company_fk_idx on public.journal_
 create index if not exists journal_entries_posted_by_fk_idx on public.journal_entries(posted_by);
 create index if not exists journal_lines_org_company_fk_idx on public.journal_entry_lines(organization_id, company_id);
 create index if not exists journal_lines_org_fk_idx on public.journal_entry_lines(organization_id);
+
+-- Restrict Data API privileges in addition to RLS. Authenticated users may
+-- read only through membership-scoped policies; writes stay server-side.
+revoke all privileges on all tables in schema public from anon, authenticated;
+grant select on all tables in schema public to authenticated;
+revoke all privileges on all sequences in schema public from anon, authenticated;
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
