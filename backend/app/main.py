@@ -12,6 +12,7 @@ from app.core.security import get_current_user
 from app.domain.journal import JournalLine, validate_journal_lines
 from app.agents.contracts import AgentRouteRequest
 from app.agents.routing import route_request
+from app.documents.contracts import DocumentUploadIntent
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
@@ -716,3 +717,76 @@ def route_ai_request(
     """Classify an authenticated request locally; no model call or side effect occurs."""
     result = route_request(payload.message)
     return result.model_dump(mode="json")
+
+
+
+@app.get("/v1/companies/{company_id}/source-documents", tags=["documents"])
+def list_source_documents(
+    company_id: str,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List document metadata visible to the user through database RLS."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/source_documents",
+            params={
+                "select": "id,organization_id,company_id,original_filename,declared_media_type,byte_size,category,status,created_at,uploaded_at,verified_at",
+                "company_id": f"eq.{company_id}",
+                "order": "created_at.desc",
+                "limit": str(limit),
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Document service temporarily unavailable") from exc
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve document metadata")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid document service response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid document service response")
+    return {"source_documents": rows, "limit": limit}
+
+
+@app.post("/v1/source-documents/metadata", tags=["documents"], status_code=201)
+def create_source_document_metadata(
+    payload: DocumentUploadIntent,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create tenant-checked metadata only; no file bytes are uploaded by this endpoint."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_source_document",
+            json={
+                "p_company_id": str(payload.company_id),
+                "p_original_filename": payload.original_filename,
+                "p_declared_media_type": payload.declared_media_type,
+                "p_byte_size": payload.byte_size,
+                "p_category": payload.category.value,
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Document service temporarily unavailable") from exc
+
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Document metadata permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Document metadata was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create document metadata")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid document service response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invalid document service response")
+    return {"document": rows[0], "file_uploaded": False}
