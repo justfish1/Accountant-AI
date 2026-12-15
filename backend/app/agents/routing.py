@@ -19,14 +19,15 @@ _RULES: tuple[tuple[AgentName, str, tuple[str, ...]], ...] = (
 # Conservative policy gate: it classifies risk only and never executes an action.
 _HIGH_IMPACT = (
     "تحويل بنكي", "تحويل أموال", "تحويل مبلغ", "صرف رواتب", "دفع رواتب",
-    "اعتماد الرواتب", "اعتمد الرواتب", "تقديم الإقرار", "تقديم الإقرار الضريبي",
-    "إقرار ضريبي نهائي", "اعتماد الإقرار", "إقفال الفترة", "اقفل الفترة",
-    "إقفال السنة", "إقفال الحسابات", "ترحيل القيد", "رحّل القيد",
-    "اعتماد القيد", "اعتمد القيد", "سداد المورد", "صرف للمورد",
-    "bank transfer", "wire transfer", "transfer money", "send payment",
-    "pay payroll", "approve payroll", "disburse", "submit tax return",
-    "file tax return", "finalize tax return", "close period", "lock period",
-    "close books", "year-end close", "post journal", "approve journal",
+    "اعتماد الرواتب", "اعتمد الرواتب", "تقديم الإقرار", "قدم الإقرار",
+    "الإقرار الضريبي النهائي", "إقرار ضريبي نهائي", "اعتماد الإقرار",
+    "إقفال الفترة", "اقفل الفترة", "إقفال السنة", "إقفال الحسابات",
+    "ترحيل القيد", "رحّل القيد", "اعتماد القيد", "اعتمد القيد",
+    "سداد المورد", "صرف للمورد", "bank transfer", "wire transfer",
+    "transfer money", "send payment", "pay payroll", "approve payroll",
+    "disburse", "submit tax return", "file tax return", "finalize tax return",
+    "close period", "lock period", "close books", "year-end close",
+    "post journal", "approve journal",
 )
 
 
