@@ -379,6 +379,7 @@ export default function Dashboard({ email }: { email: string }) {
     catch { return null; }
   }
   const currentRole = organizations.find(org => org.organization_id === selectedOrg)?.role || "";
+  const canManageOrganization = ["owner", "admin"].includes(currentRole);
   const canManageAccounting = ["owner", "admin", "accountant"].includes(currentRole);
   const canApproveEntries = ["owner", "admin", "approver"].includes(currentRole);
   const canPostEntries = ["owner", "admin", "accountant"].includes(currentRole);
@@ -435,7 +436,7 @@ export default function Dashboard({ email }: { email: string }) {
         <div className="org-list">{organizations.map(org => <button key={org.organization_id} onClick={() => void selectOrganization(org.organization_id)} className={"org-card " + (selectedOrg === org.organization_id ? "org-active" : "")}><span className="org-avatar">{(org.organizations?.name || "م").slice(0, 1)}</span><span><strong>{org.organizations?.name || "مؤسسة"}</strong><small>{org.role === "owner" ? "مالك" : org.role}</small></span><b>›</b></button>)}</div>
         <div className="company-panel"><div className="section-heading compact"><div><h3>الشركات</h3><p>الشركات التابعة للمؤسسة المحددة</p></div><span className="count">{companies.length}</span></div>
           {companies.length ? <div className="company-list">{companies.map(company => <button type="button" className={"company-row company-choice " + (selectedCompany === company.id ? "company-selected" : "")} key={company.id} onClick={() => void selectCompany(company.id)}><span className="company-icon">▦</span><div><strong>{company.legal_name}</strong><small>{company.country_code} · {company.base_currency}</small></div><span className="active-tag">{selectedCompany === company.id ? "محددة" : "اختيار"}</span></button>)}</div> : <div className="mini-empty">لا توجد شركات مضافة لهذه المؤسسة بعد.</div>}
-          <form className="inline-create" onSubmit={createCompany}><input value={companyName} onChange={e => setCompanyName(e.target.value)} minLength={2} required placeholder="اسم الشركة الجديدة" /><button disabled={creating}>{creating ? "..." : "إضافة شركة"}</button></form>
+          {canManageOrganization && <form className="inline-create" onSubmit={createCompany}><input value={companyName} onChange={e => setCompanyName(e.target.value)} minLength={2} required placeholder="اسم الشركة الجديدة" /><button disabled={creating}>{creating ? "..." : "إضافة شركة"}</button></form>}
         </div>
       </div> : <div className="empty-state"><h3>لم تنشئ مؤسسة بعد</h3><p>أنشئ مؤسستك الأولى لبدء إعداد الشركات والحسابات.</p></div>}
       {!loading && selectedOrg && <section className="accounting-workspace">
