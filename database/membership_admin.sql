@@ -49,7 +49,7 @@ begin
   if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
   select m.role into v_actor_role from public.organization_members m
     where m.organization_id=p_organization_id and m.user_id=v_actor;
-  if v_actor_role not in ('owner','admin') then
+  if v_actor_role is null or v_actor_role not in ('owner','admin') then
     raise exception using errcode='42501',message='Organization administrator access required';
   end if;
   select m.role into v_target_role from public.organization_members m
@@ -99,7 +99,7 @@ begin
   if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
   select m.role into v_actor_role from public.organization_members m
     where m.organization_id=p_organization_id and m.user_id=v_actor;
-  if v_actor_role not in ('owner','admin') then
+  if v_actor_role is null or v_actor_role not in ('owner','admin') then
     raise exception using errcode='42501',message='Organization administrator access required';
   end if;
   return query select m.user_id,m.role,m.created_at
