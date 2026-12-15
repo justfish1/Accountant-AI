@@ -47,6 +47,7 @@
 - [x] Accounting-period list/create and two-line journal draft form with live debit/credit validation (draft only; approval and posting remain separate).
 - [x] Income statement and balance sheet report filters and totals.
 - [x] Journal entry list, separate approval/posting actions, and linked reversal-draft form.
+- [x] Accounting-period close and reason-required reopen controls in the UI.
 - [ ] English LTR locale and company switcher polish.
 - [ ] Approval queue and accounting reports UI.
 - [ ] Invitations, role administration, and tenant-isolation tests.
