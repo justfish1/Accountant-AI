@@ -43,3 +43,25 @@ def test_currency_precision_is_enforced() -> None:
                 JournalLine("sales", credit=Decimal("1.001")),
             ]
         )
+
+
+def test_negative_and_zero_lines_are_rejected() -> None:
+    with pytest.raises(ValueError, match="cannot be negative"):
+        validate_journal_lines(
+            [
+                JournalLine("cash", debit=Decimal("-1.00")),
+                JournalLine("sales", credit=Decimal("1.00")),
+            ]
+        )
+    with pytest.raises(ValueError, match="either debit or credit"):
+        validate_journal_lines(
+            [
+                JournalLine("cash"),
+                JournalLine("sales", credit=Decimal("1.00")),
+            ]
+        )
+
+
+def test_entry_requires_two_lines() -> None:
+    with pytest.raises(ValueError, match="at least two"):
+        validate_journal_lines([JournalLine("cash", debit=Decimal("1.00"))])

@@ -17,7 +17,7 @@ def validate_journal_lines(
     *,
     decimal_places: int = 2,
 ) -> tuple[Decimal, Decimal]:
-    """Validate line shape and balanced totals; does not persist or post anything."""
+    """Validate line shape and balanced totals; this function never persists or posts."""
     if decimal_places < 0 or decimal_places > 4:
         raise ValueError("decimal_places must be between 0 and 4")
 
@@ -33,8 +33,10 @@ def validate_journal_lines(
         if not line.account_id.strip():
             raise ValueError(f"Line {index}: account_id is required")
         try:
-            debit = Decimal(line.debit)
-            credit = Decimal(line.credit)
+            # Convert via str so a JSON/Python float does not import its binary
+            # representation into Decimal arithmetic.
+            debit = Decimal(str(line.debit))
+            credit = Decimal(str(line.credit))
         except (InvalidOperation, TypeError, ValueError) as exc:
             raise ValueError(f"Line {index}: invalid amount") from exc
 
