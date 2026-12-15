@@ -45,7 +45,7 @@
 - [x] Tenant-scoped source_documents table, RLS, role-gated metadata creation RPC, audit event, and journal source-document tenant foreign key applied to development Supabase.
 - [x] Authenticated metadata create/list API; no file upload is performed; backend CI passed with 88 tests (run 49649966300).
 - [x] Private `accounting-documents` Storage bucket with 15 MiB and PDF/JPEG/PNG restrictions.
-- [x] Tenant-aware Storage INSERT/SELECT policies bound to the exact pending metadata path; no update/delete/upsert policy.
+- [x] Tenant-aware Storage INSERT/SELECT policies bound to the exact pending metadata path; no update/delete/upsert policy; unauthenticated guessed-path upload denied in a hosted negative test.
 - [x] Authenticated metadata API returns the server-reserved Storage bucket/path (no file bytes uploaded).
 - [x] Reusable backend PDF/JPEG/PNG magic-byte and 15 MiB verifier with unit tests (not yet connected to uploaded objects).
 - [ ] Server-side Storage download verification, malware scanning, and quarantine workflow.
