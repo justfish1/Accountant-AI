@@ -7,6 +7,7 @@ type Company = { id: string; legal_name: string; base_currency: string; country_
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type TrialBalanceRow = { account_code: string; account_name: string; total_debit: string; total_credit: string; debit_balance: string; credit_balance: string };
 type Period = { id: string; name: string; starts_on: string; ends_on: string; status: string };
+type JournalEntry = { id: string; entry_number: number | null; entry_date: string; description: string; status: string; created_by: string | null };
 type IncomeStatementReport = { total_revenue: string; total_expenses: string; net_income: string };
 type BalanceSheetReport = { total_assets: string; total_liabilities: string; total_equity: string; balance_difference: string };
 
@@ -18,6 +19,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [trialBalance, setTrialBalance] = useState<TrialBalanceRow[]>([]);
   const [periods, setPeriods] = useState<Period[]>([]);
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [periodName, setPeriodName] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
@@ -58,16 +60,18 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function loadCompanyData(companyId: string, token: string) {
-    const [accountResult, balanceResult, periodResult] = await Promise.all([
+    const [accountResult, balanceResult, periodResult, journalResult] = await Promise.all([
       api("/v1/companies/" + companyId + "/accounts", token),
       api("/v1/companies/" + companyId + "/trial-balance", token),
       api("/v1/companies/" + companyId + "/accounting-periods", token),
+      api("/v1/companies/" + companyId + "/journal-entries", token),
     ]);
     const accountRows = (accountResult.accounts || []) as Account[];
     const periodRows = (periodResult.accounting_periods || []) as Period[];
     setAccounts(accountRows);
     setTrialBalance(balanceResult.trial_balance || []);
     setPeriods(periodRows);
+    setJournalEntries(journalResult.journal_entries || []);
     setSelectedPeriod(periodRows.find(p => p.status === "open")?.id || "");
     setLine1Account(accountRows[0]?.id || "");
     setLine2Account(accountRows[1]?.id || accountRows[0]?.id || "");
@@ -156,6 +160,17 @@ export default function Dashboard({ email }: { email: string }) {
       setAccountCode(""); setAccountName("");
       await loadCompanyData(selectedCompany, data.session.access_token);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء الحساب."); }
+    finally { setCreating(false); }
+  }
+
+  async function journalAction(entryId: string, action: "approve" | "post") {
+    setCreating(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await api("/v1/companies/" + selectedCompany + "/journal-entries/" + entryId + "/" + action, data.session.access_token, { method: "POST" });
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء على القيد."); }
     finally { setCreating(false); }
   }
 
@@ -300,6 +315,17 @@ export default function Dashboard({ email }: { email: string }) {
             </form>}
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
           </div>
+        </div>
+      </section>}
+      {!loading && selectedCompany && <section className="accounting-workspace">
+        <div className="section-heading"><div><h2>مراجعة القيود اليومية</h2><p>الاعتماد والترحيل يتمان كخطوتين منفصلتين</p></div><span className="count">{journalEntries.length} قيد</span></div>
+        <div className="company-panel journal-queue">
+          {journalEntries.length ? journalEntries.map(entry => <div className="journal-entry-row" key={entry.id}>
+            <div><strong>{entry.entry_number ? "قيد #" + entry.entry_number : "مسودة"}</strong><small>{entry.entry_date} · {entry.description}</small></div>
+            <span className={"journal-status status-" + entry.status}>{entry.status === "draft" ? "مسودة" : entry.status === "approved" ? "معتمد" : entry.status === "posted" ? "مرحّل" : "معكوس"}</span>
+            {entry.status === "draft" && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "approve")}>اعتماد</button>}
+            {entry.status === "approved" && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "post")}>ترحيل</button>}
+          </div>) : <div className="mini-empty">لا توجد قيود مسجلة لهذه الشركة بعد.</div>}
         </div>
       </section>}
       {!loading && selectedCompany && <section className="accounting-workspace">
