@@ -39,10 +39,11 @@ def validate_accounting_periods(periods: Iterable[AccountingPeriod]) -> None:
 
     for company_periods in by_company.values():
         ordered = sorted(company_periods, key=lambda item: item.starts_on)
-        previous: AccountingPeriod | None = None
+        furthest_ending: AccountingPeriod | None = None
         for current in ordered:
-            if previous is not None and current.starts_on <= previous.ends_on:
+            if furthest_ending is not None and current.starts_on <= furthest_ending.ends_on:
                 raise ValueError(
-                    f"Accounting periods overlap: {previous.name} and {current.name}"
+                    f"Accounting periods overlap: {furthest_ending.name} and {current.name}"
                 )
-            previous = current
+            if furthest_ending is None or current.ends_on > furthest_ending.ends_on:
+                furthest_ending = current
