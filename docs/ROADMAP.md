@@ -37,6 +37,8 @@
 - [x] Owner/admin-only period close and reason-required reopen RPCs, with audit events and a close guard for unresolved draft/approved entries.
 
 ## Phase 3 — Documents and AI assistance
+- [x] Define safe multi-agent orchestration, specialist roles, evidence requirements, approval gates, and provider/privacy constraints (`docs/AI_AGENT_ORCHESTRATION.md`).
+- [ ] Typed agent contracts and deterministic request routing (no external model provider).
 - [ ] Document upload and metadata.
 - [ ] OCR and extraction pipeline.
 - [ ] AI journal suggestions with evidence, confidence, and human review.
