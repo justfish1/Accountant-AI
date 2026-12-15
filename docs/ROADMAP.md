@@ -38,7 +38,7 @@
 
 ## Phase 3 — Documents and AI assistance
 - [x] Define safe multi-agent orchestration, specialist roles, evidence requirements, approval gates, and provider/privacy constraints (`docs/AI_AGENT_ORCHESTRATION.md`).
-- [ ] Typed agent contracts and deterministic request routing (no external model provider).
+- [x] Typed agent contracts and deterministic local intent routing endpoint (no external model provider); automated checks are running.
 - [ ] Document upload and metadata.
 - [ ] OCR and extraction pipeline.
 - [ ] AI journal suggestions with evidence, confidence, and human review.
