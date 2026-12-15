@@ -4,6 +4,7 @@ from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import get_settings
@@ -14,6 +15,16 @@ app = FastAPI(
     title="ACCOUNTANT AI API",
     version="0.5.0",
     description="API foundation, authenticated organization management, and deterministic accounting validation.",
+)
+
+_cors_origins = [origin.strip() for origin in (get_settings().frontend_origins or "").split(",") if origin.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "apikey"],
+    max_age=600,
 )
 
 
