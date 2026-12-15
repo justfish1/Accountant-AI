@@ -346,3 +346,102 @@ $function$;
 
 revoke all on function public.create_organization(text, text) from public, anon, authenticated;
 grant execute on function public.create_organization(text, text) to authenticated;
+
+-- Company creation is restricted to organization owners/admins and is
+-- performed atomically by a private SECURITY DEFINER implementation.
+create or replace function private.create_company(
+  p_organization_id uuid,
+  p_legal_name text,
+  p_country_code text default 'EG',
+  p_base_currency text default 'EGP',
+  p_fiscal_year_start_month integer default 1
+)
+returns table (
+  company_id uuid,
+  organization_id uuid,
+  legal_name text,
+  country_code text,
+  base_currency text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_user_id uuid;
+  v_company_id uuid;
+  v_legal_name text;
+  v_country_code text;
+  v_currency text;
+begin
+  v_user_id := auth.uid();
+  if v_user_id is null then
+    raise exception using errcode = '42501', message = 'Authentication required';
+  end if;
+
+  if not exists (
+    select 1 from public.organization_members m
+    where m.organization_id = p_organization_id
+      and m.user_id = v_user_id
+      and m.role in ('owner', 'admin')
+  ) then
+    raise exception using errcode = '42501', message = 'Organization administrator access required';
+  end if;
+
+  v_legal_name := pg_catalog.btrim(p_legal_name);
+  v_country_code := pg_catalog.upper(pg_catalog.btrim(p_country_code));
+  v_currency := pg_catalog.upper(pg_catalog.btrim(p_base_currency));
+
+  if v_legal_name is null or pg_catalog.length(v_legal_name) < 2 or pg_catalog.length(v_legal_name) > 200 then
+    raise exception using errcode = '22023', message = 'Company name must be between 2 and 200 characters';
+  end if;
+  if v_country_code !~ '^[A-Z]{2}$' then
+    raise exception using errcode = '22023', message = 'Country code must contain two letters';
+  end if;
+  if v_currency !~ '^[A-Z]{3}$' then
+    raise exception using errcode = '22023', message = 'Currency must contain three letters';
+  end if;
+  if p_fiscal_year_start_month < 1 or p_fiscal_year_start_month > 12 then
+    raise exception using errcode = '22023', message = 'Fiscal year start month must be between 1 and 12';
+  end if;
+
+  insert into public.companies(
+    organization_id, legal_name, country_code, base_currency, fiscal_year_start_month
+  )
+  values (
+    p_organization_id, v_legal_name, v_country_code, v_currency, p_fiscal_year_start_month
+  )
+  returning id into v_company_id;
+
+  return query select v_company_id, p_organization_id, v_legal_name, v_country_code, v_currency;
+end;
+$function$;
+
+revoke all on function private.create_company(uuid, text, text, text, integer) from public, anon, authenticated;
+grant execute on function private.create_company(uuid, text, text, text, integer) to authenticated;
+
+create or replace function public.create_company(
+  p_organization_id uuid,
+  p_legal_name text,
+  p_country_code text default 'EG',
+  p_base_currency text default 'EGP',
+  p_fiscal_year_start_month integer default 1
+)
+returns table (
+  company_id uuid,
+  organization_id uuid,
+  legal_name text,
+  country_code text,
+  base_currency text
+)
+language sql
+security invoker
+set search_path = ''
+as $function$
+  select * from private.create_company(
+    p_organization_id, p_legal_name, p_country_code, p_base_currency, p_fiscal_year_start_month
+  );
+$function$;
+
+revoke all on function public.create_company(uuid, text, text, text, integer) from public, anon, authenticated;
+grant execute on function public.create_company(uuid, text, text, text, integer) to authenticated;
