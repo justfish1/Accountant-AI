@@ -667,3 +667,41 @@ def remove_organization_member(
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail="Membership service temporarily unavailable") from exc
     return {"membership": _rpc_result(response, "Member removal")}
+
+
+
+@app.get("/v1/companies/{company_id}/journal-entries", tags=["accounting"])
+def list_journal_entries(
+    company_id: str,
+    status: str | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List company journal entries visible through membership-scoped RLS."""
+    settings = get_settings()
+    params = {
+        "select": "id,organization_id,company_id,period_id,entry_number,entry_date,description,status,created_by,approved_by,posted_by,created_at,approved_at,posted_at,reversal_of_entry_id",
+        "company_id": f"eq.{company_id}",
+        "order": "created_at.desc",
+        "limit": str(limit),
+    }
+    if status:
+        if status not in {"draft", "approved", "posted", "reversed"}:
+            raise HTTPException(status_code=422, detail="Unsupported journal status")
+        params["status"] = f"eq.{status}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/journal_entries",
+            params=params, headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Journal service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve journal entries")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid journal service response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid journal service response")
+    return {"journal_entries": rows, "limit": limit}
