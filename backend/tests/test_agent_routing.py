@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.agents.contracts import ActionRisk, AgentName
@@ -14,11 +15,33 @@ def test_tax_request_routes_to_tax_specialist():
     assert result.external_model_used is False
 
 
-def test_bank_transfer_requires_human_approval():
-    result = route_request("نفذ تحويل بنكي للمورد")
+@pytest.mark.parametrize(
+    "message",
+    [
+        "نفذ تحويل بنكي للمورد",
+        "اعتمد الرواتب",
+        "قدم الإقرار الضريبي النهائي",
+        "اقفل الفترة المحاسبية",
+        "رحّل القيد",
+        "Send payment to the supplier",
+        "Approve payroll now",
+        "Submit tax return",
+        "Close books for year-end",
+        "Post journal entry",
+    ],
+)
+def test_high_impact_actions_require_human_approval(message):
+    result = route_request(message)
     assert result.agent == AgentName.orchestrator
     assert result.risk == ActionRisk.human_approval_required
+    assert result.matched_topics == ["high_impact_action"]
     assert result.execution_performed is False
+
+
+def test_ordinary_bank_analysis_is_not_misclassified_as_payment():
+    result = route_request("حلل كشف البنك")
+    assert result.agent == AgentName.treasury_banking
+    assert result.risk == ActionRisk.draft_only
 
 
 def test_ambiguous_request_stays_with_orchestrator():
