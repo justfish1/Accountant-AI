@@ -28,6 +28,7 @@
 - [x] Controlled posting, audit events, and posted-entry/line immutability.
 - [x] Posted-only trial balance and general ledger read models.
 - [x] Paginated, account-filterable general-ledger API.
+- [x] Arabic dashboard general-ledger view with account filtering and 100-row pagination.
 - [x] Store the hosted journal workflow function and trigger definitions in database/journal_workflow.sql.
 - [x] Document database setup order and known verification limits.
 - [x] Reversal draft workflow: creates an opposite-side entry linked to the posted original, requires an open period, audit-logs the action, and prevents a second reversal.
@@ -57,11 +58,13 @@
 - [x] Initial Arabic RTL Next.js app shell, Supabase email/password auth, protected dashboard, organization/company management.
 - [x] Chart-of-accounts list/create and posted-only trial-balance screen.
 - [x] Accounting-period list/create and dynamic journal draft form (2–500 lines) with exact four-decimal debit/credit validation; draft only, with approval and posting kept separate.
+- [x] Exact four-decimal journal totals use integer arithmetic in the browser to avoid floating-point rounding.
 - [x] Income statement and balance sheet report filters and totals.
 - [x] Journal entry list, separate approval/posting actions, and linked reversal-draft form.
 - [x] Accounting-period close and reason-required reopen controls in the UI.
 - [ ] English LTR locale and company switcher polish.
 - [x] Journal approval/posting queue, reversal draft controls, and income statement/balance sheet reports UI.
+- [x] Role-aware dashboard controls for company/account/period/journal actions; database authorization remains authoritative.
 - [x] Organization member listing, role changes, and removal controls in the Arabic dashboard (owner/admin authorization enforced by database RPCs).
 - [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
 - [x] Live RLS policy inventory and security-advisor review (not an end-to-end isolation test).
