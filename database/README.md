@@ -8,7 +8,7 @@ The database source is split into a baseline and additive workflow layers:
 4. financial_statements.sql — posted-only income statement and balance sheet RPCs. The balance sheet includes current earnings so the accounting equation can be checked before year-end closing entries.
 5. accounting_period_controls.sql — owner/admin-only period close and reason-required reopen operations, both audit-logged. Closing is blocked while draft or approved journal entries remain unresolved.
 6. membership_admin.sql — owner/admin-only member listing, role changes, and removal with audit events. Owners cannot be modified or removed through this API; only owners can assign/remove admins.
-7. document_intake.sql — tenant-scoped source-document metadata, membership/role-gated creation RPC, payroll metadata read restriction, and a composite foreign key that prevents journals from linking to another company's document. It does not create a Storage bucket or upload files.
+7. document_intake.sql — tenant-scoped source-document metadata, membership/role-gated creation RPC, payroll metadata read restriction, a composite journal foreign key, a private 15 MiB PDF/JPEG/PNG Storage bucket, and exact-path tenant-scoped Storage RLS policies. It does not implement upload completion verification or OCR.
 
 Apply these files in the listed order to a disposable development project first. They are source artifacts; the hosted development project was originally provisioned iteratively, so treat a clean rebuild from these files as requiring verification before production.
 
@@ -24,7 +24,7 @@ Organizations, memberships, companies, branches, accounting periods, accounts, j
 - Writes go through authenticated API/RPC operations with explicit organization-role checks.
 - Privileged implementations live in the non-exposed private schema; public RPC wrappers are SECURITY INVOKER.
 - Never expose service-role, secret, or database-owner credentials to a browser.
-- Storage object policies are separate from application-table RLS and must be added/tested before any file upload is enabled.
+- Storage object policies are separate from application-table RLS. The `accounting-documents` bucket is private, limited to PDF/JPEG/PNG and 15 MiB. INSERT is allowed only for the uploader's exact pending metadata path; SELECT is membership-scoped and payroll metadata remains role-restricted. No UPDATE, DELETE, or upsert policy is defined.
 
 ## Journal workflow guarantees
 
@@ -42,7 +42,7 @@ Organizations, memberships, companies, branches, accounting periods, accounts, j
 - Metadata is private and membership-scoped. Payroll-support metadata is further restricted to owner/admin/accountant readers.
 - The declared media type, filename extension, filename characters, category, and 15 MiB metadata size limit are validated in both the API contract and database function.
 - Journal source-document links are constrained by organization and company.
-- Metadata creation is not file upload. File bytes, signatures, malware scanning, private Storage policies, and upload completion verification are not implemented yet.
+- The private bucket and tenant-aware Storage INSERT/SELECT policies are applied. Metadata creation reserves an opaque path under organization/company/document IDs. File bytes, signature verification, malware scanning, quarantine, upload-completion state transitions, and OCR are not implemented yet.
 
 ## Verification and rollout
 
