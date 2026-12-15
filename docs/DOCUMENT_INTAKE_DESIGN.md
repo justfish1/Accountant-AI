@@ -1,7 +1,7 @@
 # Document Intake and Evidence Storage Design
 
 ## Status
-Design and local metadata-validation foundation only. No Storage bucket, database table, Storage policy, upload endpoint, OCR service, or paid provider has been provisioned or enabled.
+Development implementation: metadata table/API, private Storage bucket, tenant-aware Storage policies, and local byte-signature verifier are present. The upload-completion pipeline, malware scanning/quarantine, OCR, and external providers are not implemented.
 
 ## Goals
 - Accept accounting source documents for a specific organization and company.
