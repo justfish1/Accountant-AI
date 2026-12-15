@@ -14,3 +14,5 @@ The API validates access tokens by calling Supabase Auth's `/auth/v1/user` endpo
 The `/health` endpoint remains public and does not reveal configuration. The `/v1/auth/me` endpoint requires `Authorization: Bearer <access-token>`.
 
 No service-role key is required by this authentication foundation. Never put a Supabase secret or service-role key in browser code, a public repository, or a `NEXT_PUBLIC_*` variable.
+
+The authenticated `GET /v1/organizations` route forwards the verified user's access token to PostgREST and relies on the database's membership RLS policy. It does not use a service-role key or trust a caller-supplied organization ID for membership discovery.
