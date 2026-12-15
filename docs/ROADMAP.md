@@ -2,10 +2,10 @@
 
 ## Phase 0 — Foundation
 - [x] Confirm repository and branch access.
-- [x] Add initial product, architecture, security, and roadmap documentation.
+- [x] Add product, architecture, security, and roadmap documentation.
 - [x] Add initial PostgreSQL schema design with tenant-scoped relationships and RLS.
 - [x] Add deterministic journal-line validation helper and unit test cases.
-- [ ] Add continuous test/lint automation.
+- [x] Add GitHub Actions workflow to run backend tests on pushes and pull requests.
 - [ ] Confirm hosting/database organization, region, and costs before provisioning.
 
 ## Phase 1 — API and identity
@@ -37,4 +37,4 @@
 
 Deferred modules follow only after the core ledger is reliable.
 
-> Status note: the SQL is a design baseline in the repository; it has not been applied to a hosted database. Journal validation code is committed, but the automated test suite has not yet been run in CI.
+> Status note: the SQL is a design baseline in the repository; it has not been applied to a hosted database. CI is configured, but the first GitHub Actions run has not yet been verified.
