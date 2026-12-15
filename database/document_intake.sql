@@ -64,6 +64,65 @@ create policy members_read_their_source_documents
 revoke all on table public.source_documents from anon, authenticated;
 grant select on table public.source_documents to authenticated;
 
+
+
+-- Private Storage bucket: only PDF/JPEG/PNG, max 15 MiB per object.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'accounting-documents',
+  'accounting-documents',
+  false,
+  15728640,
+  array['application/pdf', 'image/jpeg', 'image/png']
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+-- Users may upload only to the exact path reserved by their own pending
+-- metadata record. No upsert/update/delete policy is intentionally provided.
+drop policy if exists accountant_documents_upload_reserved_path on storage.objects;
+create policy accountant_documents_upload_reserved_path
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'accounting-documents'
+  and exists (
+    select 1
+    from public.source_documents d
+    join public.organization_members m
+      on m.organization_id = d.organization_id
+     and m.user_id = (select auth.uid())
+    where d.storage_bucket = bucket_id
+      and d.storage_path = name
+      and d.status = 'pending_upload'
+      and d.uploaded_by = (select auth.uid())
+      and m.role in ('owner', 'admin', 'accountant')
+  )
+);
+
+-- Reads require membership in the owning organization. Payroll-support
+-- documents remain restricted to owner/admin/accountant.
+drop policy if exists accountant_documents_read_member_path on storage.objects;
+create policy accountant_documents_read_member_path
+on storage.objects for select to authenticated
+using (
+  bucket_id = 'accounting-documents'
+  and exists (
+    select 1
+    from public.source_documents d
+    join public.organization_members m
+      on m.organization_id = d.organization_id
+     and m.user_id = (select auth.uid())
+    where d.storage_bucket = bucket_id
+      and d.storage_path = name
+      and (
+        d.category <> 'payroll_support'
+        or m.role in ('owner', 'admin', 'accountant')
+      )
+  )
+);
+
 -- Preserve source evidence and prevent cross-company/cross-tenant document links.
 do $block$
 begin
@@ -110,6 +169,7 @@ declare
   v_actor_role text;
   v_filename text := btrim(p_original_filename);
   v_document_id uuid;
+  v_storage_path text;
 begin
   if v_actor is null then
     raise exception using errcode = '42501', message = 'Authentication required';
@@ -160,15 +220,19 @@ begin
     raise exception using errcode = '22023', message = 'Filename extension does not match declared media type';
   end if;
 
+  v_document_id := gen_random_uuid();
+  v_storage_path := v_organization_id::text || '/' || p_company_id::text
+    || '/' || v_document_id::text || '/original';
+
   insert into public.source_documents (
-    organization_id, company_id, uploaded_by, original_filename,
-    declared_media_type, byte_size, category, status
+    id, organization_id, company_id, uploaded_by, original_filename,
+    declared_media_type, byte_size, category, status, storage_bucket, storage_path
   )
   values (
-    v_organization_id, p_company_id, v_actor, v_filename,
-    p_declared_media_type, p_byte_size, p_category, 'pending_upload'
-  )
-  returning source_documents.id into v_document_id;
+    v_document_id, v_organization_id, p_company_id, v_actor, v_filename,
+    p_declared_media_type, p_byte_size, p_category, 'pending_upload',
+    'accounting-documents', v_storage_path
+  );
 
   insert into public.audit_events (
     organization_id, company_id, actor_user_id, event_type,
