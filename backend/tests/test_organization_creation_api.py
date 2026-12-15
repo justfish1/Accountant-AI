@@ -50,9 +50,15 @@ def test_create_organization_calls_atomic_rpc(monkeypatch) -> None:
 
 
 def test_create_organization_rejects_unsupported_locale() -> None:
-    response = client.post(
-        "/v1/organizations",
-        headers={"Authorization": "Bearer test"},
-        json={"name": "Demo Org", "default_locale": "fr-FR"},
-    )
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id",
+        "access_token": "verified-access-token",
+    }
+    try:
+        response = client.post(
+            "/v1/organizations",
+            json={"name": "Demo Org", "default_locale": "fr-FR"},
+        )
+    finally:
+        app.dependency_overrides.clear()
     assert response.status_code == 422
