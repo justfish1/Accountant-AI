@@ -317,3 +317,76 @@ def create_accounting_period(organization_id: str,company_id: str,payload: Creat
     except ValueError as exc: raise HTTPException(status_code=502,detail="Invalid period service response") from exc
     if not isinstance(rows,list) or len(rows)!=1: raise HTTPException(status_code=502,detail="Invalid period service response")
     return {"accounting_period":rows[0]}
+
+
+
+class JournalDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    period_id: str = Field(min_length=1, max_length=100)
+    entry_date: date
+    description: str = Field(min_length=1, max_length=500)
+    lines: list[JournalLineInput] = Field(min_length=2, max_length=500)
+
+
+def _rpc_result(response: Any, label: str) -> dict[str, Any]:
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail=f"{label} was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail=f"Unable to process {label.lower()}")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=f"Invalid {label.lower()} response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail=f"Invalid {label.lower()} response")
+    return rows[0]
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/journal-entries",
+          tags=["accounting"], status_code=201)
+def create_journal_draft(organization_id: str, company_id: str, payload: JournalDraftRequest,
+                         user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    lines = [{"account_id": line.account_id, "debit": str(line.debit),
+              "credit": str(line.credit)} for line in payload.lines]
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_journal_draft",
+            json={"p_organization_id": organization_id, "p_company_id": company_id,
+                  "p_period_id": payload.period_id, "p_entry_date": payload.entry_date.isoformat(),
+                  "p_description": payload.description, "p_lines": lines},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Journal service temporarily unavailable") from exc
+    return {"journal_entry": _rpc_result(response, "Journal draft")}
+
+
+@app.post("/v1/companies/{company_id}/journal-entries/{entry_id}/approve", tags=["accounting"])
+def approve_journal_entry(company_id: str, entry_id: str,
+                          user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/approve_journal_entry",
+            json={"p_company_id": company_id, "p_entry_id": entry_id},
+            headers=_supabase_headers(user), timeout=8.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Journal service temporarily unavailable") from exc
+    return {"journal_entry": _rpc_result(response, "Journal approval")}
+
+
+@app.post("/v1/companies/{company_id}/journal-entries/{entry_id}/post", tags=["accounting"])
+def post_journal_entry(company_id: str, entry_id: str,
+                       user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/post_journal_entry",
+            json={"p_company_id": company_id, "p_entry_id": entry_id},
+            headers=_supabase_headers(user), timeout=8.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Journal service temporarily unavailable") from exc
+    return {"journal_entry": _rpc_result(response, "Journal posting")}
