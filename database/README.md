@@ -27,7 +27,7 @@ Organizations, memberships, companies, branches, accounting periods, accounts, j
 - A creator cannot approve their own entry.
 - Posting requires approval, an open period, active accounts, and balanced totals.
 - Posting and its audit event occur in one database transaction.
-- Posted headers and their lines are immutable; corrections must use a separately audited reversal/correction workflow (not implemented yet).
+- Posted headers and their lines are immutable. A reversal is created as a separate balanced draft with debit/credit sides swapped, linked to the original, audit-logged, and limited to one reversal per original entry. It must pass the ordinary independent approval and posting workflow.
 
 ## Verification and rollout
 
