@@ -29,4 +29,4 @@ Add local and production frontend URLs to Supabase Auth redirect URL allowlists.
 - Period close and reason-required reopen controls.
 - Responsive Arabic RTL shell.
 
-Accounting screens are intentionally marked as upcoming until connected to their verified APIs. This is a development foundation, not production-ready accounting software.
+The listed screens are connected to the development API, but this is still a development foundation: no independent end-to-end accounting validation, production security review, or statutory sign-off has been completed. Do not use real customer books or production tax filings yet.
