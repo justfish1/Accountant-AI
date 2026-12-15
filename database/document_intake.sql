@@ -1,0 +1,226 @@
+-- Secure document metadata foundation. No Storage bucket or object upload is created here.
+-- Authenticated users can read documents for their memberships and create metadata
+-- through a narrow RPC. File bytes and Storage authorization are a later milestone.
+
+create table if not exists public.source_documents (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  company_id uuid not null,
+  uploaded_by uuid not null references auth.users(id) on delete restrict,
+  original_filename text not null
+    check (length(btrim(original_filename)) between 1 and 255),
+  declared_media_type text not null
+    check (declared_media_type in ('application/pdf', 'image/jpeg', 'image/png')),
+  byte_size bigint not null
+    check (byte_size between 1 and 15728640),
+  category text not null default 'other'
+    check (category in ('invoice', 'receipt', 'bank_statement', 'payroll_support', 'contract', 'other')),
+  status text not null default 'pending_upload'
+    check (status in ('pending_upload', 'uploaded', 'quarantined', 'processing', 'processed', 'rejected', 'archived')),
+  storage_bucket text,
+  storage_path text,
+  sha256 text
+    check (sha256 is null or sha256 ~ '^[0-9a-f]{64}$'),
+  created_at timestamptz not null default now(),
+  uploaded_at timestamptz,
+  verified_at timestamptz,
+  unique (organization_id, company_id, id),
+  unique (storage_bucket, storage_path),
+  foreign key (organization_id, company_id)
+    references public.companies(organization_id, id) on delete restrict,
+  check ((storage_bucket is null) = (storage_path is null)),
+  check (
+    (declared_media_type = 'application/pdf' and lower(original_filename) ~ '\\.pdf$')
+    or (declared_media_type = 'image/jpeg' and lower(original_filename) ~ '\\.(jpg|jpeg)$')
+    or (declared_media_type = 'image/png' and lower(original_filename) ~ '\\.png$')
+  ),
+  check (position('/' in original_filename) = 0 and position(chr(92) in original_filename) = 0),
+  check (original_filename !~ '[[:cntrl:]]')
+);
+
+create index if not exists source_documents_company_created_idx
+  on public.source_documents(organization_id, company_id, created_at desc);
+create index if not exists source_documents_uploader_idx
+  on public.source_documents(uploaded_by, created_at desc);
+
+alter table public.source_documents enable row level security;
+
+drop policy if exists members_read_their_source_documents on public.source_documents;
+create policy members_read_their_source_documents
+  on public.source_documents for select to authenticated
+  using (
+    exists (
+      select 1
+      from public.organization_members m
+      where m.organization_id = source_documents.organization_id
+        and m.user_id = (select auth.uid())
+    )
+  );
+
+revoke all on table public.source_documents from anon, authenticated;
+grant select on table public.source_documents to authenticated;
+
+-- Preserve source evidence and prevent cross-company/cross-tenant document links.
+do $block$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'journal_entries_source_document_tenant_fk'
+      and conrelid = 'public.journal_entries'::regclass
+  ) then
+    alter table public.journal_entries
+      add constraint journal_entries_source_document_tenant_fk
+      foreign key (organization_id, company_id, source_document_id)
+      references public.source_documents(organization_id, company_id, id)
+      on delete restrict;
+  end if;
+end;
+$block$;
+
+create or replace function private.create_source_document(
+  p_company_id uuid,
+  p_original_filename text,
+  p_declared_media_type text,
+  p_byte_size bigint,
+  p_category text default 'other'
+)
+returns table (
+  id uuid,
+  organization_id uuid,
+  company_id uuid,
+  original_filename text,
+  declared_media_type text,
+  byte_size bigint,
+  category text,
+  status text,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_organization_id uuid;
+  v_actor_role text;
+  v_filename text := btrim(p_original_filename);
+  v_document_id uuid;
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'Authentication required';
+  end if;
+
+  select c.organization_id into v_organization_id
+  from public.companies c
+  where c.id = p_company_id;
+
+  if v_organization_id is null then
+    raise exception using errcode = 'P0002', message = 'Company not found';
+  end if;
+
+  select m.role into v_actor_role
+  from public.organization_members m
+  where m.organization_id = v_organization_id
+    and m.user_id = v_actor
+  for key share;
+
+  if v_actor_role is null or v_actor_role not in ('owner', 'admin', 'accountant') then
+    raise exception using errcode = '42501', message = 'Document upload permission required';
+  end if;
+
+  if v_filename is null or length(v_filename) not between 1 and 255
+     or position('/' in v_filename) > 0
+     or position(chr(92) in v_filename) > 0
+     or v_filename ~ '[[:cntrl:]]' then
+    raise exception using errcode = '22023', message = 'Invalid document filename';
+  end if;
+
+  if p_declared_media_type not in ('application/pdf', 'image/jpeg', 'image/png') then
+    raise exception using errcode = '22023', message = 'Unsupported document media type';
+  end if;
+
+  if p_byte_size is null or p_byte_size not between 1 and 15728640 then
+    raise exception using errcode = '22023', message = 'Document size is outside the allowed limit';
+  end if;
+
+  if p_category is null or p_category not in ('invoice', 'receipt', 'bank_statement', 'payroll_support', 'contract', 'other') then
+    raise exception using errcode = '22023', message = 'Unsupported document category';
+  end if;
+
+  if not (
+    (p_declared_media_type = 'application/pdf' and lower(v_filename) ~ '\\.pdf$')
+    or (p_declared_media_type = 'image/jpeg' and lower(v_filename) ~ '\\.(jpg|jpeg)$')
+    or (p_declared_media_type = 'image/png' and lower(v_filename) ~ '\\.png$')
+  ) then
+    raise exception using errcode = '22023', message = 'Filename extension does not match declared media type';
+  end if;
+
+  insert into public.source_documents (
+    organization_id, company_id, uploaded_by, original_filename,
+    declared_media_type, byte_size, category, status
+  )
+  values (
+    v_organization_id, p_company_id, v_actor, v_filename,
+    p_declared_media_type, p_byte_size, p_category, 'pending_upload'
+  )
+  returning source_documents.id into v_document_id;
+
+  insert into public.audit_events (
+    organization_id, company_id, actor_user_id, event_type,
+    entity_type, entity_id, details
+  )
+  values (
+    v_organization_id, p_company_id, v_actor, 'source_document.metadata_created',
+    'source_document', v_document_id,
+    pg_catalog.jsonb_build_object(
+      'category', p_category,
+      'declared_media_type', p_declared_media_type,
+      'byte_size', p_byte_size
+    )
+  );
+
+  return query
+    select d.id, d.organization_id, d.company_id, d.original_filename,
+           d.declared_media_type, d.byte_size, d.category, d.status, d.created_at
+    from public.source_documents d
+    where d.id = v_document_id;
+end;
+$function$;
+
+revoke all on function private.create_source_document(uuid, text, text, bigint, text)
+  from public, anon, authenticated;
+grant execute on function private.create_source_document(uuid, text, text, bigint, text)
+  to authenticated;
+
+create or replace function public.create_source_document(
+  p_company_id uuid,
+  p_original_filename text,
+  p_declared_media_type text,
+  p_byte_size bigint,
+  p_category text default 'other'
+)
+returns table (
+  id uuid,
+  organization_id uuid,
+  company_id uuid,
+  original_filename text,
+  declared_media_type text,
+  byte_size bigint,
+  category text,
+  status text,
+  created_at timestamptz
+)
+language sql
+security invoker
+set search_path = ''
+as $function$
+  select * from private.create_source_document(
+    p_company_id, p_original_filename, p_declared_media_type, p_byte_size, p_category
+  );
+$function$;
+
+revoke all on function public.create_source_document(uuid, text, text, bigint, text)
+  from public, anon, authenticated;
+grant execute on function public.create_source_document(uuid, text, text, bigint, text)
+  to authenticated;
