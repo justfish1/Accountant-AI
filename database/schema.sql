@@ -445,3 +445,115 @@ $function$;
 
 revoke all on function public.create_company(uuid, text, text, text, integer) from public, anon, authenticated;
 grant execute on function public.create_company(uuid, text, text, text, integer) to authenticated;
+
+
+
+-- Server-side creation APIs for chart-of-accounts and accounting periods.
+-- Implementations are isolated in the non-exposed private schema. Public
+-- wrappers run as invoker; writes require a verified organization member.
+create or replace function private.create_account(
+  p_organization_id uuid,p_company_id uuid,p_code text,p_name text,
+  p_account_type text,p_parent_account_id uuid default null
+)
+returns table(account_id uuid,company_id uuid,code text,name text,account_type text,parent_account_id uuid,is_active boolean)
+language plpgsql security definer set search_path=''
+as $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_code text := pg_catalog.btrim(p_code);
+  v_name text := pg_catalog.btrim(p_name);
+  v_account_id uuid;
+begin
+  if v_user_id is null then raise exception using errcode='42501',message='Authentication required'; end if;
+  if not exists(select 1 from public.organization_members m where m.organization_id=p_organization_id
+    and m.user_id=v_user_id and m.role in ('owner','admin','accountant')) then
+    raise exception using errcode='42501',message='Accounting access required';
+  end if;
+  if not exists(select 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id) then
+    raise exception using errcode='22023',message='Company does not belong to organization';
+  end if;
+  if v_code is null or pg_catalog.length(v_code) not between 1 and 40
+     or v_name is null or pg_catalog.length(v_name) not between 1 and 160 then
+    raise exception using errcode='22023',message='Invalid account code or name';
+  end if;
+  if p_account_type not in ('asset','liability','equity','revenue','expense') then
+    raise exception using errcode='22023',message='Unsupported account type';
+  end if;
+  if p_parent_account_id is not null and not exists(select 1 from public.accounts a
+    where a.id=p_parent_account_id and a.company_id=p_company_id
+      and a.organization_id=p_organization_id and a.account_type=p_account_type) then
+    raise exception using errcode='22023',message='Parent account must exist in this company and have the same type';
+  end if;
+  insert into public.accounts(organization_id,company_id,code,name,account_type,parent_account_id)
+  values(p_organization_id,p_company_id,v_code,v_name,p_account_type,p_parent_account_id)
+  returning id into v_account_id;
+  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
+  values(p_organization_id,p_company_id,v_user_id,'account.created','account',v_account_id,
+    pg_catalog.jsonb_build_object('code',v_code,'account_type',p_account_type));
+  return query select a.id,a.company_id,a.code,a.name,a.account_type,a.parent_account_id,a.is_active
+    from public.accounts a where a.id=v_account_id;
+end;
+$function$;
+revoke all on function private.create_account(uuid,uuid,text,text,text,uuid) from public,anon,authenticated;
+grant execute on function private.create_account(uuid,uuid,text,text,text,uuid) to authenticated;
+
+create or replace function public.create_account(
+  p_organization_id uuid,p_company_id uuid,p_code text,p_name text,
+  p_account_type text,p_parent_account_id uuid default null
+)
+returns table(account_id uuid,company_id uuid,code text,name text,account_type text,parent_account_id uuid,is_active boolean)
+language sql security invoker set search_path=''
+as $function$ select * from private.create_account(p_organization_id,p_company_id,p_code,p_name,p_account_type,p_parent_account_id); $function$;
+revoke all on function public.create_account(uuid,uuid,text,text,text,uuid) from public,anon,authenticated;
+grant execute on function public.create_account(uuid,uuid,text,text,text,uuid) to authenticated;
+
+
+create or replace function private.create_accounting_period(
+  p_organization_id uuid,p_company_id uuid,p_name text,p_starts_on date,p_ends_on date
+)
+returns table(period_id uuid,company_id uuid,name text,starts_on date,ends_on date,status text)
+language plpgsql security definer set search_path=''
+as $function$
+declare
+  v_user_id uuid := auth.uid();
+  v_name text := pg_catalog.btrim(p_name);
+  v_period_id uuid;
+begin
+  if v_user_id is null then raise exception using errcode='42501',message='Authentication required'; end if;
+  if not exists(select 1 from public.organization_members m where m.organization_id=p_organization_id
+    and m.user_id=v_user_id and m.role in ('owner','admin','accountant')) then
+    raise exception using errcode='42501',message='Accounting access required';
+  end if;
+  if not exists(select 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id) then
+    raise exception using errcode='22023',message='Company does not belong to organization';
+  end if;
+  if v_name is null or pg_catalog.length(v_name) not between 1 and 100
+     or p_starts_on is null or p_ends_on is null or p_ends_on<p_starts_on then
+    raise exception using errcode='22023',message='Invalid accounting period details';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_company_id::text,0));
+  if exists(select 1 from public.accounting_periods ap where ap.company_id=p_company_id
+    and pg_catalog.daterange(ap.starts_on,ap.ends_on,'[]') &&
+        pg_catalog.daterange(p_starts_on,p_ends_on,'[]')) then
+    raise exception using errcode='23P01',message='Accounting period overlaps an existing period';
+  end if;
+  insert into public.accounting_periods(organization_id,company_id,name,starts_on,ends_on)
+  values(p_organization_id,p_company_id,v_name,p_starts_on,p_ends_on) returning id into v_period_id;
+  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
+  values(p_organization_id,p_company_id,v_user_id,'accounting_period.created','accounting_period',v_period_id,
+    pg_catalog.jsonb_build_object('starts_on',p_starts_on,'ends_on',p_ends_on));
+  return query select ap.id,ap.company_id,ap.name,ap.starts_on,ap.ends_on,ap.status
+    from public.accounting_periods ap where ap.id=v_period_id;
+end;
+$function$;
+revoke all on function private.create_accounting_period(uuid,uuid,text,date,date) from public,anon,authenticated;
+grant execute on function private.create_accounting_period(uuid,uuid,text,date,date) to authenticated;
+
+create or replace function public.create_accounting_period(
+  p_organization_id uuid,p_company_id uuid,p_name text,p_starts_on date,p_ends_on date
+)
+returns table(period_id uuid,company_id uuid,name text,starts_on date,ends_on date,status text)
+language sql security invoker set search_path=''
+as $function$ select * from private.create_accounting_period(p_organization_id,p_company_id,p_name,p_starts_on,p_ends_on); $function$;
+revoke all on function public.create_accounting_period(uuid,uuid,text,date,date) from public,anon,authenticated;
+grant execute on function public.create_accounting_period(uuid,uuid,text,date,date) to authenticated;
