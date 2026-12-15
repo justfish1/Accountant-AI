@@ -275,10 +275,14 @@ revoke all privileges on all sequences in schema public from anon, authenticated
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 
--- Atomic self-service organization onboarding. The definer function is
--- deliberately narrow: caller identity comes only from auth.uid(), and the
--- caller cannot choose their role or add another user.
-create or replace function public.create_organization(
+-- Atomic self-service organization onboarding. The SECURITY DEFINER
+-- implementation lives in a non-exposed schema. The public RPC wrapper is
+-- SECURITY INVOKER and can only execute for authenticated users.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+
+create or replace function private.create_organization(
   p_name text,
   p_default_locale text default 'ar-EG'
 )
@@ -306,7 +310,7 @@ begin
     raise exception using errcode = '22023', message = 'Organization name must be between 2 and 160 characters';
   end if;
 
-  if p_default_locale not in ('ar-EG', 'en-US') then
+  if p_default_locale is null or p_default_locale not in ('ar-EG', 'en-US') then
     raise exception using errcode = '22023', message = 'Unsupported organization locale';
   end if;
 
@@ -319,6 +323,25 @@ begin
 
   return query select v_organization_id, v_name, 'owner'::text;
 end;
+$function$;
+
+revoke all on function private.create_organization(text, text) from public, anon, authenticated;
+grant execute on function private.create_organization(text, text) to authenticated;
+
+create or replace function public.create_organization(
+  p_name text,
+  p_default_locale text default 'ar-EG'
+)
+returns table (
+  organization_id uuid,
+  organization_name text,
+  member_role text
+)
+language sql
+security invoker
+set search_path = ''
+as $function$
+  select * from private.create_organization(p_name, p_default_locale);
 $function$;
 
 revoke all on function public.create_organization(text, text) from public, anon, authenticated;
