@@ -6,6 +6,7 @@ type Organization = { organization_id: string; role: string; organizations?: { n
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type TrialBalanceRow = { account_code: string; account_name: string; total_debit: string; total_credit: string; debit_balance: string; credit_balance: string };
+type Period = { id: string; name: string; starts_on: string; ends_on: string; status: string };
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -14,6 +15,20 @@ export default function Dashboard({ email }: { email: string }) {
   const [selectedCompany, setSelectedCompany] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [trialBalance, setTrialBalance] = useState<TrialBalanceRow[]>([]);
+  const [periods, setPeriods] = useState<Period[]>([]);
+  const [periodName, setPeriodName] = useState("");
+  const [periodStart, setPeriodStart] = useState("");
+  const [periodEnd, setPeriodEnd] = useState("");
+  const [selectedPeriod, setSelectedPeriod] = useState("");
+  const [entryDate, setEntryDate] = useState("");
+  const [entryDescription, setEntryDescription] = useState("");
+  const [line1Account, setLine1Account] = useState("");
+  const [line2Account, setLine2Account] = useState("");
+  const [line1Debit, setLine1Debit] = useState("0");
+  const [line1Credit, setLine1Credit] = useState("0");
+  const [line2Debit, setLine2Debit] = useState("0");
+  const [line2Credit, setLine2Credit] = useState("0");
+  const [lastDraft, setLastDraft] = useState("");
   const [accountCode, setAccountCode] = useState("");
   const [accountName, setAccountName] = useState("");
   const [accountType, setAccountType] = useState("asset");
@@ -36,12 +51,19 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function loadCompanyData(companyId: string, token: string) {
-    const [accountResult, balanceResult] = await Promise.all([
+    const [accountResult, balanceResult, periodResult] = await Promise.all([
       api("/v1/companies/" + companyId + "/accounts", token),
       api("/v1/companies/" + companyId + "/trial-balance", token),
+      api("/v1/companies/" + companyId + "/accounting-periods", token),
     ]);
-    setAccounts(accountResult.accounts || []);
+    const accountRows = (accountResult.accounts || []) as Account[];
+    const periodRows = (periodResult.accounting_periods || []) as Period[];
+    setAccounts(accountRows);
     setTrialBalance(balanceResult.trial_balance || []);
+    setPeriods(periodRows);
+    setSelectedPeriod(periodRows.find(p => p.status === "open")?.id || "");
+    setLine1Account(accountRows[0]?.id || "");
+    setLine2Account(accountRows[1]?.id || accountRows[0]?.id || "");
   }
 
   async function loadCompanies(orgId: string, token: string) {
@@ -130,6 +152,45 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setCreating(false); }
   }
 
+  async function createPeriod(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedOrg || !selectedCompany) return;
+    setCreating(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/accounting-periods", data.session.access_token, {
+        method: "POST", body: JSON.stringify({ name: periodName, starts_on: periodStart, ends_on: periodEnd }),
+      });
+      setPeriodName(""); setPeriodStart(""); setPeriodEnd("");
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء الفترة المالية."); }
+    finally { setCreating(false); }
+  }
+
+  async function createDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedOrg || !selectedCompany || !selectedPeriod) return;
+    setCreating(true); setError(""); setLastDraft("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/journal-entries", data.session.access_token, {
+        method: "POST",
+        body: JSON.stringify({
+          period_id: selectedPeriod, entry_date: entryDate, description: entryDescription,
+          lines: [
+            { account_id: line1Account, debit: line1Debit, credit: line1Credit },
+            { account_id: line2Account, debit: line2Debit, credit: line2Credit },
+          ],
+        }),
+      });
+      setLastDraft("تم إنشاء مسودة القيد: " + (result.journal_entry.entry_number || result.journal_entry.id || "تم الحفظ"));
+      setEntryDescription(""); setLine1Debit("0"); setLine1Credit("0"); setLine2Debit("0"); setLine2Credit("0");
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء مسودة القيد."); }
+    finally { setCreating(false); }
+  }
+
   async function signOut() {
     await createClient().auth.signOut();
     window.location.href = "/login";
@@ -175,6 +236,32 @@ export default function Dashboard({ email }: { email: string }) {
           <div className="company-panel">
             <div className="section-heading compact"><div><h3>ميزان المراجعة</h3><p>أرصدة القيود المرحلة فقط</p></div><span className="count">{trialBalance.length} بند</span></div>
             {trialBalance.length ? <div className="account-table"><div className="balance-head"><span>الحساب</span><span>مدين</span><span>دائن</span></div>{trialBalance.map(row => <div className="balance-row" key={row.account_code}><span><strong>{row.account_code}</strong><small>{row.account_name}</small></span><b>{row.debit_balance}</b><b>{row.credit_balance}</b></div>)}</div> : <div className="mini-empty">لا توجد قيود مرحلة لعرض أرصدة بعد.</div>}
+          </div>
+        </div>
+      </section>}
+      {!loading && selectedCompany && <section className="accounting-workspace">
+        <div className="section-heading"><div><h2>الفترات والقيود اليومية</h2><p>إنشاء فترة محاسبية ثم إعداد مسودة قيد متوازن</p></div><span className="count">{periods.length} فترة</span></div>
+        <div className="accounting-grid">
+          <div className="company-panel">
+            <div className="section-heading compact"><div><h3>الفترات المحاسبية</h3><p>الفترة المفتوحة فقط تقبل القيود الجديدة</p></div></div>
+            {periods.length ? periods.map(period => <div className="period-row" key={period.id}><span><strong>{period.name}</strong><small>{period.starts_on} — {period.ends_on}</small></span><b className={period.status === "open" ? "period-open" : "period-closed"}>{period.status === "open" ? "مفتوحة" : "مغلقة"}</b></div>) : <div className="mini-empty">لا توجد فترات محاسبية مسجلة.</div>}
+            <form className="account-create" onSubmit={createPeriod}>
+              <h3>إنشاء فترة مالية</h3>
+              <div className="period-form-grid"><input value={periodName} onChange={e => setPeriodName(e.target.value)} required placeholder="اسم الفترة" /><input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} required /><input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} required /><button className="primary-button" disabled={creating}>{creating ? "..." : "إضافة الفترة"}</button></div>
+            </form>
+          </div>
+          <div className="company-panel">
+            <div className="section-heading compact"><div><h3>مسودة قيد يومية</h3><p>المسودة لا تُرحّل تلقائياً</p></div></div>
+            {!periods.some(p => p.status === "open") || accounts.length < 2 ? <div className="mini-empty">يلزم وجود فترة مفتوحة وحسابين على الأقل لإنشاء قيد.</div> : <form className="journal-form" onSubmit={createDraft}>
+              <label>الفترة<select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>تاريخ القيد<input type="date" value={entryDate} onChange={e => setEntryDate(e.target.value)} required /></label>
+              <label>البيان<input value={entryDescription} onChange={e => setEntryDescription(e.target.value)} required placeholder="وصف العملية المحاسبية" /></label>
+              <div className="journal-line"><strong>السطر الأول</strong><select value={line1Account} onChange={e => setLine1Account(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select><input aria-label="مدين السطر الأول" type="number" min="0" step="0.01" value={line1Debit} onChange={e => setLine1Debit(e.target.value)} /><input aria-label="دائن السطر الأول" type="number" min="0" step="0.01" value={line1Credit} onChange={e => setLine1Credit(e.target.value)} /></div>
+              <div className="journal-line"><strong>السطر الثاني</strong><select value={line2Account} onChange={e => setLine2Account(e.target.value)}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select><input aria-label="مدين السطر الثاني" type="number" min="0" step="0.01" value={line2Debit} onChange={e => setLine2Debit(e.target.value)} /><input aria-label="دائن السطر الثاني" type="number" min="0" step="0.01" value={line2Credit} onChange={e => setLine2Credit(e.target.value)} /></div>
+              <p className="field-hint">أدخل قيمة في خانة واحدة فقط لكل سطر، وتأكد أن إجمالي المدين يساوي إجمالي الدائن.</p>
+              <button className="primary-button" disabled={creating || !entryDate || !line1Account || !line2Account}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
+            </form>}
+            {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
           </div>
         </div>
       </section>}
