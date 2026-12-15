@@ -44,6 +44,16 @@ def test_create_document_metadata_calls_tenant_checked_rpc(monkeypatch):
         )
 
     monkeypatch.setattr("app.main.httpx.post", fake_post)
+    monkeypatch.setattr(
+        "app.main.httpx.get",
+        lambda url, **kwargs: SimpleNamespace(
+            status_code=200,
+            json=lambda: [{
+                "storage_bucket": "accounting-documents",
+                "storage_path": "org/company/document/original",
+            }],
+        ),
+    )
     try:
         response = client.post(
             "/v1/source-documents/metadata",
@@ -61,6 +71,8 @@ def test_create_document_metadata_calls_tenant_checked_rpc(monkeypatch):
     assert response.status_code == 201
     assert response.json()["file_uploaded"] is False
     assert response.json()["document"]["status"] == "pending_upload"
+    assert response.json()["storage_bucket"] == "accounting-documents"
+    assert response.json()["storage_path"] == "org/company/document/original"
     assert captured["url"].endswith("/rest/v1/rpc/create_source_document")
     assert captured["json"] == {
         "p_company_id": COMPANY_ID,
