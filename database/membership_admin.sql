@@ -86,3 +86,35 @@ revoke all on function public.update_member_role(uuid,uuid,text) from public,ano
 revoke all on function public.remove_organization_member(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.update_member_role(uuid,uuid,text) to authenticated;
 grant execute on function public.remove_organization_member(uuid,uuid) to authenticated;
+
+
+create or replace function private.list_organization_members(p_organization_id uuid)
+returns table(user_id uuid,role text,created_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare v_actor uuid:=auth.uid(); v_actor_role text;
+begin
+  if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
+  select m.role into v_actor_role from public.organization_members m
+    where m.organization_id=p_organization_id and m.user_id=v_actor;
+  if v_actor_role not in ('owner','admin') then
+    raise exception using errcode='42501',message='Organization administrator access required';
+  end if;
+  return query select m.user_id,m.role,m.created_at
+    from public.organization_members m where m.organization_id=p_organization_id
+    order by m.created_at,m.user_id;
+end;
+$function$;
+
+revoke all on function private.list_organization_members(uuid) from public,anon,authenticated;
+grant execute on function private.list_organization_members(uuid) to authenticated;
+
+create or replace function public.list_organization_members(p_organization_id uuid)
+returns table(user_id uuid,role text,created_at timestamptz)
+language sql security invoker set search_path=''
+as $function$ select * from private.list_organization_members(p_organization_id); $function$;
+
+revoke all on function public.list_organization_members(uuid) from public,anon,authenticated;
+grant execute on function public.list_organization_members(uuid) to authenticated;
