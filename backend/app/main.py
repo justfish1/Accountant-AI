@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -203,3 +204,116 @@ def validate_journal_entry(payload: JournalValidationRequest) -> dict:
         "total_credit": str(credit),
         "line_count": len(payload.lines),
     }
+
+
+class CreateAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=160)
+    account_type: str = Field(pattern=r"^(asset|liability|equity|revenue|expense)$")
+    parent_account_id: str | None = None
+
+
+class CreateAccountingPeriodRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=100)
+    starts_on: date
+    ends_on: date
+
+
+def _supabase_headers(user: dict[str, Any]) -> dict[str, str]:
+    settings = get_settings()
+    return {"apikey": settings.supabase_publishable_key,
+            "Authorization": f"Bearer {user['access_token']}",
+            "Content-Type": "application/json"}
+
+
+@app.get("/v1/organizations/{organization_id}/companies", tags=["companies"])
+def list_companies(organization_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(f"{str(settings.supabase_url).rstrip('/')}/rest/v1/companies",
+            params={"select":"id,organization_id,legal_name,country_code,base_currency,fiscal_year_start_month,created_at",
+                    "organization_id":f"eq.{organization_id}","order":"created_at.asc"},
+            headers=_supabase_headers(user),timeout=8.0)
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503,detail="Company service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502,detail="Unable to retrieve companies")
+    try: rows=response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502,detail="Invalid company service response") from exc
+    if not isinstance(rows,list): raise HTTPException(status_code=502,detail="Invalid company service response")
+    return {"companies":rows}
+
+
+@app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])
+def list_accounts(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings=get_settings()
+    try:
+        response=httpx.get(f"{str(settings.supabase_url).rstrip('/')}/rest/v1/accounts",
+            params={"select":"id,organization_id,company_id,code,name,account_type,parent_account_id,is_active,created_at",
+                    "company_id":f"eq.{company_id}","order":"code.asc"},
+            headers=_supabase_headers(user),timeout=8.0)
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503,detail="Account service temporarily unavailable") from exc
+    if response.status_code != 200: raise HTTPException(status_code=502,detail="Unable to retrieve accounts")
+    try: rows=response.json()
+    except ValueError as exc: raise HTTPException(status_code=502,detail="Invalid account service response") from exc
+    if not isinstance(rows,list): raise HTTPException(status_code=502,detail="Invalid account service response")
+    return {"accounts":rows}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/accounts",tags=["accounting"],status_code=201)
+def create_account(organization_id: str,company_id: str,payload: CreateAccountRequest,
+                   user: dict=Depends(get_current_user))->dict[str,Any]:
+    settings=get_settings()
+    try:
+        response=httpx.post(f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_account",
+            json={"p_organization_id":organization_id,"p_company_id":company_id,"p_code":payload.code,
+                  "p_name":payload.name,"p_account_type":payload.account_type,
+                  "p_parent_account_id":payload.parent_account_id},
+            headers=_supabase_headers(user),timeout=8.0)
+    except httpx.RequestError as exc: raise HTTPException(status_code=503,detail="Account service temporarily unavailable") from exc
+    if response.status_code==400: raise HTTPException(status_code=422,detail="Account details were rejected")
+    if response.status_code not in (200,201): raise HTTPException(status_code=502,detail="Unable to create account")
+    try: rows=response.json()
+    except ValueError as exc: raise HTTPException(status_code=502,detail="Invalid account service response") from exc
+    if not isinstance(rows,list) or len(rows)!=1: raise HTTPException(status_code=502,detail="Invalid account service response")
+    return {"account":rows[0]}
+
+
+@app.get("/v1/companies/{company_id}/accounting-periods",tags=["accounting"])
+def list_accounting_periods(company_id: str,user: dict=Depends(get_current_user))->dict[str,Any]:
+    settings=get_settings()
+    try:
+        response=httpx.get(f"{str(settings.supabase_url).rstrip('/')}/rest/v1/accounting_periods",
+            params={"select":"id,organization_id,company_id,name,starts_on,ends_on,status,created_at",
+                    "company_id":f"eq.{company_id}","order":"starts_on.asc"},
+            headers=_supabase_headers(user),timeout=8.0)
+    except httpx.RequestError as exc: raise HTTPException(status_code=503,detail="Period service temporarily unavailable") from exc
+    if response.status_code!=200: raise HTTPException(status_code=502,detail="Unable to retrieve accounting periods")
+    try: rows=response.json()
+    except ValueError as exc: raise HTTPException(status_code=502,detail="Invalid period service response") from exc
+    if not isinstance(rows,list): raise HTTPException(status_code=502,detail="Invalid period service response")
+    return {"accounting_periods":rows}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/accounting-periods",
+          tags=["accounting"],status_code=201)
+def create_accounting_period(organization_id: str,company_id: str,payload: CreateAccountingPeriodRequest,
+                             user: dict=Depends(get_current_user))->dict[str,Any]:
+    if payload.ends_on<payload.starts_on: raise HTTPException(status_code=422,detail="Period end date cannot precede start date")
+    settings=get_settings()
+    try:
+        response=httpx.post(f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_accounting_period",
+            json={"p_organization_id":organization_id,"p_company_id":company_id,"p_name":payload.name,
+                  "p_starts_on":payload.starts_on.isoformat(),"p_ends_on":payload.ends_on.isoformat()},
+            headers=_supabase_headers(user),timeout=8.0)
+    except httpx.RequestError as exc: raise HTTPException(status_code=503,detail="Period service temporarily unavailable") from exc
+    if response.status_code==400: raise HTTPException(status_code=422,detail="Accounting period details were rejected")
+    if response.status_code not in (200,201): raise HTTPException(status_code=502,detail="Unable to create accounting period")
+    try: rows=response.json()
+    except ValueError as exc: raise HTTPException(status_code=502,detail="Invalid period service response") from exc
+    if not isinstance(rows,list) or len(rows)!=1: raise HTTPException(status_code=502,detail="Invalid period service response")
+    return {"accounting_period":rows[0]}
