@@ -24,6 +24,8 @@ export default function Dashboard({ email }: { email: string }) {
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [selectedPeriod, setSelectedPeriod] = useState("");
+  const [reopenPeriodId, setReopenPeriodId] = useState("");
+  const [reopenReason, setReopenReason] = useState("");
   const [entryDate, setEntryDate] = useState("");
   const [entryDescription, setEntryDescription] = useState("");
   const [line1Account, setLine1Account] = useState("");
@@ -195,6 +197,33 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setCreating(false); }
   }
 
+  async function closePeriod(periodId: string) {
+    setCreating(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await api("/v1/companies/" + selectedCompany + "/accounting-periods/" + periodId + "/close", data.session.access_token, { method: "POST" });
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إقفال الفترة."); }
+    finally { setCreating(false); }
+  }
+
+  async function reopenPeriod(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reopenPeriodId) return;
+    setCreating(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      await api("/v1/companies/" + selectedCompany + "/accounting-periods/" + reopenPeriodId + "/reopen", data.session.access_token, {
+        method: "POST", body: JSON.stringify({ reason: reopenReason }),
+      });
+      setReopenPeriodId(""); setReopenReason("");
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إعادة فتح الفترة."); }
+    finally { setCreating(false); }
+  }
+
   async function createPeriod(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedOrg || !selectedCompany) return;
@@ -317,7 +346,8 @@ export default function Dashboard({ email }: { email: string }) {
         <div className="accounting-grid">
           <div className="company-panel">
             <div className="section-heading compact"><div><h3>الفترات المحاسبية</h3><p>الفترة المفتوحة فقط تقبل القيود الجديدة</p></div></div>
-            {periods.length ? periods.map(period => <div className="period-row" key={period.id}><span><strong>{period.name}</strong><small>{period.starts_on} — {period.ends_on}</small></span><b className={period.status === "open" ? "period-open" : "period-closed"}>{period.status === "open" ? "مفتوحة" : "مغلقة"}</b></div>) : <div className="mini-empty">لا توجد فترات محاسبية مسجلة.</div>}
+            {periods.length ? periods.map(period => <div className="period-row" key={period.id}><span><strong>{period.name}</strong><small>{period.starts_on} — {period.ends_on}</small></span><b className={period.status === "open" ? "period-open" : "period-closed"}>{period.status === "open" ? "مفتوحة" : "مغلقة"}</b>{period.status === "open" ? <button type="button" className="period-action" disabled={creating} onClick={() => void closePeriod(period.id)}>إقفال</button> : <button type="button" className="period-action" onClick={() => setReopenPeriodId(period.id)}>إعادة فتح</button>}</div>) : <div className="mini-empty">لا توجد فترات محاسبية مسجلة.</div>}
+            {reopenPeriodId && <form className="reopen-form" onSubmit={reopenPeriod}><label>سبب إعادة فتح الفترة<input value={reopenReason} onChange={e => setReopenReason(e.target.value)} minLength={10} maxLength={500} required placeholder="اكتب سبباً موثقاً (10 أحرف على الأقل)" /></label><div><button className="primary-button" disabled={creating || reopenReason.trim().length < 10}>تأكيد إعادة الفتح</button><button type="button" className="outline-button" onClick={() => setReopenPeriodId("")}>إلغاء</button></div></form>}
             <form className="account-create" onSubmit={createPeriod}>
               <h3>إنشاء فترة مالية</h3>
               <div className="period-form-grid"><input value={periodName} onChange={e => setPeriodName(e.target.value)} required placeholder="اسم الفترة" /><input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} required /><input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} required /><button className="primary-button" disabled={creating}>{creating ? "..." : "إضافة الفترة"}</button></div>
