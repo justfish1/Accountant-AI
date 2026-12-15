@@ -136,7 +136,7 @@ begin
     raise exception using errcode = '22023', message = 'Invalid document filename';
   end if;
 
-  if p_declared_media_type not in ('application/pdf', 'image/jpeg', 'image/png') then
+  if p_declared_media_type is null or p_declared_media_type not in ('application/pdf', 'image/jpeg', 'image/png') then
     raise exception using errcode = '22023', message = 'Unsupported document media type';
   end if;
 
