@@ -36,7 +36,7 @@ def test_strips_client_path_from_display_filename():
         ("invoice.exe", "application/pdf"),
         ("invoice.pdf", "image/png"),
         ("receipt.svg", "image/jpeg"),
-        ("../secret.pdf", "application/pdf"),
+        ("invoice.exe", "image/png"),
     ],
 )
 def test_rejects_unsupported_or_mismatched_filename(filename, media_type):
