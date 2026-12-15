@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Any
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import get_settings
@@ -414,3 +414,40 @@ def read_trial_balance(company_id: str, user: dict = Depends(get_current_user)) 
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid trial balance response")
     return {"trial_balance": rows}
+
+
+@app.get("/v1/companies/{company_id}/general-ledger", tags=["reports"])
+def read_general_ledger(
+    company_id: str,
+    account_id: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Read posted journal lines only; the database view applies underlying RLS."""
+    settings = get_settings()
+    params = {
+        "select": "journal_entry_id,entry_number,entry_date,entry_description,line_number,account_id,account_code,account_name,line_description,debit,credit",
+        "company_id": f"eq.{company_id}",
+        "order": "entry_date.asc,entry_number.asc,line_number.asc",
+        "limit": str(limit),
+        "offset": str(offset),
+    }
+    if account_id:
+        params["account_id"] = f"eq.{account_id}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/general_ledger",
+            params=params, headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Reporting service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve general ledger")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid general ledger response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid general ledger response")
+    return {"general_ledger": rows, "limit": limit, "offset": offset}
