@@ -7,6 +7,8 @@ type Company = { id: string; legal_name: string; base_currency: string; country_
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type TrialBalanceRow = { account_code: string; account_name: string; total_debit: string; total_credit: string; debit_balance: string; credit_balance: string };
 type Period = { id: string; name: string; starts_on: string; ends_on: string; status: string };
+type IncomeStatementReport = { total_revenue: string; total_expenses: string; net_income: string };
+type BalanceSheetReport = { total_assets: string; total_liabilities: string; total_equity: string; balance_difference: string };
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -32,8 +34,8 @@ export default function Dashboard({ email }: { email: string }) {
   const [incomeStart, setIncomeStart] = useState("");
   const [incomeEnd, setIncomeEnd] = useState("");
   const [balanceDate, setBalanceDate] = useState("");
-  const [incomeReport, setIncomeReport] = useState<any>(null);
-  const [balanceReport, setBalanceReport] = useState<any>(null);
+  const [incomeReport, setIncomeReport] = useState<IncomeStatementReport | null>(null);
+  const [balanceReport, setBalanceReport] = useState<BalanceSheetReport | null>(null);
   const [accountCode, setAccountCode] = useState("");
   const [accountName, setAccountName] = useState("");
   const [accountType, setAccountType] = useState("asset");
