@@ -25,6 +25,7 @@ Add local and production frontend URLs to Supabase Auth redirect URL allowlists.
 - Chart of accounts list/create and posted-only trial balance.
 - Accounting period list/create and balanced two-line journal draft form.
 - Income statement and balance sheet report filters.
+- Journal review queue with independent approve/post actions and reversal draft creation.
 - Responsive Arabic RTL shell.
 
 Accounting screens are intentionally marked as upcoming until connected to their verified APIs. This is a development foundation, not production-ready accounting software.
