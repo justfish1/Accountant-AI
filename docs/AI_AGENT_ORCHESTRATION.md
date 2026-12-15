@@ -72,4 +72,4 @@ Every specialist should return a typed result with:
 
 ## Current implementation boundary
 
-This is a design specification, not a claim that AI agents are already active. The application currently has accounting workflows and deterministic validations; external AI, OCR, and agent execution remain unconfigured.
+The initial typed agent/risk contracts and authenticated `POST /v1/ai/route` endpoint are implemented. Routing currently uses deterministic local keyword rules, returns a specialist suggestion or clarification/high-impact approval gate, and never calls an external model or executes an action. The backend suite passed with 64 tests after this addition. This is routing infrastructure, not active autonomous AI agents. External AI, OCR, and specialist execution remain unconfigured.
