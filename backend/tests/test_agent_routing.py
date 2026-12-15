@@ -28,7 +28,7 @@ def test_ambiguous_request_stays_with_orchestrator():
 
 
 def test_multi_specialty_tie_requires_clarification():
-    result = route_request("راجع ضريبة ومخزون ومشتريات")
+    result = route_request("راجع ضريبة ومراجعة")
     assert result.agent == AgentName.orchestrator
     assert len(result.matched_topics) >= 2
 
