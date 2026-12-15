@@ -370,9 +370,9 @@ export default function Dashboard({ email }: { email: string }) {
       <div className="sidebar-brand"><span className="brand-icon">A</span><div><strong>ACCOUNTANT AI</strong><small>FINANCE WORKSPACE</small></div></div>
       <div className="nav-label">مساحة العمل</div><a className="nav-item selected" href="/dashboard">▦ <span>نظرة عامة</span></a>
       <div className="nav-label">المحاسبة</div>
-      <div className="nav-item muted-nav">▤ <span>دليل الحسابات</span><small>قريباً</small></div>
-      <div className="nav-item muted-nav">⇄ <span>القيود اليومية</span><small>قريباً</small></div>
-      <div className="nav-item muted-nav">▥ <span>التقارير المالية</span><small>قريباً</small></div>
+      <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
+      <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
+      <a className="nav-item" href="#reports">▥ <span>التقارير المالية</span></a>
       <div className="sidebar-bottom"><div className="user-dot">{email.slice(0, 1).toUpperCase() || "U"}</div><div className="user-info"><strong>{email || "حساب المستخدم"}</strong><small>مستخدم موثّق</small></div><button onClick={signOut} className="signout">خروج</button></div>
     </aside>
     <section className="main-area">
@@ -405,7 +405,7 @@ export default function Dashboard({ email }: { email: string }) {
           {(organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || organizations.find(o => o.organization_id === selectedOrg)?.role === "admin") && <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>تحديث قائمة الأعضاء</button>}
         </div>
       </section>}
-      {!loading && selectedCompany && <section className="accounting-workspace">
+      {!loading && selectedCompany && <section id="accounts" className="accounting-workspace">
         <div className="section-heading"><div><h2>دليل الحسابات</h2><p>الحسابات المسجلة للشركة المحددة</p></div><span className="count">{accounts.length} حساب</span></div>
         <div className="accounting-grid">
           <div className="company-panel">
@@ -426,7 +426,7 @@ export default function Dashboard({ email }: { email: string }) {
           </div>
         </div>
       </section>}
-      {!loading && selectedCompany && <section className="accounting-workspace">
+      {!loading && selectedCompany && <section id="journals" className="accounting-workspace">
         <div className="section-heading"><div><h2>الفترات والقيود اليومية</h2><p>إنشاء فترة محاسبية ثم إعداد مسودة قيد متوازن</p></div><span className="count">{periods.length} فترة</span></div>
         <div className="accounting-grid">
           <div className="company-panel">
@@ -479,7 +479,7 @@ export default function Dashboard({ email }: { email: string }) {
           <div className="reversal-actions"><button className="primary-button" disabled={creating || !periods.some(p => p.status === "open") || !reversalDate}>إنشاء المسودة العكسية</button><button type="button" className="outline-button" onClick={() => setReverseEntryId("")}>إلغاء</button></div>
         </form>}
       </section>}
-      {!loading && selectedCompany && <section className="accounting-workspace">
+      {!loading && selectedCompany && <section id="reports" className="accounting-workspace">
         <div className="section-heading"><div><h2>القوائم المالية</h2><p>تقارير مستخرجة من القيود المرحلة فقط</p></div></div>
         <div className="accounting-grid">
           <div className="company-panel">
