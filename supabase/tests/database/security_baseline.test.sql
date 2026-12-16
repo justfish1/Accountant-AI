@@ -105,7 +105,7 @@ select ok(
 );
 
 select ok(
-  has_function_privilege('authenticated', 'public.submit_invoice_extraction_review(uuid,text,jsonb,text)', 'execute')
+  has_function_privilege('authenticated', 'public.submit_invoice_extraction_review(uuid,uuid,text,jsonb,text)', 'execute')
   and not has_function_privilege('anon', 'public.submit_invoice_extraction_review(uuid,text,jsonb,text)', 'execute'),
   'only authenticated callers may invoke the invoice review RPC'
 );
