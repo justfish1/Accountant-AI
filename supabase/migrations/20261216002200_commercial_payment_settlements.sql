@@ -42,7 +42,7 @@ create table public.commercial_payments (
     (status='draft' and approved_by is null and approved_at is null and journal_entry_id is null and voided_at is null)
     or (status='approved' and approved_by is not null and approved_at is not null and journal_entry_id is null and voided_at is null)
     or (status='journal_draft_created' and approved_by is not null and approved_at is not null and journal_entry_id is not null and voided_at is null)
-    or (status='voided' and journal_entry_id is null and voided_by is not null and voided_at is not null and length(void_reason) between 5 and 500)
+    or (status='voided' and approved_by is null and approved_at is null and journal_entry_id is null and voided_by is not null and voided_at is not null and void_reason is not null and length(void_reason) between 5 and 500)
   )
 );
 
