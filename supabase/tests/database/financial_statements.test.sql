@@ -62,6 +62,19 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 
 select public.post_journal_entry('20000000-0000-4000-8000-000000000111', (select entry_id from financial_statement_test_ids));
 
+-- This unposted draft must not affect any posted-only financial statement.
+select * from public.create_journal_draft(
+  '10000000-0000-4000-8000-000000000111',
+  '20000000-0000-4000-8000-000000000111',
+  '50000000-0000-4000-8000-000000000111',
+  '2026-06-02',
+  'Unposted transaction excluded from reports',
+  jsonb_build_array(
+    jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000111', 'debit', 900, 'credit', 0),
+    jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000112', 'debit', 0, 'credit', 900)
+  )
+);
+
 select is(
   (select amount from public.get_income_statement('20000000-0000-4000-8000-000000000111', '2026-01-01', '2026-12-31')
    where account_id = '60000000-0000-4000-8000-000000000112'),
