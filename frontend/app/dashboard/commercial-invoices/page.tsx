@@ -149,6 +149,28 @@ export default function CommercialInvoicesPage() {
     }
   }
 
+  async function voidInvoice(invoice: Invoice) {
+    const reason = window.prompt("اكتب سبب إلغاء المسودة (من 5 إلى 500 حرف):");
+    if (reason === null) return;
+    if (reason.trim().length < 5 || reason.trim().length > 500) {
+      setError("سبب الإلغاء يجب أن يكون بين 5 و500 حرف.");
+      return;
+    }
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await request("/v1/companies/" + companyId + "/commercial-invoices/" + invoice.id + "/void", {
+        method: "POST",
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      setNotice("تم إلغاء المسودة مع حفظ السبب في سجل التدقيق. لا يمكن إلغاء فاتورة معتمدة أو مرتبطة بقيد.");
+      await loadInvoices();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر إلغاء المسودة");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function approveInvoice(invoice: Invoice) {
     setSaving(true); setError(""); setNotice("");
     try {
@@ -179,6 +201,7 @@ export default function CommercialInvoicesPage() {
   const invoiceStatus = (invoice: Invoice) => {
     if (invoice.status === "approved") return "معتمدة · بانتظار مسودة القيد";
     if (invoice.status === "journal_draft_created") return "تم إنشاء مسودة القيد";
+    if (invoice.status === "voided") return "ملغاة";
     return "مسودة";
   };
 
@@ -225,7 +248,7 @@ export default function CommercialInvoicesPage() {
       </section>
       <section className="ci-panel">
         <div className="ci-list-head"><div><h2>المسودات المسجلة</h2><p>{invoices.length} مستند</p></div><button type="button" className="ci-secondary" onClick={() => void loadInvoices()}>تحديث</button></div>
-        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button> : invoice.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button> : <span className="ci-complete">بانتظار اعتماد القيد</span>}</td></tr>)}</tbody></table></div>}
+        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void voidInvoice(invoice)}>إلغاء المسودة</button></div> : invoice.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button> : invoice.status === "journal_draft_created" ? <span className="ci-complete">بانتظار اعتماد القيد</span> : <span className="ci-status">مغلقة بالإلغاء</span>}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
   </main>;
