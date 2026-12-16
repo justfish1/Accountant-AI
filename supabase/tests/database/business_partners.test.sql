@@ -1,0 +1,13 @@
+begin;
+select plan(9);
+select has_table('public','business_partners','business partner master table exists');
+select ok((select c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='business_partners'),'RLS is enabled');
+select ok(has_table_privilege('authenticated','public.business_partners','select') and not has_table_privilege('authenticated','public.business_partners','insert') and not has_table_privilege('authenticated','public.business_partners','update') and not has_table_privilege('authenticated','public.business_partners','delete'),'authenticated users cannot directly mutate partner records');
+select ok(not has_table_privilege('anon','public.business_partners','select'),'anonymous users cannot read partner records');
+select ok(has_function_privilege('authenticated','public.create_business_partner(uuid,uuid,text,text,text,text,text,text,text,text,text,integer,numeric)','execute') and not (select prosecdef from pg_proc where oid='public.create_business_partner(uuid,uuid,text,text,text,text,text,text,text,text,text,integer,numeric)'::regprocedure),'public create RPC is authenticated invoker wrapper');
+select ok(not has_function_privilege('authenticated','private.create_business_partner(uuid,uuid,text,text,text,text,text,text,text,text,text,integer,numeric)','execute'),'private implementation is not directly executable');
+select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='business_partners' and policyname='members_read_their_business_partners' and cmd='SELECT'),'partner reads are membership scoped');
+select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='business_partners_company_name_idx'),'company/name lookup is indexed');
+select ok(exists(select 1 from pg_constraint where conrelid='public.business_partners'::regclass and conname='business_partners_company_partner_code_key'),'partner code is unique per company');
+select * from finish();
+rollback;
