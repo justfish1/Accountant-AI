@@ -101,7 +101,7 @@ select is((select status from public.approve_inventory_adjustment(
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
 select throws_ok(
-$select * from public.create_inventory_adjustment_journal('20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)$,
+$$select * from public.create_inventory_adjustment_journal('20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)$$,
  '22023','Insufficient valued on-hand stock for inventory issue',
  'costing an issue beyond available valued stock is rejected');
 
