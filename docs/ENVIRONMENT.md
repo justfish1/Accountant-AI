@@ -40,3 +40,16 @@ docker run --rm -p 8000:8000 \
 ```
 
 The image runs Uvicorn as a non-root user and exposes a `/health` health check. The Docker build context excludes local environment files, virtual environments, tests, and Git metadata. Supply environment values through the hosting platform's secret/environment settings; never bake keys into the image or commit real values. The container definition is a packaging foundation, not evidence that the API has been deployed or security-reviewed for production.
+
+## Optional AI proposal provider
+
+External AI is disabled by default and is not required for ordinary accounting workflows. The text-based journal proposal endpoint remains unavailable until all of the following are configured on the backend only:
+
+- `AI_ENABLED=true`
+- `AI_DATA_PROCESSING_APPROVED=true` after the organization has reviewed the provider's data-processing, retention, region, and budget terms.
+- `AI_BASE_URL`: an approved OpenAI-compatible API base URL.
+- `AI_API_KEY`: stored only as a backend hosting secret.
+- `AI_MODEL`: the approved model identifier.
+- `AI_TIMEOUT_SECONDS`: 5–60 seconds; default 25.
+
+The proposal endpoint sends the submitted source text and the active company chart of accounts to the configured provider. It validates returned account IDs, amount precision, one-sided lines, evidence, and exact balance. It returns a draft-only suggestion or a needs-input result; it never creates or posts a journal entry. Do not enable external AI until the provider and data-sharing approval have been completed. No provider key is currently configured.
