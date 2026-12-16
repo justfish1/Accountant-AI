@@ -18,6 +18,21 @@ type SourceDocument = { id: string; uploaded_by: string; original_filename: stri
 type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
 type AIJournalProposal = { status: "proposal" | "needs_input"; summary: string; assumptions: string[]; warnings: string[]; confidence: number; lines: AIJournalProposalLine[]; total_debit: string; total_credit: string; human_review_required: boolean; execution_performed: boolean; notice?: string };
+type AIFinancialAnalysis = {
+  period: { start_date: string; end_date: string; balance_as_of: string };
+  metrics: Record<string, string | null>;
+  analysis: {
+    summary: string;
+    insights: { title: string; explanation: string; metric_keys: string[]; priority: "low" | "medium" | "high"; confidence: number }[];
+    warnings: string[];
+    follow_up_questions: string[];
+    confidence: number;
+  };
+  human_review_required: boolean;
+  external_model_used: boolean;
+  execution_performed: boolean;
+  notice: string;
+};
 type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; fileName: string; byteSize: number; lastModified: number; uploaded: boolean };
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -86,6 +101,11 @@ export default function Dashboard({ email }: { email: string }) {
   const [aiSourceText, setAiSourceText] = useState("");
   const [aiProposal, setAiProposal] = useState<AIJournalProposal | null>(null);
   const [aiProposalLoading, setAiProposalLoading] = useState(false);
+  const [aiFinancialStart, setAiFinancialStart] = useState("");
+  const [aiFinancialEnd, setAiFinancialEnd] = useState("");
+  const [aiFinancialQuestion, setAiFinancialQuestion] = useState("");
+  const [aiFinancialAnalysis, setAiFinancialAnalysis] = useState<AIFinancialAnalysis | null>(null);
+  const [aiFinancialLoading, setAiFinancialLoading] = useState(false);
 
   async function api(path: string, token: string, init?: RequestInit) {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -460,6 +480,47 @@ export default function Dashboard({ email }: { email: string }) {
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
       await loadCompanyData(companyId, data.session.access_token);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل بيانات الشركة."); }
+  }
+
+  function aiMetricLabel(key: string): string {
+    const labels: Record<string, string> = {
+      total_revenue: "إجمالي الإيرادات",
+      total_expenses: "إجمالي المصروفات",
+      net_income: "صافي الربح أو الخسارة",
+      total_assets: "إجمالي الأصول",
+      total_liabilities: "إجمالي الالتزامات",
+      total_equity: "إجمالي حقوق الملكية",
+      balance_difference: "فرق توازن الميزانية",
+      profit_margin_percent: "هامش الربح %",
+      liabilities_to_equity: "الالتزامات إلى حقوق الملكية",
+    };
+    return labels[key] || key;
+  }
+
+  async function requestFinancialAnalysis(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompany) return;
+    setAiFinancialLoading(true);
+    setError("");
+    setAiFinancialAnalysis(null);
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api("/v1/companies/" + selectedCompany + "/ai/financial-analysis", data.session.access_token, {
+        method: "POST",
+        body: JSON.stringify({
+          start_date: aiFinancialStart,
+          end_date: aiFinancialEnd,
+          question: aiFinancialQuestion,
+          locale: "ar-EG",
+        }),
+      });
+      setAiFinancialAnalysis(result as AIFinancialAnalysis);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تحليل الأداء المالي.");
+    } finally {
+      setAiFinancialLoading(false);
+    }
   }
 
   async function requestAIJournalProposal(event: FormEvent<HTMLFormElement>) {
@@ -866,6 +927,34 @@ export default function Dashboard({ email }: { email: string }) {
             <p className="field-hint">سيتم استخدام دليل الحسابات النشط للشركة فقط. الاقتراح لا ينشئ قيداً ولا يعتمده ولا يرحّله.</p>
             <button className="primary-button" disabled={aiProposalLoading || aiSourceText.trim().length < 20}>{aiProposalLoading ? "جارٍ التحليل..." : "إنشاء اقتراح للمراجعة"}</button>
           </form>}
+          <div className="ai-financial-panel">
+            <h3>محلل الأداء المالي</h3>
+            {!aiProposalEnabled ? <p className="field-hint">التحليل المالي بالذكاء الاصطناعي غير مفعّل حتى إعداد مزود معتمد والموافقة على معالجة البيانات والميزانية.</p> : <form className="journal-form" onSubmit={requestFinancialAnalysis}>
+              <div className="period-form-grid">
+                <label>من تاريخ<input type="date" value={aiFinancialStart} onChange={e => { setAiFinancialStart(e.target.value); setAiFinancialAnalysis(null); }} required /></label>
+                <label>إلى تاريخ<input type="date" value={aiFinancialEnd} onChange={e => { setAiFinancialEnd(e.target.value); setAiFinancialAnalysis(null); }} required /></label>
+              </div>
+              <label>ما الذي تريد تحليله؟
+                <textarea value={aiFinancialQuestion} onChange={e => { setAiFinancialQuestion(e.target.value); setAiFinancialAnalysis(null); }} minLength={5} maxLength={1000} rows={3} required placeholder="مثال: ما أبرز نقاط القوة والمخاطر في نتائج الفترة؟" />
+              </label>
+              <p className="field-hint">يعتمد التحليل على القوائم المالية والقيود المرحلة فقط. القيم الرقمية يحسبها النظام، والمساعد يكتب التفسير دون تنفيذ أي إجراء.</p>
+              <button className="primary-button" disabled={aiFinancialLoading || !aiFinancialStart || !aiFinancialEnd || aiFinancialEnd < aiFinancialStart || aiFinancialQuestion.trim().length < 5}>{aiFinancialLoading ? "جارٍ التحليل..." : "تحليل الأداء المالي"}</button>
+            </form>}
+            {aiFinancialAnalysis && <div className="ai-financial-result">
+              <h4>المؤشرات المحسوبة</h4>
+              <div className="ai-metric-grid">{Object.entries(aiFinancialAnalysis.metrics).filter(([, value]) => value !== null).map(([key, value]) => <div className="ai-metric" key={key}><small>{aiMetricLabel(key)}</small><strong>{value}</strong></div>)}</div>
+              <h4>نتيجة المحلل</h4>
+              <p>{aiFinancialAnalysis.analysis.summary}</p>
+              {aiFinancialAnalysis.analysis.insights.map((insight, index) => <div className="ai-insight" key={index}>
+                <strong>{insight.title}</strong>
+                <p>{insight.explanation}</p>
+                <small>{insight.priority === "high" ? "أولوية مرتفعة" : insight.priority === "medium" ? "أولوية متوسطة" : "أولوية منخفضة"} · المؤشرات: {insight.metric_keys.map(key => aiMetricLabel(key)).join("، ")}</small>
+              </div>)}
+              {aiFinancialAnalysis.analysis.warnings.length > 0 && <p className="field-hint">تنبيهات: {aiFinancialAnalysis.analysis.warnings.join(" · ")}</p>}
+              {aiFinancialAnalysis.analysis.follow_up_questions.length > 0 && <p className="field-hint">أسئلة متابعة: {aiFinancialAnalysis.analysis.follow_up_questions.join(" · ")}</p>}
+              <p className="field-hint">{aiFinancialAnalysis.notice} الثقة المعلنة: {(aiFinancialAnalysis.analysis.confidence * 100).toFixed(0)}%.</p>
+            </div>}
+          </div>
           {aiProposal && <div className="ai-proposal-result">
             <h3>{aiProposal.status === "needs_input" ? "المعلومات غير كافية" : "اقتراح محاسبي للمراجعة"}</h3>
             <p>{aiProposal.summary}</p>
