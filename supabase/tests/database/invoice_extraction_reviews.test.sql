@@ -1,5 +1,5 @@
 begin;
-select plan(6);
+select plan(7);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -91,7 +91,7 @@ select throws_ok(
   (select id from public.source_document_extractions
    where source_document_id = '30000000-0000-4000-8000-000000000071'),
   '30000000-0000-4000-8000-000000000071',
-  'accepted', '{"status":"needs_review","tampered":true}'::jsonb, 'tampered'
+  'accepted', '{"status":"needs_review","confidence":0.950,"tampered":true}'::jsonb, 'tampered'
 )$sql$,
  '23514',
  'Accepted review must preserve the original extraction payload',
