@@ -9,7 +9,7 @@ create table public.cash_flow_account_mappings (
   updated_by uuid not null references auth.users(id) on delete restrict,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (company_id,account_id),
+  constraint cash_flow_account_mappings_company_account_key unique (company_id,account_id),
   foreign key (organization_id,company_id) references public.companies(organization_id,id) on delete restrict,
   foreign key (company_id,account_id) references public.accounts(company_id,id) on delete restrict
 );
@@ -81,7 +81,7 @@ begin
  where m.company_id=p_company_id and m.account_id=p_account_id;
  insert into public.cash_flow_account_mappings(organization_id,company_id,account_id,activity,created_by,updated_by)
  values(p_organization_id,p_company_id,p_account_id,p_activity,v_actor,v_actor)
- on conflict(company_id,account_id) do update
+ on conflict on constraint cash_flow_account_mappings_company_account_key do update
  set activity=excluded.activity,updated_by=excluded.updated_by,updated_at=pg_catalog.now()
  returning id into v_id;
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
