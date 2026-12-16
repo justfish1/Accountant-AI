@@ -23,8 +23,7 @@ grant select on public.cash_flow_account_mappings to authenticated;
 
 create or replace view public.cash_flow_statement with (security_invoker=true) as
 with cash_entries as (
- select je.organization_id,je.company_id,je.id as journal_entry_id,je.entry_date,
-  sum(jl.debit-jl.credit)::numeric(20,4) as cash_change
+ select je.organization_id,je.company_id,je.id as journal_entry_id,je.entry_date
  from public.journal_entries je
  join public.journal_entry_lines jl on jl.company_id=je.company_id and jl.journal_entry_id=je.id
  join public.cash_flow_account_mappings cm on cm.company_id=jl.company_id
@@ -36,14 +35,11 @@ counterpart_flows as (
  select ce.organization_id,ce.company_id,ce.journal_entry_id,ce.entry_date,
   case when m.activity in ('operating','investing','financing','unclassified') then m.activity
        else 'unclassified' end as activity,
-  (-sum(jl.debit-jl.credit))::numeric(20,4) as cash_flow_amount
+  (jl.credit-jl.debit)::numeric(20,4) as cash_flow_amount
  from cash_entries ce
  join public.journal_entry_lines jl on jl.company_id=ce.company_id and jl.journal_entry_id=ce.journal_entry_id
  left join public.cash_flow_account_mappings m on m.company_id=jl.company_id and m.account_id=jl.account_id
  where m.activity is distinct from 'cash'
- group by ce.organization_id,ce.company_id,ce.journal_entry_id,ce.entry_date,
-  case when m.activity in ('operating','investing','financing','unclassified') then m.activity
-       else 'unclassified' end
 )
 select organization_id,company_id,date_trunc('month',entry_date::timestamp)::date as month_start,
  activity,sum(greatest(cash_flow_amount,0))::numeric(20,4) as cash_inflows,
