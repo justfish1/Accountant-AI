@@ -142,3 +142,82 @@ def test_ai_journal_proposal_route_stays_disabled_without_operator_approval(monk
         app.dependency_overrides.clear()
     assert response.status_code == 503
     assert "disabled" in response.json()["detail"].lower()
+
+def test_ai_journal_proposal_returns_only_validated_draft_suggestion(monkeypatch):
+    from types import SimpleNamespace
+
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id", "access_token": "verified-access-token"
+    }
+    settings = Settings(
+        ai_enabled=True,
+        ai_data_processing_approved=True,
+        ai_base_url="https://provider.example/v1",
+        ai_api_key=SecretStr("test-secret"),
+        ai_model="test-model",
+    )
+    monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    responses = [
+        [{"organization_id": "org-1"}],
+        [{"role": "accountant"}],
+        ACCOUNTS,
+    ]
+
+    def fake_get(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: responses.pop(0))
+
+    async def fake_generate_json(**kwargs):
+        return BALANCED_PROPOSAL
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    monkeypatch.setattr("app.main.generate_json", fake_generate_json)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/ai/journal-proposal",
+            json={"source_text": "Synthetic cash sale for 125.50 EGP", "locale": "en-US"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "proposal"
+    assert body["total_debit"] == body["total_credit"] == "125.50"
+    assert body["lines"][0]["account_code"] == "1000"
+    assert body["human_review_required"] is True
+    assert body["execution_performed"] is False
+
+
+def test_ai_journal_proposal_denies_non_accounting_role_before_model_call(monkeypatch):
+    from types import SimpleNamespace
+
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id", "access_token": "verified-access-token"
+    }
+    settings = Settings(
+        ai_enabled=True,
+        ai_data_processing_approved=True,
+        ai_base_url="https://provider.example/v1",
+        ai_api_key=SecretStr("test-secret"),
+        ai_model="test-model",
+    )
+    monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    responses = [[{"organization_id": "org-1"}], [{"role": "auditor"}]]
+
+    def fake_get(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: responses.pop(0))
+
+    async def unexpected_generate(**kwargs):
+        raise AssertionError("AI provider must not be called for an auditor")
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    monkeypatch.setattr("app.main.generate_json", unexpected_generate)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/ai/journal-proposal",
+            json={"source_text": "Synthetic cash sale for 125.50 EGP", "locale": "en-US"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 403
