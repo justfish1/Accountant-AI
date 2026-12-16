@@ -31,7 +31,7 @@ The repository contains a working development foundation, not a finished product
 
 ## Deployment boundary
 
-The backend Dockerfile is a packaging artifact; it is not a running API service. The Next.js app is not deployed and has no live preview URL. The invoice extraction Edge Function is deployed (version 5) to the active Supabase development project, and its tenant-scoped append-only persistence schema is applied. It remains unavailable until an operator configures the OCR adapter URL/key and exact approved adapter hostname (`INVOICE_OCR_ADAPTER_ALLOWED_HOST`), then sets the explicit external-processing approval flag after reviewing data-processing terms. Do not put real company books, payroll files, identity documents, tax submissions, or payment credentials into this development environment.
+The backend Dockerfile is a packaging artifact; it is not a running API service. The Next.js app is not deployed and has no live preview URL. The invoice extraction Edge Function is deployed (version 6) to the active Supabase development project, and its tenant-scoped append-only persistence schema is applied. It remains unavailable until an operator configures the OCR adapter URL/key and exact approved adapter hostname (`INVOICE_OCR_ADAPTER_ALLOWED_HOST`), then sets the explicit external-processing approval flag after reviewing data-processing terms. Do not put real company books, payroll files, identity documents, tax submissions, or payment credentials into this development environment.
 
 The GitHub repository is currently public for development and must be made private before production. A tracked-file review found only `.env.example` files and no secret-like files; repeat secret scans before every release.
 
