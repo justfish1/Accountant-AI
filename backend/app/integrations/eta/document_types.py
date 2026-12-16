@@ -52,6 +52,11 @@ class EtaDocumentTypeVersion(BaseModel):
     jsonSchema: str = Field(min_length=1, max_length=2_000_000)
     xmlSchema: str | None = Field(default=None, max_length=2_000_000)
 
+    @field_validator("activeFrom", "activeTo")
+    @classmethod
+    def validate_effective_date_timezone(cls, value: datetime | None) -> datetime | None:
+        return _ensure_timezone(value)
+
 
 def _ensure_timezone(value: datetime | None) -> datetime | None:
     if value is not None and value.tzinfo is None:
@@ -65,8 +70,10 @@ class EtaDocumentTypeVersionWindow(BaseModel):
     activeFrom: datetime
     activeTo: datetime | None = None
 
-    _active_from_timezone = field_validator("activeFrom")(_ensure_timezone)
-    _active_to_timezone = field_validator("activeTo")(_ensure_timezone)
+    @field_validator("activeFrom", "activeTo")
+    @classmethod
+    def validate_effective_date_timezone(cls, value: datetime | None) -> datetime | None:
+        return _ensure_timezone(value)
 
 
 def decode_eta_json_schema(encoded_schema: str) -> dict[str, Any]:
