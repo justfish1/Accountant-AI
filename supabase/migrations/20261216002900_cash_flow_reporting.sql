@@ -31,7 +31,6 @@ with cash_entries as (
   and cm.account_id=jl.account_id and cm.activity='cash'
  where je.status='posted'
  group by je.organization_id,je.company_id,je.id,je.entry_date
- having sum(jl.debit-jl.credit)<>0
 ),
 counterpart_flows as (
  select ce.organization_id,ce.company_id,ce.journal_entry_id,ce.entry_date,
@@ -70,7 +69,7 @@ begin
  if not exists(select 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id) then
   raise exception using errcode='22023',message='Company does not belong to organization';
  end if;
- if p_activity not in ('cash','operating','investing','financing','unclassified') then
+ if p_activity is null or p_activity not in ('cash','operating','investing','financing','unclassified') then
   raise exception using errcode='22023',message='Unsupported cash flow activity';
  end if;
  if not exists(select 1 from public.accounts a where a.id=p_account_id and a.company_id=p_company_id
