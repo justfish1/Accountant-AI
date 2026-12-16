@@ -102,7 +102,7 @@ export default function CommercialInvoicesPage() {
         if (!active) return;
         setPartners(partnerResult.business_partners || []);
         setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active));
-        setPartnerId("");
+        if (!editingInvoiceId) setPartnerId("");
         setInvoices((await request("/v1/companies/" + companyId + "/commercial-invoices")).commercial_invoices || []);
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "تعذر تحميل بيانات الشركة");
@@ -110,7 +110,7 @@ export default function CommercialInvoicesPage() {
     }
     void load();
     return () => { active = false; };
-  }, [companyId, documentType, request, token]);
+  }, [companyId, documentType, editingInvoiceId, request, token]);
 
   useEffect(() => {
     const partner = partners.find(p => p.id === partnerId);
