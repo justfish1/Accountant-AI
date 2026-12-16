@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(15);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -70,6 +70,20 @@ select is((select status from public.post_fixed_asset_depreciation_run(
  'depreciation posting is a separate action');
 select is((select accumulated_depreciation from public.fixed_assets where id=current_setting('test.asset_id')::uuid),900::numeric,
  'posted depreciation updates accumulated depreciation');
+
+set local role service_role;
+select throws_ok(
+ $update public.fixed_assets set acquisition_cost=13000 where id=current_setting('test.asset_id')::uuid$,
+ '55000','Approved fixed asset master data is immutable',
+ 'approved fixed asset master data cannot be altered');
+select throws_ok(
+ $update public.fixed_asset_depreciation_runs set run_number='TAMPERED' where id=current_setting('test.run_id')::uuid$,
+ '55000','Posted depreciation runs are immutable',
+ 'posted depreciation run metadata cannot be altered');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 
 select throws_ok(
  $$select * from public.create_fixed_asset_depreciation_run(
