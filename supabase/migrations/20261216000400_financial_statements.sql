@@ -78,10 +78,9 @@ begin
     select (
       coalesce(sum(case when balances.account_type='revenue' then balances.amount
         when balances.account_type='expense' then -balances.amount else 0 end),0)
-      - current_earnings.amount
+      - (select current_earnings.amount from current_earnings)
     )::numeric as amount
     from balances
-    cross join current_earnings
   )
   select b.id,b.code,b.name,b.account_type,b.amount
     from balances b
