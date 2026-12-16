@@ -58,10 +58,14 @@ function parseCsvRows(input: string): string[][] {
 }
 
 function csvAmountUnits(value: string): bigint | null {
-  if (!/^\\d+(?:\\.\\d{1,4})?$/.test(value)) return null;
+  if (!/^\d+(?:\.\d{1,4})?$/.test(value)) return null;
   const [whole, fraction = ""] = value.split(".");
   try { return BigInt(whole) * BigInt(10000) + BigInt(fraction.padEnd(4, "0")); }
   catch { return null; }
+}
+
+function formatCsvUnits(units: bigint): string {
+  return `${units / BigInt(10000)}.${(units % BigInt(10000)).toString().padStart(4, "0")}`;
 }
 
 function parseJournalImportCsv(
@@ -71,7 +75,7 @@ function parseJournalImportCsv(
 ): ImportedJournalDraft[] {
   const rows = parseCsvRows(content);
   if (rows.length < 2) throw new Error("ملف CSV فارغ أو لا يحتوي على قيود.");
-  const headers = rows[0].map((value, index) => index === 0 ? value.replace(/^\\uFEFF/, "").toLowerCase() : value.toLowerCase());
+  const headers = rows[0].map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "").toLowerCase() : value.toLowerCase());
   const required = ["reference", "entry_date", "description", "account_code", "debit", "credit"];
   if (headers.length !== required.length || required.some((value, index) => headers[index] !== value)) {
     throw new Error("ترتيب الأعمدة المطلوب: reference, entry_date, description, account_code, debit, credit.");
@@ -85,7 +89,7 @@ function parseJournalImportCsv(
     if (row.length !== required.length) throw new Error(`عدد الأعمدة غير صحيح في السطر ${lineNumber}.`);
     const [reference, entryDate, description, accountCode, debitText, creditText] = row;
     if (!reference || reference.length > 80) throw new Error(`مرجع القيد مفقود أو طويل في السطر ${lineNumber}.`);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(entryDate)) throw new Error(`التاريخ يجب أن يكون YYYY-MM-DD في السطر ${lineNumber}.`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) throw new Error(`التاريخ يجب أن يكون YYYY-MM-DD في السطر ${lineNumber}.`);
     const dateValue = new Date(`${entryDate}T00:00:00.000Z`);
     if (Number.isNaN(dateValue.getTime()) || dateValue.toISOString().slice(0, 10) !== entryDate) throw new Error(`تاريخ غير صحيح في السطر ${lineNumber}.`);
     if (entryDate < period.starts_on || entryDate > period.ends_on) throw new Error(`تاريخ القيد خارج الفترة المفتوحة في السطر ${lineNumber}.`);
@@ -112,15 +116,14 @@ function parseJournalImportCsv(
     draft.creditUnits += credit;
   }
 
-  const result = Array.from(grouped.values());
-  for (const draft of result) {
+  const result: ImportedJournalDraft[] = [];
+  for (const draft of grouped.values()) {
     if (draft.lines.length < 2) throw new Error(`القيد ${draft.reference} يجب أن يحتوي على سطرين على الأقل.`);
     if (draft.debitUnits <= BigInt(0) || draft.debitUnits !== draft.creditUnits) {
       throw new Error(`القيد ${draft.reference} غير متوازن: إجمالي المدين والدائن يجب أن يتساويا.`);
     }
-    draft.total = (Number(draft.debitUnits) / 10000).toFixed(4);
-    delete (draft as Partial<typeof draft>).debitUnits;
-    delete (draft as Partial<typeof draft>).creditUnits;
+    const { debitUnits, creditUnits, ...cleanDraft } = draft;
+    result.push({ ...cleanDraft, total: formatCsvUnits(debitUnits) });
   }
   return result;
 }
@@ -1024,7 +1027,7 @@ export default function Dashboard({ email }: { email: string }) {
                 <input key={journalCsvInputKey} type="file" accept=".csv,text/csv" aria-label="ملف قيود CSV" onChange={event => void previewJournalCsv(event.target.files?.[0] || null)} />
                 <button type="button" className="outline-button" onClick={() => exportCsv("accountant-ai-journal-template.csv", ["reference", "entry_date", "description", "account_code", "debit", "credit"], [])}>تنزيل نموذج CSV</button>
               </div>
-              {journalCsvDrafts.length > 0 && <p className="field-hint" role="status">تمت معاينة {journalCsvDrafts.length} قيداً و{journalCsvDrafts.reduce((sum, draft) => sum + draft.lines.length, 0)} سطراً في {journalCsvName}. إجمالي قيمة القيود: {journalCsvDrafts.reduce((sum, draft) => sum + Number(draft.total), 0).toFixed(4)}.</p>}
+              {journalCsvDrafts.length > 0 && <p className="field-hint" role="status">تمت معاينة {journalCsvDrafts.length} قيداً و{journalCsvDrafts.reduce((sum, draft) => sum + draft.lines.length, 0)} سطراً في {journalCsvName}. إجمالي قيمة القيود: {formatJournalUnits(journalCsvDrafts.reduce((sum, draft) => sum + (csvAmountUnits(draft.total) ?? BigInt(0)), BigInt(0)))}.</p>}
               <button type="button" className="primary-button" disabled={journalCsvLoading || !journalCsvDrafts.length || !canManageAccounting} onClick={() => void importJournalCsv()}>{journalCsvLoading ? "جارٍ إنشاء المسودات..." : "استيراد المسودات المعاينة"}</button>
             </div>
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
