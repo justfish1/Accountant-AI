@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(18);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -41,11 +41,12 @@ select is((select is_cash_bank from public.set_cash_bank_account(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '30000000-0000-4000-8000-000000000044',true)),true,'cash/bank classification is explicitly enabled and audited');
 
-select * from public.create_commercial_invoice_draft(
+select set_config('test.invoice_id', (select invoice_id::text from public.create_commercial_invoice_draft(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','sales_invoice','INV-PAY-1','2026-06-01','2026-06-30','EGP',
  '[{"account_id":"30000000-0000-4000-8000-000000000043","description":"Services","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
-);
+)::text, true);
+
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000042","role":"authenticated"}',true);
 select is((select status from public.approve_commercial_invoice(
