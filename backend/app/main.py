@@ -162,6 +162,19 @@ class CreateCommercialInvoiceDraftRequest(BaseModel):
         return self
 
 
+class SetBusinessPartnerControlAccountsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    receivable_account_id: UUID | None = None
+    payable_account_id: UUID | None = None
+
+
+class VoidCommercialInvoiceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class JournalLineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -396,7 +409,7 @@ def list_business_partners(
     """List company-scoped customer/supplier records through caller RLS."""
     settings = get_settings()
     params: dict[str, str] = {
-        "select": "id,organization_id,company_id,partner_code,partner_type,legal_name,display_name,tax_registration_number,email,phone,address,currency,payment_terms_days,credit_limit,is_active,created_at,updated_at",
+        "select": "id,organization_id,company_id,partner_code,partner_type,legal_name,display_name,tax_registration_number,email,phone,address,currency,payment_terms_days,credit_limit,receivable_account_id,payable_account_id,is_active,created_at,updated_at",
         "company_id": f"eq.{company_id}",
         "order": "legal_name.asc",
         "limit": str(limit),
@@ -490,7 +503,7 @@ def list_commercial_invoices(
     """List draft sales invoices and purchase bills visible through caller RLS."""
     settings = get_settings()
     params = {
-        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,created_at",
+        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,approved_by,approved_at,journal_entry_id,created_at",
         "company_id": f"eq.{company_id}",
         "order": "document_date.desc,created_at.desc",
         "limit": str(limit),
@@ -583,6 +596,155 @@ def create_commercial_invoice_draft(
         "journal_created": False,
         "journal_posted": False,
     }
+
+
+@app.post(
+    "/v1/organizations/{organization_id}/companies/{company_id}/business-partners/{partner_id}/control-accounts",
+    tags=["business partners"],
+)
+def set_business_partner_control_accounts(
+    organization_id: str,
+    company_id: str,
+    partner_id: UUID,
+    payload: SetBusinessPartnerControlAccountsRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Set same-company receivable/payable control accounts through the audited RPC."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/set_business_partner_control_accounts",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_partner_id": str(partner_id),
+                "p_receivable_account_id": str(payload.receivable_account_id) if payload.receivable_account_id else None,
+                "p_payable_account_id": str(payload.payable_account_id) if payload.payable_account_id else None,
+            },
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Business partner control-account service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Business partner control-account permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Control-account mapping was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to save control-account mapping")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid control-account response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Control-account save could not be confirmed")
+    return {"business_partner": rows[0]}
+
+
+@app.post(
+    "/v1/companies/{company_id}/commercial-invoices/{invoice_id}/void",
+    tags=["commercial invoices"],
+)
+def void_commercial_invoice_draft(
+    company_id: str,
+    invoice_id: UUID,
+    payload: VoidCommercialInvoiceRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Void an unapproved invoice draft with a mandatory audited reason."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/void_commercial_invoice_draft",
+            json={"p_company_id": company_id, "p_invoice_id": str(invoice_id), "p_reason": payload.reason.strip()},
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice void service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Invoice void permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Invoice void was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to void commercial invoice")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice void response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invoice void could not be confirmed")
+    return {"commercial_invoice": rows[0], "journal_created": False, "journal_posted": False}
+
+
+@app.post(
+    "/v1/companies/{company_id}/commercial-invoices/{invoice_id}/approve",
+    tags=["commercial invoices"],
+)
+def approve_commercial_invoice(
+    company_id: str,
+    invoice_id: UUID,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Approve an invoice independently; the database rejects creator self-approval."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/approve_commercial_invoice",
+            json={"p_company_id": company_id, "p_invoice_id": str(invoice_id)},
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice approval service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Invoice approval permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Invoice approval was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to approve commercial invoice")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice approval response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invoice approval could not be confirmed")
+    return {"commercial_invoice": rows[0], "journal_created": False, "journal_posted": False}
+
+
+@app.post(
+    "/v1/companies/{company_id}/commercial-invoices/{invoice_id}/journal-draft",
+    tags=["commercial invoices"],
+)
+def create_commercial_invoice_journal_draft(
+    company_id: str,
+    invoice_id: UUID,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Generate one linked journal draft; approval and posting remain separate actions."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_invoice_journal_draft",
+            json={"p_company_id": company_id, "p_invoice_id": str(invoice_id)},
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice journal service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Invoice journal permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Invoice journal draft was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create invoice journal draft")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice journal response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invoice journal draft could not be confirmed")
+    return {"commercial_invoice_journal": rows[0], "journal_posted": False}
 
 
 @app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])

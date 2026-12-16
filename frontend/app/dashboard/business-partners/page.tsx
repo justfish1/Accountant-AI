@@ -9,8 +9,10 @@ type Partner = {
   id: string; partner_code: string; partner_type: "customer" | "supplier" | "both";
   legal_name: string; display_name: string | null; tax_registration_number: string | null;
   email: string | null; phone: string | null; currency: string; payment_terms_days: number;
-  credit_limit: string; is_active: boolean;
+  credit_limit: string; receivable_account_id: string | null; payable_account_id: string | null; is_active: boolean;
 };
+
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
@@ -18,6 +20,8 @@ export default function BusinessPartnersPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [controlDrafts, setControlDrafts] = useState<Record<string, { receivable: string; payable: string }>>({});
   const [organizationId, setOrganizationId] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [token, setToken] = useState("");
@@ -46,7 +50,9 @@ export default function BusinessPartnersPage() {
     if (!companyId || !token) return;
     const suffix = filter === "all" ? "" : "?partner_type=" + filter;
     const result = await request("/v1/companies/" + companyId + "/business-partners" + suffix);
-    setPartners(result.business_partners || []);
+    const rows: Partner[] = result.business_partners || [];
+    setPartners(rows);
+    setControlDrafts(Object.fromEntries(rows.map(p => [p.id, { receivable: p.receivable_account_id || "", payable: p.payable_account_id || "" }])));
   }, [companyId, filter, request, token]);
 
   useEffect(() => {
@@ -97,9 +103,29 @@ export default function BusinessPartnersPage() {
   useEffect(() => {
     if (!companyId || !token) { setPartners([]); return; }
     let active = true;
-    void loadPartners().catch(e => { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل الأطراف"); });
+    void Promise.all([loadPartners(), request("/v1/companies/" + companyId + "/accounts")]).then(([, accountResult]) => { if (active) setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active)); }).catch(e => { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل الأطراف"); });
     return () => { active = false; };
   }, [companyId, filter, loadPartners, token]);
+
+  async function saveControlAccounts(partner: Partner) {
+    const draft = controlDrafts[partner.id] || { receivable: "", payable: "" };
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await request("/v1/organizations/" + organizationId + "/companies/" + companyId + "/business-partners/" + partner.id + "/control-accounts", {
+        method: "POST",
+        body: JSON.stringify({
+          receivable_account_id: ["customer", "both"].includes(partner.partner_type) ? draft.receivable || null : null,
+          payable_account_id: ["supplier", "both"].includes(partner.partner_type) ? draft.payable || null : null,
+        }),
+      });
+      setNotice("تم حفظ حسابات الرقابة للطرف التجاري وتسجيل العملية في سجل التدقيق.");
+      await loadPartners();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر حفظ حسابات الرقابة");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -156,7 +182,7 @@ export default function BusinessPartnersPage() {
       </section>
       <section className="bp-panel">
         <div className="bp-list-head"><div><h2>سجل الأطراف التجارية</h2><p>{partners.length} سجل معروض</p></div><select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">الكل</option><option value="customer">العملاء</option><option value="supplier">الموردون</option><option value="both">مشترك</option></select></div>
-        {!partners.length ? <p className="bp-empty">لا توجد سجلات مطابقة حتى الآن.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>العملة</th><th>شروط السداد</th><th>حد الائتمان</th></tr></thead><tbody>{partners.map(p => <tr key={p.id}><td>{p.partner_code}</td><td><strong>{p.legal_name}</strong><small>{p.email || p.phone || ""}</small></td><td>{p.partner_type === "customer" ? "عميل" : p.partner_type === "supplier" ? "مورد" : "عميل ومورد"}</td><td>{p.currency}</td><td>{p.payment_terms_days} يوم</td><td>{p.credit_limit}</td></tr>)}</tbody></table></div>}
+        {!partners.length ? <p className="bp-empty">لا توجد سجلات مطابقة حتى الآن.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>العملة</th><th>شروط السداد</th><th>حد الائتمان</th><th>حسابات الرقابة</th></tr></thead><tbody>{partners.map(p => <tr key={p.id}><td>{p.partner_code}</td><td><strong>{p.legal_name}</strong><small>{p.email || p.phone || ""}</small></td><td>{p.partner_type === "customer" ? "عميل" : p.partner_type === "supplier" ? "مورد" : "عميل ومورد"}</td><td>{p.currency}</td><td>{p.payment_terms_days} يوم</td><td>{p.credit_limit}</td><td><div className="bp-control-mapping">{["customer", "both"].includes(p.partner_type) && <label>المدينون<select value={controlDrafts[p.id]?.receivable || ""} onChange={e => setControlDrafts({...controlDrafts,[p.id]:{...(controlDrafts[p.id] || {receivable:"",payable:""}),receivable:e.target.value}})}><option value="">اختر حساب أصل</option>{accounts.filter(a => a.account_type === "asset").map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>}{["supplier", "both"].includes(p.partner_type) && <label>الدائنون<select value={controlDrafts[p.id]?.payable || ""} onChange={e => setControlDrafts({...controlDrafts,[p.id]:{...(controlDrafts[p.id] || {receivable:"",payable:""}),payable:e.target.value}})}><option value="">اختر حساب التزام</option>{accounts.filter(a => a.account_type === "liability").map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>}<button type="button" className="bp-map-save" disabled={saving || (["customer","both"].includes(p.partner_type) && !controlDrafts[p.id]?.receivable) || (["supplier","both"].includes(p.partner_type) && !controlDrafts[p.id]?.payable)} onClick={() => void saveControlAccounts(p)}>حفظ الربط</button></div></td></tr>)}</tbody></table></div>}
       </section>
     </>}
   </main>;
