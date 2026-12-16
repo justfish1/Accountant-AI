@@ -34,7 +34,7 @@
 - [x] Store the hosted journal workflow function and trigger definitions in database/journal_workflow.sql.
 - [x] Document database setup order and known verification limits.
 - [x] Reversal draft workflow: creates an opposite-side entry linked to the posted original, requires an open period, audit-logs the action, and prevents a second reversal.
-- [ ] Reversal approval/posting end-to-end database integration tests.
+- [x] Hosted synthetic two-identity journal workflow test: creator self-approval denied, independent approver approval, accountant posting, balanced side-swapped reversal, duplicate reversal denied, and separate reversal approval/posting; all fixtures rolled back.
 - [x] Posted-only income statement and balance sheet database RPCs and API routes; balance sheet includes current earnings.
 - [ ] Cash flow statement (requires a reviewed cash-flow classification model).
 - [x] Owner/admin-only period close and reason-required reopen RPCs, with audit events and a close guard for unresolved draft/approved entries.
