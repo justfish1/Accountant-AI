@@ -26,7 +26,7 @@ The Supabase platform's `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, and `SUPABA
 
 The function sends JSON containing `document_id`, `file_name`, `media_type`, `sha256`, `content_base64`, `language_hint`, and `required_output`. The adapter must respond with a JSON object matching the strict invoice extraction contract. Supported document media types are PDF, JPEG, and PNG, up to 15 MiB.
 
-The Edge Function validates all returned fields, forces `status=needs_review`, and stores each attempt in `source_document_extractions`. The database enforces the verified source digest, tenant scope, append-only evidence, and audit event. It never creates or posts a journal entry.
+The Edge Function validates all returned fields, forces `status=needs_review`, and stores each attempt through the service-role-only `save_invoice_extraction_attempt` RPC, which serializes attempt allocation per source document to avoid concurrent workers reusing an attempt number. The database trigger also verifies the source digest and emits the audit event. The database enforces the verified source digest, tenant scope, append-only evidence, and audit event. It never creates or posts a journal entry.
 
 ## Operational state
 
