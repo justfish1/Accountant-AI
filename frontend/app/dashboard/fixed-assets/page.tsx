@@ -70,7 +70,7 @@ export default function FixedAssetsPage() {
     setAccumulatedAccountId(current => current || defaultAccumulatedAccount?.id || "");
     setExpenseAccountId(current => current || accountRows.find(a => a.account_type === "expense" && a.is_active)?.id || "");
     setAcquisitionJournalId(current => current || (journalResult.journal_entries || [])[0]?.id || "");
-  }, [companyId, token, request, assetAccountId]);
+  }, [companyId, token, request]);
 
   useEffect(() => {
     let active = true;
