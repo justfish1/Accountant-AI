@@ -1,6 +1,6 @@
--- Secure document metadata foundation. No Storage bucket or object upload is created here.
--- Authenticated users can read documents for their memberships and create metadata
--- through a narrow RPC. File bytes and Storage authorization are a later milestone.
+-- Secure document metadata, private Storage, and verified-upload lifecycle.
+-- The authenticated browser uploads to a reserved private path; a trusted Edge
+-- Function verifies the object and finalizes status through a restricted RPC.
 
 create table if not exists public.source_documents (
   id uuid primary key default gen_random_uuid(),
