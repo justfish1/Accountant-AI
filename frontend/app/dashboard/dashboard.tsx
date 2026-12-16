@@ -12,7 +12,7 @@ type JournalEntry = { id: string; entry_number: number | null; entry_date: strin
 type IncomeStatementReport = { total_revenue: string; total_expenses: string; net_income: string };
 type BalanceSheetReport = { total_assets: string; total_liabilities: string; total_equity: string; balance_difference: string };
 type JournalLineDraft = { accountId: string; debit: string; credit: string };
-type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
+type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
 type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; uploaded: boolean };
 
 export default function Dashboard({ email }: { email: string }) {
@@ -229,6 +229,27 @@ export default function Dashboard({ email }: { email: string }) {
       await loadCompanyData(selectedCompany, data.session.access_token);
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر رفع المستند والتحقق منه.");
+    } finally { setDocumentLoading(false); }
+  }
+
+  async function downloadSourceDocument(sourceDocument: SourceDocument) {
+    setDocumentLoading(true); setError("");
+    try {
+      const { data, error: downloadError } = await createClient().storage
+        .from(sourceDocument.storage_bucket)
+        .download(sourceDocument.storage_path);
+      if (downloadError || !data) throw new Error("تعذر تنزيل المستند. تأكد من صلاحيتك وحالة التحقق.");
+      const url = URL.createObjectURL(data);
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = sourceDocument.original_filename;
+      link.rel = "noopener";
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تنزيل المستند.");
     } finally { setDocumentLoading(false); }
   }
 
@@ -647,6 +668,7 @@ export default function Dashboard({ email }: { email: string }) {
                 <span>{document.category === "invoice" ? "فاتورة" : document.category === "receipt" ? "إيصال" : document.category === "bank_statement" ? "كشف حساب" : document.category === "payroll_support" ? "مرتبات" : document.category === "contract" ? "عقد" : "أخرى"}<small>{(document.byte_size / (1024 * 1024)).toFixed(2)} ميجابايت</small></span>
                 <small>{document.status === "pending_upload" ? "بانتظار التحقق" : document.status === "uploaded" ? "تم التحقق من الملف" : document.status === "quarantined" ? "معزول" : document.status === "rejected" ? "مرفوض" : document.status === "processing" ? "قيد المعالجة" : document.status === "processed" ? "تمت المعالجة" : "مؤرشف"}
                   {document.status === "pending_upload" && document.uploaded_by === currentUserId && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void retryDocumentVerification(document.id)}>إعادة التحقق</button>}
+                  {["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void downloadSourceDocument(document)}>تنزيل</button>}
                 </small>
               </div>)}
             </div> : <div className="mini-empty">لا توجد مستندات مسجلة لهذه الشركة بعد.</div>}
