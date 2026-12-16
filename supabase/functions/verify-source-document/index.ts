@@ -115,8 +115,7 @@ Deno.serve(async (req: Request) => {
     });
     if (!membershipResponse.ok) return json({ error: "Document permission check failed" }, 502);
     const memberships = await membershipResponse.json();
-    const role = Array.isArray(memberships) && memberships.length === 1 ? memberships[0].role : null;
-    if (!["owner", "admin", "accountant"].includes(role)) {
+    if (!hasAccountingMembership(memberships)) {
       return json({ error: "Current accounting membership is required" }, 403);
     }
   } catch {
