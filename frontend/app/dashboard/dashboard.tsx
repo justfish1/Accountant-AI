@@ -105,6 +105,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [auditFindings, setAuditFindings] = useState<AuditFinding[]>([]);
   const [auditScanLoading, setAuditScanLoading] = useState(false);
   const [auditScanLimitReached, setAuditScanLimitReached] = useState(false);
+  const [auditScanCompleted, setAuditScanCompleted] = useState(false);
   const [aiProposalEnabled, setAiProposalEnabled] = useState(false);
   const [aiSourceText, setAiSourceText] = useState("");
   const [aiProposal, setAiProposal] = useState<AIJournalProposal | null>(null);
@@ -424,7 +425,7 @@ export default function Dashboard({ email }: { email: string }) {
   useEffect(() => { void load(); }, []);
 
   async function selectOrganization(orgId: string) {
-    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
+    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
@@ -513,6 +514,7 @@ export default function Dashboard({ email }: { email: string }) {
     setAuditScanLoading(true);
     setAuditFindings([]);
     setAuditScanLimitReached(false);
+    setAuditScanCompleted(false);
     setError("");
     try {
       const { data } = await createClient().auth.getSession();
@@ -526,6 +528,7 @@ export default function Dashboard({ email }: { email: string }) {
       if (selectedCompanyRef.current === requestCompanyId) {
         setAuditFindings((result.findings || []) as AuditFinding[]);
         setAuditScanLimitReached(Boolean(result.scan_limit_reached));
+        setAuditScanCompleted(true);
       }
     } catch (e) {
       if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : "تعذر فحص القيود.");
@@ -885,8 +888,8 @@ export default function Dashboard({ email }: { email: string }) {
             <h3>مراجع تكرار القيود المرحلة</h3>
             <p className="field-hint">يفحص القيود المرحلة بحثاً عن قيود متطابقة تماماً في التاريخ والبيان والحسابات والمبالغ. النتيجة مؤشر للمراجعة وليست حكماً نهائياً بوجود تكرار.</p>
             <form className="report-filter" onSubmit={runAuditScan}>
-              <label>من تاريخ<input type="date" value={auditScanStart} onChange={e => setAuditScanStart(e.target.value)} required /></label>
-              <label>إلى تاريخ<input type="date" value={auditScanEnd} onChange={e => setAuditScanEnd(e.target.value)} required /></label>
+              <label>من تاريخ<input type="date" value={auditScanStart} onChange={e => { setAuditScanStart(e.target.value); setAuditScanCompleted(false); }} required /></label>
+              <label>إلى تاريخ<input type="date" value={auditScanEnd} onChange={e => { setAuditScanEnd(e.target.value); setAuditScanCompleted(false); }} required /></label>
               <button className="primary-button" disabled={auditScanLoading || !auditScanStart || !auditScanEnd || auditScanEnd < auditScanStart}>{auditScanLoading ? "جارٍ الفحص..." : "فحص القيود"}</button>
             </form>
             {auditFindings.length > 0 ? <div className="audit-findings">{auditFindings.map((finding, index) => <div className="audit-finding" key={index}>
@@ -895,7 +898,7 @@ export default function Dashboard({ email }: { email: string }) {
               <small>{finding.entries.map(entry => entry.entry_number ? "قيد #" + entry.entry_number : "قيد " + entry.id.slice(0, 8)).join(" · ")}</small>
               <small>{finding.entries.length} قيود متطابقة · قيمة القيد: {finding.entries[0]?.total_debit}</small>
               <p className="field-hint">{finding.explanation}</p>
-            </div>)}</div> : auditFindings.length === 0 && auditScanStart && auditScanEnd && !auditScanLoading && <p className="field-hint">لم يتم العثور على قيود متطابقة تماماً ضمن نتائج الفحص. هذا لا يضمن خلو الدفاتر من كل أنواع الأخطاء.</p>}
+            </div>)}</div> : auditFindings.length === 0 && auditScanCompleted && !auditScanLoading && <p className="field-hint">لم يتم العثور على قيود متطابقة تماماً ضمن نتائج الفحص. هذا لا يضمن خلو الدفاتر من كل أنواع الأخطاء.</p>}
             {auditScanLimitReached && <p className="field-hint">وصل الفحص إلى حد السجلات المحدد؛ ضيّق الفترة لإكمال مراجعة النطاق المطلوب.</p>}
           </div>
         </div>
