@@ -87,6 +87,7 @@ select throws_ok(
  $sql$select * from public.submit_invoice_extraction_review(
   (select id from public.source_document_extractions
    where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  '30000000-0000-4000-8000-000000000071',
   'accepted',
   (select extraction_payload from public.source_document_extractions
    where source_document_id = '30000000-0000-4000-8000-000000000071'),
