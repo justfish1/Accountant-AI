@@ -37,10 +37,36 @@ class EtaDocumentType(BaseModel):
     documentTypeVersions: list[EtaDocumentTypeVersionSummary] = Field(min_length=1, max_length=100)
 
 
-class EtaDocumentTypeVersion(EtaDocumentTypeVersionSummary):
+class EtaDocumentTypeVersion(BaseModel):
+    """Full response from GET /documenttypes/{id}/versions/{vid}."""
+
+    model_config = ConfigDict(extra="allow")
+
+    typeName: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=40)
+    versionNumber: Decimal
+    status: Literal["published", "deactivated"]
+    activeFrom: datetime
+    activeTo: datetime | None = None
     description: str | None = Field(default=None, max_length=500)
     jsonSchema: str = Field(min_length=1, max_length=2_000_000)
     xmlSchema: str | None = Field(default=None, max_length=2_000_000)
+
+
+def _ensure_timezone(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        raise ValueError("ETA effective dates must include a timezone")
+    return value
+
+
+class EtaDocumentTypeVersionWindow(BaseModel):
+    """Validated time window used for version selection."""
+
+    activeFrom: datetime
+    activeTo: datetime | None = None
+
+    _active_from_timezone = field_validator("activeFrom")(_ensure_timezone)
+    _active_to_timezone = field_validator("activeTo")(_ensure_timezone)
 
 
 def decode_eta_json_schema(encoded_schema: str) -> dict[str, Any]:
@@ -62,15 +88,29 @@ def select_published_version(
 ) -> EtaDocumentTypeVersionSummary:
     """Select the highest published version active at the supplied UTC instant."""
     instant = at or datetime.now(timezone.utc)
-    if instant.tzinfo is None:
+    if instant.tzinfo is None or instant.utcoffset() is None:
         raise ValueError("Version selection requires a timezone-aware datetime")
-    candidates = [
-        version
-        for version in document_type.documentTypeVersions
-        if version.status == "published"
-        and version.activeFrom <= instant
-        and (version.activeTo is None or instant < version.activeTo)
-    ]
+
+    type_window = EtaDocumentTypeVersionWindow(
+        activeFrom=document_type.activeFrom, activeTo=document_type.activeTo
+    )
+    if instant < type_window.activeFrom or (
+        type_window.activeTo is not None and instant >= type_window.activeTo
+    ):
+        raise ValueError("ETA document type is not active at this instant")
+
+    candidates = []
+    for version in document_type.documentTypeVersions:
+        window = EtaDocumentTypeVersionWindow(
+            activeFrom=version.activeFrom, activeTo=version.activeTo
+        )
+        if (
+            version.status == "published"
+            and window.activeFrom <= instant
+            and (window.activeTo is None or instant < window.activeTo)
+        ):
+            candidates.append(version)
+
     if not candidates:
         raise ValueError("ETA has no published document version active at this instant")
     return max(candidates, key=lambda version: (version.versionNumber, version.activeFrom))
