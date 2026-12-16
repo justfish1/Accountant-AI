@@ -732,7 +732,7 @@ def list_source_documents(
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/source_documents",
             params={
-                "select": "id,organization_id,company_id,original_filename,declared_media_type,byte_size,category,status,created_at,uploaded_at,verified_at",
+                "select": "id,organization_id,company_id,uploaded_by,original_filename,declared_media_type,byte_size,category,status,created_at,uploaded_at,verified_at",
                 "company_id": f"eq.{company_id}",
                 "order": "created_at.desc",
                 "limit": str(limit),
