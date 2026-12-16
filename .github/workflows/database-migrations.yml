@@ -35,7 +35,7 @@ jobs:
         with:
           version: v2.stable
       - name: Start local Supabase stack
-        run: supabase start --exclude rest,auth,realtime,storage,functions,studio,mail,analytics,pooler
+        run: supabase start --exclude rest,realtime,functions,studio,mail,analytics,pooler
       - name: Apply all migrations to a clean database
         run: supabase db reset
       - name: Run database security assertions
