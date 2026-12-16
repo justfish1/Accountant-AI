@@ -48,13 +48,13 @@ select is((select status from public.match_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.line_one')::uuid,
  '60000000-0000-4000-8000-000000000071')),'matched','posted bank ledger line matched exactly');
 select throws_ok(
- $select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
- current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000073')$,
+ $$select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
+ current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000073')$$,
  '22023','Bank statement amount must exactly equal the signed posted ledger amount',
  'amount or sign mismatch is rejected');
 select throws_ok(
- $select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
- current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000071')$,
+ $$select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
+ current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000071')$$,
  '23505','Statement line or journal line is already matched','a statement line cannot be matched twice');
 select throws_ok(
  $$select * from public.finalize_bank_reconciliation_statement('20000000-0000-4000-8000-000000000071',
@@ -117,8 +117,8 @@ select set_config('test.line_four',(select line_id::text from public.add_bank_re
  '20000000-0000-4000-8000-000000000071',current_setting('test.statement_four')::uuid,
  '2026-08-02','Unmatched deposit','BR-003',5)),true);
 select throws_ok(
- $select * from public.finalize_bank_reconciliation_statement('20000000-0000-4000-8000-000000000071',
- current_setting('test.statement_four')::uuid)$,
+ $$select * from public.finalize_bank_reconciliation_statement('20000000-0000-4000-8000-000000000071',
+ current_setting('test.statement_four')::uuid)$$,
  '22023','Every statement line must be matched before reconciliation',
  'unmatched lines block statement finalization');
 select is((select status from public.void_bank_reconciliation_statement(
