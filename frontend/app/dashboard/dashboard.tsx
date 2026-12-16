@@ -235,19 +235,18 @@ export default function Dashboard({ email }: { email: string }) {
   async function downloadSourceDocument(sourceDocument: SourceDocument) {
     setDocumentLoading(true); setError("");
     try {
-      const { data, error: downloadError } = await createClient().storage
-        .from(sourceDocument.storage_bucket)
-        .download(sourceDocument.storage_path);
-      if (downloadError || !data) throw new Error("تعذر تنزيل المستند. تأكد من صلاحيتك وحالة التحقق.");
-      const url = URL.createObjectURL(data);
+      const { data, error: downloadError } = await createClient().functions
+        .invoke("download-source-document", { body: { document_id: sourceDocument.id } });
+      if (downloadError || typeof data?.signed_url !== "string") {
+        throw new Error("تعذر إنشاء رابط تنزيل آمن. تأكد من صلاحيتك وحالة التحقق.");
+      }
       const link = window.document.createElement("a");
-      link.href = url;
-      link.download = sourceDocument.original_filename;
-      link.rel = "noopener";
+      link.href = data.signed_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
       window.document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تنزيل المستند.");
     } finally { setDocumentLoading(false); }
