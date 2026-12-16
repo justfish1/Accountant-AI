@@ -31,4 +31,4 @@ The Edge Function validates all returned fields, forces `status=needs_review`, a
 
 ## Operational state
 
-The function is deployable and tested independently, but it will return an explicit `503` until an operator configures the adapter URL/key and approves external processing. A real OCR adapter, its privacy/data-processing terms, Arabic invoice accuracy, and production credentials must be verified before enabling the approval flag.
+The function is deployable and tested independently, but it will return an explicit `503` until an operator configures the adapter URL, exact allowed host, key, and approves external processing. A real OCR adapter, its privacy/data-processing terms, Arabic invoice accuracy, and production credentials must be verified before enabling the approval flag.
