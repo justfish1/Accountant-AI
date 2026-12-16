@@ -264,6 +264,38 @@ class SetCashFlowAccountMappingRequest(BaseModel):
     activity: Literal["cash", "operating", "investing", "financing", "unclassified"]
 
 
+class SetCompanyTaxCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tax_code_id: UUID | None = None
+    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
+    name: str = Field(min_length=1, max_length=160)
+    tax_type: Literal["output", "input", "both"]
+    tax_category: Literal["standard", "reduced", "zero_rated", "exempt", "out_of_scope", "reverse_charge"]
+    rate_percent: Decimal = Field(ge=0, le=100, max_digits=9, decimal_places=6)
+    output_tax_account_id: UUID | None = None
+    input_tax_account_id: UUID | None = None
+    effective_from: date
+    effective_to: date | None = None
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def validate_tax_configuration(self):
+        if self.effective_to is not None and self.effective_to < self.effective_from:
+            raise ValueError("Tax code end date cannot precede its start date")
+        if self.tax_type in ("output", "both") and self.output_tax_account_id is None:
+            raise ValueError("Output tax requires a liability account")
+        if self.tax_type == "input" and self.output_tax_account_id is not None:
+            raise ValueError("Input-only tax code cannot have an output account")
+        if self.tax_type in ("input", "both") and self.input_tax_account_id is None:
+            raise ValueError("Input tax requires an asset account")
+        if self.tax_type == "output" and self.input_tax_account_id is not None:
+            raise ValueError("Output-only tax code cannot have an input account")
+        if self.tax_category in ("zero_rated", "exempt", "out_of_scope") and self.rate_percent != 0:
+            raise ValueError("Zero-rated, exempt, and out-of-scope tax codes must have a zero rate")
+        return self
+
+
 class CreateFixedAssetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     asset_number: str = Field(min_length=1, max_length=80)
@@ -2904,6 +2936,69 @@ def set_cash_flow_account_mapping(
         "p_account_id": str(payload.account_id), "p_activity": payload.activity,
     })
     return {"cash_flow_account_mapping": rows[0]}
+
+
+@app.get("/v1/companies/{company_id}/tax-codes", tags=["tax"])
+def list_company_tax_codes(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/company_tax_codes",
+            params={"select": "id,code,name,tax_type,tax_category,rate_percent,output_tax_account_id,input_tax_account_id,effective_from,effective_to,is_active,updated_at",
+                    "company_id": f"eq.{company_id}", "order": "code.asc,effective_from.desc", "limit": "1000"},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Tax configuration service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve tax codes")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid tax code response")
+    return {"tax_codes": rows, "rates_are_company_configured": True}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/tax-codes", tags=["tax"])
+def set_company_tax_code(
+    organization_id: str, company_id: str, payload: SetCompanyTaxCodeRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/set_company_tax_code",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_tax_code_id": str(payload.tax_code_id) if payload.tax_code_id else None,
+                "p_code": payload.code.upper(),
+                "p_name": payload.name.strip(),
+                "p_tax_type": payload.tax_type,
+                "p_tax_category": payload.tax_category,
+                "p_rate_percent": str(payload.rate_percent),
+                "p_output_tax_account_id": str(payload.output_tax_account_id) if payload.output_tax_account_id else None,
+                "p_input_tax_account_id": str(payload.input_tax_account_id) if payload.input_tax_account_id else None,
+                "p_effective_from": payload.effective_from.isoformat(),
+                "p_effective_to": payload.effective_to.isoformat() if payload.effective_to else None,
+                "p_is_active": payload.is_active,
+            },
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Tax configuration service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Tax configuration permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Tax code configuration was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to save tax code configuration")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid tax code save response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Tax code save could not be confirmed")
+    return {"tax_code": rows[0], "rates_are_company_configured": True}
 
 
 @app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
