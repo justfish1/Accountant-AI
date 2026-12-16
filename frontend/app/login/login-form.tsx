@@ -22,7 +22,7 @@ export default function LoginForm() {
     try {
       const supabase = createClient();
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: window.location.origin + "/auth/confirm?next=/reset-password",
+        redirectTo: window.location.origin + "/auth/confirm",
       });
       if (error) throw error;
       setMessage("لو البريد مسجل لدينا، هيوصلك رابط آمن لإعادة تعيين كلمة المرور.");
