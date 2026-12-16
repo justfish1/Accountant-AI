@@ -898,7 +898,7 @@ export default function Dashboard({ email }: { email: string }) {
               <small>{finding.entries.map(entry => entry.entry_number ? "قيد #" + entry.entry_number : "قيد " + entry.id.slice(0, 8)).join(" · ")}</small>
               <small>{finding.entries.length} قيود متطابقة · قيمة القيد: {finding.entries[0]?.total_debit}</small>
               <p className="field-hint">{finding.explanation}</p>
-            </div>)}</div> : auditFindings.length === 0 && auditScanCompleted && !auditScanLoading && <p className="field-hint">لم يتم العثور على قيود متطابقة تماماً ضمن نتائج الفحص. هذا لا يضمن خلو الدفاتر من كل أنواع الأخطاء.</p>}
+            </div>)}</div> : auditFindings.length === 0 && auditScanCompleted && !auditScanLoading && !auditScanLimitReached && <p className="field-hint">لم يتم العثور على قيود متطابقة تماماً ضمن نتائج الفحص. هذا لا يضمن خلو الدفاتر من كل أنواع الأخطاء.</p>}
             {auditScanLimitReached && <p className="field-hint">وصل الفحص إلى حد السجلات المحدد؛ ضيّق الفترة لإكمال مراجعة النطاق المطلوب.</p>}
           </div>
         </div>
