@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(22);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -81,6 +81,9 @@ select is((select status from public.create_commercial_payment(
  '30000000-0000-4000-8000-000000000044',
  '[{"invoice_id":"50000000-0000-4000-8000-000000000041","amount":"40"}]'::jsonb
  )), 'draft','customer receipt created as draft with allocation');
+select is((select reserved_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ 40::numeric,'draft receipt reserves allocation without reducing settled balance');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
@@ -116,6 +119,9 @@ select is((select status from public.post_journal_entry(
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=(select id from public.commercial_invoices where document_number='INV-PAY-1')),
  60::numeric,'invoice balance reflects posted receipt only');
+select is((select available_to_allocate from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ 60::numeric,'posted receipt updates available allocation balance');
 
 select throws_ok(
  $$select * from public.create_commercial_payment(
