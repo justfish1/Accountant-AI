@@ -177,6 +177,7 @@ create trigger reject_invoice_extraction_review_mutation
 -- clients never receive direct INSERT privilege on the evidence table.
 create or replace function public.submit_invoice_extraction_review(
   p_extraction_id uuid,
+  p_source_document_id uuid,
   p_outcome text,
   p_reviewed_payload jsonb,
   p_reviewer_notes text default null
@@ -198,8 +199,8 @@ begin
   from public.source_document_extractions e
   where e.id = p_extraction_id;
 
-  if not found then
-    raise exception using errcode = 'P0002', message = 'Invoice extraction not found';
+  if not found or v_extraction.source_document_id is distinct from p_source_document_id then
+    raise exception using errcode = 'P0002', message = 'Invoice extraction not found for this source document';
   end if;
 
   return query
@@ -215,7 +216,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.submit_invoice_extraction_review(uuid, text, jsonb, text)
+revoke all on function public.submit_invoice_extraction_review(uuid, uuid, text, jsonb, text)
   from public, anon, authenticated;
-grant execute on function public.submit_invoice_extraction_review(uuid, text, jsonb, text)
+grant execute on function public.submit_invoice_extraction_review(uuid, uuid, text, jsonb, text)
   to authenticated;
