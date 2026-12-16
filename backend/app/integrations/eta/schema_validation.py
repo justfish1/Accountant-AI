@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from jsonschema import FormatChecker
 from jsonschema.validators import validator_for
 
 from app.integrations.eta.document_types import decode_eta_json_schema
@@ -54,7 +55,7 @@ def validate_eta_document(
         # Keep schema errors distinct from document validation failures.
         raise ValueError(f"ETA JSON Schema is invalid: {exc.message}") from exc
 
-    validator = validator_class(schema)
+    validator = validator_class(schema, format_checker=FormatChecker())
     errors = sorted(
         validator.iter_errors(document),
         key=lambda error: (
