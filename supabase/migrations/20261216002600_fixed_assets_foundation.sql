@@ -127,8 +127,8 @@ begin
  if not exists(select 1 from public.organization_members m where m.organization_id=v_org and m.user_id=v_actor and m.role in ('owner','admin','approver')) then
   raise exception using errcode='42501',message='Fixed asset approval permission required'; end if;
  if v_creator=v_actor then raise exception using errcode='42501',message='Fixed asset creator cannot approve their own asset'; end if;
- update public.fixed_assets set status='active',approved_by=v_actor,approved_at=pg_catalog.now()
- where id=p_asset_id and company_id=p_company_id and status='draft';
+ update public.fixed_assets as fa set status='active',approved_by=v_actor,approved_at=pg_catalog.now()
+ where fa.id=p_asset_id and fa.company_id=p_company_id and fa.status='draft';
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id)
  values(v_org,p_company_id,v_actor,'fixed_asset.approved','fixed_asset',p_asset_id);
  return query select p_asset_id,'active'::text;
