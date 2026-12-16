@@ -81,6 +81,9 @@ select is((select status from public.approve_commercial_invoice(
  '20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))),
  'approved','independent approver can approve invoice');
 
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000033',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000033","role":"authenticated"}',true);
+
 select throws_ok(
  $$select * from public.update_commercial_invoice_draft(
  '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
