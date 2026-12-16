@@ -38,24 +38,8 @@ create policy members_read_invoice_extraction_reviews
     )
   );
 
-drop policy if exists accountants_insert_invoice_extraction_reviews
-  on public.source_document_extraction_reviews;
-create policy accountants_insert_invoice_extraction_reviews
-  on public.source_document_extraction_reviews for insert to authenticated
-  with check (
-    reviewer_user_id = (select auth.uid())
-    and exists (
-      select 1 from public.organization_members m
-      where m.organization_id = source_document_extraction_reviews.organization_id
-        and m.user_id = (select auth.uid())
-        and m.role in ('owner', 'admin', 'accountant')
-    )
-  );
-
-revoke all on table public.source_document_extraction_reviews from public, anon;
-revoke all on table public.source_document_extraction_reviews from authenticated;
-grant select, insert on table public.source_document_extraction_reviews to authenticated;
-grant select on table public.source_document_extraction_reviews to service_role;
+revoke all on table public.source_document_extraction_reviews from public, anon, authenticated;
+grant select on table public.source_document_extraction_reviews to authenticated, service_role;
 
 create or replace function private.guard_invoice_extraction_review_insert()
 returns trigger
@@ -188,3 +172,50 @@ revoke all on function private.reject_invoice_extraction_review_mutation()
 create trigger reject_invoice_extraction_review_mutation
   before update or delete on public.source_document_extraction_reviews
   for each row execute function private.reject_invoice_extraction_review_mutation();
+
+-- Review writes go through a narrow SECURITY DEFINER RPC so authenticated
+-- clients never receive direct INSERT privilege on the evidence table.
+create or replace function public.submit_invoice_extraction_review(
+  p_extraction_id uuid,
+  p_outcome text,
+  p_reviewed_payload jsonb,
+  p_reviewer_notes text default null
+)
+returns setof public.source_document_extraction_reviews
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_extraction record;
+begin
+  if auth.role() is distinct from 'authenticated' or auth.uid() is null then
+    raise exception using errcode = '42501', message = 'Authenticated reviewer is required';
+  end if;
+
+  select e.organization_id, e.company_id, e.source_document_id
+    into v_extraction
+  from public.source_document_extractions e
+  where e.id = p_extraction_id;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Invoice extraction not found';
+  end if;
+
+  return query
+    insert into public.source_document_extraction_reviews (
+      organization_id, company_id, source_document_id, extraction_id,
+      review_number, reviewer_user_id, outcome, reviewed_payload, reviewer_notes
+    )
+    values (
+      v_extraction.organization_id, v_extraction.company_id, v_extraction.source_document_id,
+      p_extraction_id, 1, auth.uid(), p_outcome, p_reviewed_payload, p_reviewer_notes
+    )
+    returning *;
+end;
+$function$;
+
+revoke all on function public.submit_invoice_extraction_review(uuid, text, jsonb, text)
+  from public, anon, authenticated;
+grant execute on function public.submit_invoice_extraction_review(uuid, text, jsonb, text)
+  to authenticated;
