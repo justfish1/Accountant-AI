@@ -196,6 +196,41 @@ def test_invoice_balances_read_posted_payment_only_view(monkeypatch):
     assert response.json()["invoice_balances"][0]["outstanding_amount"] == "25.0000"
     assert captured["url"].endswith("/rest/v1/commercial_invoice_balances")
     assert captured["params"]["outstanding_amount"] == "gt.0"
+    assert "reserved_amount,available_to_allocate" in captured["params"]["select"]
+
+
+def test_invoice_aging_returns_currency_scoped_buckets(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "partner_id": "partner-1",
+            "document_type": "sales_invoice",
+            "currency": "EGP",
+            "invoice_count": 2,
+            "current_amount": "10.0000",
+            "overdue_1_30": "20.0000",
+            "overdue_31_60": "30.0000",
+            "overdue_61_90": "40.0000",
+            "overdue_over_90": "50.0000",
+            "total_outstanding": "150.0000",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/invoice-aging")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["invoice_aging"][0]["overdue_over_90"] == "50.0000"
+    assert captured["url"].endswith("/rest/v1/commercial_invoice_aging")
+    assert captured["params"]["company_id"] == "eq.company-1"
+    assert "overdue_1_30" in captured["params"]["select"]
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
 
 
 def test_approve_commercial_payment_calls_independent_approval_rpc(monkeypatch):
