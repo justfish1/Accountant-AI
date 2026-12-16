@@ -1,6 +1,6 @@
 begin;
 
-select plan(10);
+select plan(11);
 
 select ok(
   (
@@ -102,6 +102,12 @@ select ok(
   not has_function_privilege('authenticated', 'private.finalize_source_document_upload(uuid,uuid,text,text,text)', 'execute')
   and has_function_privilege('service_role', 'private.finalize_source_document_upload(uuid,uuid,text,text,text)', 'execute'),
   'only service_role can execute the private upload-finalization implementation'
+);
+
+select ok(
+  has_function_privilege('authenticated', 'public.submit_invoice_extraction_review(uuid,text,jsonb,text)', 'execute')
+  and not has_function_privilege('anon', 'public.submit_invoice_extraction_review(uuid,text,jsonb,text)', 'execute'),
+  'only authenticated callers may invoke the invoice review RPC'
 );
 
 select * from finish();
