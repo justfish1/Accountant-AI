@@ -20,6 +20,7 @@ type AIJournalProposalLine = { account_id: string; account_code: string; account
 type AIJournalProposal = { status: "proposal" | "needs_input"; summary: string; assumptions: string[]; warnings: string[]; confidence: number; lines: AIJournalProposalLine[]; total_debit: string; total_credit: string; human_review_required: boolean; execution_performed: boolean; notice?: string };
 type AIFinancialAnalysis = {
   period: { start_date: string; end_date: string; balance_as_of: string };
+  currency: string;
   metrics: Record<string, string | null>;
   analysis: {
     summary: string;
@@ -493,7 +494,7 @@ export default function Dashboard({ email }: { email: string }) {
       total_liabilities: "إجمالي الالتزامات",
       total_equity: "إجمالي حقوق الملكية",
       balance_difference: "فرق توازن الميزانية",
-      profit_margin_percent: "هامش الربح %",
+      profit_margin_percent: "هامش صافي الربح %",
       liabilities_to_equity: "الالتزامات إلى حقوق الملكية",
     };
     return labels[key] || key;
@@ -946,7 +947,7 @@ export default function Dashboard({ email }: { email: string }) {
             </form>}
             {aiFinancialAnalysis && <div className="ai-financial-result">
               <h4>المؤشرات المحسوبة</h4>
-              <div className="ai-metric-grid">{Object.entries(aiFinancialAnalysis.metrics).filter(([, value]) => value !== null).map(([key, value]) => <div className="ai-metric" key={key}><small>{aiMetricLabel(key)}</small><strong>{value}</strong></div>)}</div>
+              <div className="ai-metric-grid">{Object.entries(aiFinancialAnalysis.metrics).filter(([, value]) => value !== null).map(([key, value]) => <div className="ai-metric" key={key}><small>{aiMetricLabel(key)}</small><strong>{value} {aiFinancialAnalysis.currency}</strong></div>)}</div>
               <h4>نتيجة المحلل</h4>
               <p>{aiFinancialAnalysis.analysis.summary}</p>
               {aiFinancialAnalysis.analysis.insights.map((insight, index) => <div className="ai-insight" key={index}>
