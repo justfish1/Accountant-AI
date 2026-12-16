@@ -92,6 +92,13 @@ export default function BudgetsPage() {
   }, [organizationId, token, request]);
 
   useEffect(() => {
+    setAccounts([]);
+    setBudgets([]);
+    setReport([]);
+    setLines(current => current.map(line => ({ ...line, account_id: "" })));
+  }, [companyId]);
+
+  useEffect(() => {
     if (!companyId || !token) return;
     void loadData().catch(e => setError(e instanceof Error ? e.message : "تعذر تحميل الموازنات"));
   }, [companyId, token, loadData]);
