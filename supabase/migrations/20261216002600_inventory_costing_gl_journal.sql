@@ -15,6 +15,7 @@ alter table public.inventory_items
 
 alter table public.inventory_adjustments add column journal_entry_id uuid;
 alter table public.inventory_adjustment_lines add column unit_cost numeric(20,4) check (unit_cost is null or unit_cost>0);
+alter table public.inventory_adjustment_lines add constraint inventory_adjustment_lines_company_id_id_key unique(company_id,id);
 alter table public.inventory_adjustments
   add constraint inventory_adjustments_journal_fk
   foreign key (company_id,journal_entry_id) references public.journal_entries(company_id,id) on delete restrict;
@@ -171,7 +172,7 @@ as $function$
 declare
  v_actor uuid:=auth.uid(); v_org uuid; v_date date; v_number text; v_warehouse uuid;
  v_period uuid; v_line record; v_qty numeric; v_value numeric; v_avg numeric; v_cost numeric; v_amount numeric;
- v_asset uuid; v_cogs uuid; v_clearing uuid; v_lines jsonb:='[]'::jsonb; v_journal uuid; v_total numeric:=0; v_n integer:=0;
+ v_asset uuid; v_cogs uuid; v_clearing uuid; v_lines jsonb:='[]'::jsonb; v_costs jsonb:='[]'::jsonb; v_journal uuid; v_total numeric:=0; v_n integer:=0;
 begin
  select a.organization_id,a.adjustment_date,a.adjustment_number,a.warehouse_id
  into v_org,v_date,v_number,v_warehouse
@@ -229,16 +230,21 @@ begin
     pg_catalog.jsonb_build_object('account_id',v_line.cogs_account_id,'debit',v_amount,'credit',0,'description','Cost of goods sold'),
     pg_catalog.jsonb_build_object('account_id',v_line.inventory_asset_account_id,'debit',0,'credit',v_amount,'description','Inventory issue'));
   end if;
-  insert into public.inventory_cost_allocations(organization_id,company_id,adjustment_id,adjustment_line_id,
-   item_id,warehouse_id,movement_type,quantity,unit_cost,extended_cost,journal_entry_id)
-  values(v_org,p_company_id,p_adjustment_id,v_line.id,v_line.item_id,v_warehouse,v_line.movement_type,
-   v_line.quantity,v_cost,v_amount,'00000000-0000-4000-8000-000000000000');
+  v_costs:=v_costs || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+   'line_id',v_line.id,'item_id',v_line.item_id,'movement_type',v_line.movement_type,
+   'quantity',v_line.quantity,'unit_cost',v_cost,'extended_cost',v_amount));
   v_total:=v_total+v_amount; v_n:=v_n+1;
  end loop;
  if v_n=0 then raise exception using errcode='22023',message='Inventory adjustment has no lines'; end if;
  select j.entry_id into v_journal from private.create_journal_draft(
   v_org,p_company_id,v_period,v_date,'Inventory adjustment '||v_number,v_lines) j;
- update public.inventory_cost_allocations set journal_entry_id=v_journal where adjustment_id=p_adjustment_id;
+ for v_line in select value from pg_catalog.jsonb_array_elements(v_costs) loop
+  insert into public.inventory_cost_allocations(organization_id,company_id,adjustment_id,adjustment_line_id,
+   item_id,warehouse_id,movement_type,quantity,unit_cost,extended_cost,journal_entry_id)
+  values(v_org,p_company_id,p_adjustment_id,(v_line->>'line_id')::uuid,(v_line->>'item_id')::uuid,
+   v_warehouse,v_line->>'movement_type',(v_line->>'quantity')::numeric,(v_line->>'unit_cost')::numeric,
+   (v_line->>'extended_cost')::numeric,v_journal);
+ end loop;
  update public.inventory_adjustments set journal_entry_id=v_journal where id=p_adjustment_id and company_id=p_company_id;
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
  values(v_org,p_company_id,v_actor,'inventory.adjustment_journal_created','inventory_adjustment',p_adjustment_id,
@@ -247,7 +253,9 @@ begin
 end;
 $function$;
 
-create or replace function private.post_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
+drop function public.post_inventory_adjustment(uuid,uuid);
+drop function private.post_inventory_adjustment(uuid,uuid);
+create function private.post_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
 returns table(adjustment_id uuid,status text,posted_line_count integer,journal_entry_id uuid)
 language plpgsql security definer set search_path=''
 as $function$
@@ -299,7 +307,6 @@ grant execute on function private.create_inventory_adjustment_journal(uuid,uuid)
 grant execute on function public.create_inventory_adjustment_journal(uuid,uuid) to authenticated;
 revoke all on function private.post_inventory_adjustment(uuid,uuid) from public,anon,authenticated;
 grant execute on function private.post_inventory_adjustment(uuid,uuid) to authenticated;
-drop function public.post_inventory_adjustment(uuid,uuid);
 create or replace function public.post_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
 returns table(adjustment_id uuid,status text,posted_line_count integer,journal_entry_id uuid)
 language sql security invoker set search_path=''
