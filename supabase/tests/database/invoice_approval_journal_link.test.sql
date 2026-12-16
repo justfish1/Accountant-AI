@@ -8,7 +8,7 @@ values
  ('00000000-0000-4000-8000-000000000033','authenticated','authenticated','invoice-accountant-2@example.invalid','',now(),now(),now());
 insert into public.organizations(id,name) values ('10000000-0000-4000-8000-000000000031','Invoice approval tenant');
 insert into public.organization_members(organization_id,user_id,role) values
- ('10000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000031','accountant'),
+ ('10000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000031','admin'),
  ('10000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000032','approver'),
  ('10000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000033','accountant');
 insert into public.companies(id,organization_id,legal_name) values
