@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   push:
-    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link]
+    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing]
   pull_request:
-    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link]
+    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing]
   schedule:
     - cron: "23 4 * * 1"
 
