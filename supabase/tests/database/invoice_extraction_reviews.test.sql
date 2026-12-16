@@ -1,5 +1,5 @@
 begin;
-select plan(10);
+select plan(12);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -101,6 +101,50 @@ select throws_ok(
  'P0002',
  'Invoice extraction not found for this source document',
  'review RPC cannot attach an extraction to a different source document'
+);
+
+insert into public.source_document_extraction_reviews (
+ organization_id, company_id, source_document_id, extraction_id,
+ review_number, reviewer_user_id, outcome, reviewed_payload, created_at
+) values (
+ '10000000-0000-4000-8000-000000000071',
+ '20000000-0000-4000-8000-000000000071',
+ '30000000-0000-4000-8000-000000000071',
+ (select id from public.source_document_extractions
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ 999,
+ '00000000-0000-4000-8000-000000000072',
+ 'accepted',
+ (select extraction_payload from public.source_document_extractions
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ '2000-01-01 00:00:00+00'
+);
+
+select ok(
+ (select reviewer_user_id = '00000000-0000-4000-8000-000000000071'::uuid
+    and review_number = 3
+    and created_at > now() - interval '1 minute'
+  from public.source_document_extraction_reviews
+  where source_document_id = '30000000-0000-4000-8000-000000000071'
+    and review_number = 3),
+ 'reviewer identity, sequence and timestamp are assigned by the database'
+);
+
+select throws_ok(
+ $sql$select * from public.submit_invoice_extraction_review(
+  (select id from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  '30000000-0000-4000-8000-000000000071',
+  'corrected',
+  (select jsonb_set(extraction_payload, '{invoice_number}', '"REV-1-CHANGED"')
+    || '{"unexpected_field":"not allowed","review_metadata":{"method":"human_correction","corrected_fields":["invoice_number"]}}'::jsonb
+   from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  'Reject unsupported review payload fields'
+ )$sql$,
+ '23514',
+ 'Corrected review payload contains unsupported fields',
+ 'database rejects unsupported corrected invoice fields even when the API is bypassed'
 );
 
 select throws_ok(
