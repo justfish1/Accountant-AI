@@ -232,3 +232,72 @@ def test_list_invoice_extractions_maps_database_failure(monkeypatch):
     finally:
         teardown_user()
     assert response.status_code == 502
+
+
+def test_submit_invoice_extraction_review_uses_user_scoped_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: [{
+                "id": "review-1",
+                "outcome": "corrected",
+                "review_number": 1,
+                "reviewer_user_id": "verified-user-id",
+            }],
+        )
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/source-documents/30000000-0000-4000-8000-000000000071/"
+            "invoice-extractions/40000000-0000-4000-8000-000000000071/reviews",
+            json={
+                "outcome": "corrected",
+                "reviewed_payload": {"invoice_number": "INV-CORRECTED"},
+                "reviewer_notes": "Checked against the original invoice",
+            },
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["immutable"] is True
+    assert response.json()["journal_posted"] is False
+    assert captured["url"].endswith("/rest/v1/rpc/submit_invoice_extraction_review")
+    assert captured["json"]["p_source_document_id"] == "30000000-0000-4000-8000-000000000071"
+    assert captured["json"]["p_extraction_id"] == "40000000-0000-4000-8000-000000000071"
+    assert captured["json"]["p_outcome"] == "corrected"
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+    assert "service_role" not in captured["headers"]["apikey"]
+
+
+def test_submit_invoice_extraction_review_maps_role_denial(monkeypatch):
+    setup_user(monkeypatch)
+    monkeypatch.setattr(
+        "app.main.httpx.post",
+        lambda *args, **kwargs: SimpleNamespace(status_code=403),
+    )
+    try:
+        response = client.post(
+            "/v1/source-documents/30000000-0000-4000-8000-000000000071/"
+            "invoice-extractions/40000000-0000-4000-8000-000000000071/reviews",
+            json={"outcome": "accepted", "reviewed_payload": {"status": "needs_review"}},
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 403
+
+
+def test_submit_invoice_extraction_review_requires_authentication():
+    app.dependency_overrides.clear()
+    response = client.post(
+        "/v1/source-documents/30000000-0000-4000-8000-000000000071/"
+        "invoice-extractions/40000000-0000-4000-8000-000000000071/reviews",
+        json={"outcome": "accepted", "reviewed_payload": {"status": "needs_review"}},
+    )
+    assert response.status_code == 401
