@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -85,6 +85,21 @@ select is(
   where source_document_id = '30000000-0000-4000-8000-000000000071'),
  2,
  'review numbers are assigned sequentially by the database'
+);
+
+select throws_ok(
+ $sql$select * from public.submit_invoice_extraction_review(
+  (select id from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  '30000000-0000-4000-8000-000000000099',
+  'accepted',
+  (select extraction_payload from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  'wrong source'
+ )$sql$,
+ 'P0002',
+ 'Invoice extraction not found for this source document',
+ 'review RPC cannot attach an extraction to a different source document'
 );
 
 select throws_ok(
