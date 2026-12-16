@@ -1,5 +1,5 @@
 begin;
-select plan(6);
+select plan(10);
 
 select ok(to_regclass('public.commercial_credit_debit_notes') is not null,
   'commercial credit/debit note header table exists');
@@ -19,6 +19,15 @@ select ok(not has_table_privilege('authenticated','public.commercial_credit_debi
   and not has_table_privilege('authenticated','public.commercial_credit_debit_note_lines','UPDATE')
   and not has_table_privilege('authenticated','public.commercial_credit_debit_note_lines','DELETE'),
   'authenticated clients cannot directly mutate note lines');
+
+select ok(to_regprocedure('public.create_commercial_credit_debit_note(uuid,uuid,uuid,text,text,date,text,jsonb,text)') is not null,
+  'authenticated draft creation RPC is installed');
+select ok(to_regprocedure('public.approve_commercial_credit_debit_note(uuid,uuid)') is not null,
+  'independent approval RPC is installed');
+select ok(to_regprocedure('public.void_commercial_credit_debit_note_draft(uuid,uuid,text)') is not null,
+  'reason-required draft void RPC is installed');
+select ok(to_regprocedure('public.create_commercial_credit_debit_note_journal_draft(uuid,uuid)') is not null,
+  'separate journal-draft RPC is installed');
 
 select * from finish();
 rollback;
