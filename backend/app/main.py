@@ -982,6 +982,42 @@ def set_cash_bank_account(
 
 
 
+
+@app.get("/v1/companies/{company_id}/bank-ledger-lines", tags=["bank reconciliation"])
+def list_posted_bank_ledger_lines(
+    company_id: str,
+    bank_account_id: UUID,
+    limit: int = Query(default=200, ge=1, le=500),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List posted journal lines for one bank account that may be matched to a statement."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/journal_entry_lines",
+            params={
+                "select": "id,account_id,line_number,description,debit,credit,journal_entries!inner(id,entry_number,entry_date,description,status)",
+                "company_id": f"eq.{company_id}",
+                "account_id": f"eq.{bank_account_id}",
+                "journal_entries.status": "eq.posted",
+                "order": "created_at.desc",
+                "limit": str(limit),
+            },
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank ledger service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve posted bank ledger lines")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid bank ledger response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid bank ledger response")
+    return {"bank_ledger_lines": rows, "limit": limit}
+
+
 @app.get("/v1/companies/{company_id}/bank-reconciliation-statements", tags=["bank reconciliation"])
 def list_bank_reconciliation_statements(
     company_id: str,
