@@ -108,6 +108,8 @@ export default function CommercialPaymentsPage() {
 
   const eligibleInvoices = balances.filter(b => b.partner_id === partnerId && b.currency === (partners.find(p => p.id === partnerId)?.currency || ""));
   const allocated = allocations.reduce((sum, a) => sum + Number(a.amount || 0), 0);
+  const allocatedUnits = allocations.reduce((sum, a) => sum + Math.round(Number(a.amount || 0) * 10000), 0);
+  const amountUnits = Math.round(Number(amount || 0) * 10000);
 
   function changeFilter(next: "customer_receipt" | "supplier_payment") {
     setFilter(next); setPartnerId(""); setAllocations([{ invoice_id: "", amount: "" }]);
@@ -215,10 +217,10 @@ export default function CommercialPaymentsPage() {
               <label>المبلغ المخصص<input required type="number" min="0.0001" step="0.0001" value={allocation.amount} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, amount: e.target.value } : a))} /></label>
               <button type="button" className="bp-remove" disabled={allocations.length === 1} onClick={() => setAllocations(allocations.filter((_, i) => i !== index))}>حذف التوزيع</button>
             </div>)}
-            <p>إجمالي التوزيع: {allocated.toFixed(4)} · غير المخصص: {Math.max(0, Number(amount || 0) - allocated).toFixed(4)}</p>
+            <p>إجمالي التوزيع: {allocated.toFixed(4)} · غير المخصص: {Math.max(0, Number(amount || 0) - allocated).toFixed(4)}</p><p className="bp-hint">يجب توزيع كامل قيمة الحركة على الفواتير قبل الحفظ والاعتماد. لا يمكن ترحيل المبالغ غير المخصصة حاليًا.</p>
           </div>
           <label className="bp-wide">ملاحظات<textarea maxLength={2000} rows={2} value={notes} onChange={e => setNotes(e.target.value)} /></label>
-          <button className="bp-submit" disabled={saving || !companyId || !partnerId || !cashAccountId || !paymentNumber || !amount || allocated <= 0}>{saving ? "جارٍ الحفظ..." : "حفظ مسودة الحركة"}</button>
+          <button className="bp-submit" disabled={saving || !companyId || !partnerId || !cashAccountId || !paymentNumber || !amount || allocatedUnits <= 0 || allocatedUnits !== amountUnits}>{saving ? "جارٍ الحفظ..." : "حفظ مسودة الحركة"}</button>
         </form>
       </section>
       <section className="bp-panel">
