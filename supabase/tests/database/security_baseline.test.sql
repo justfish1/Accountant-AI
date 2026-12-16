@@ -4,12 +4,12 @@ select plan(10);
 
 select ok(
   (
-    select count(*) = 11 and bool_and(c.relrowsecurity)
+    select count(*) = 12 and bool_and(c.relrowsecurity)
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
   ),
-  'all eleven application tables have row-level security enabled'
+  'all twelve application tables have row-level security enabled'
 );
 
 select ok(
@@ -35,7 +35,8 @@ select ok(
 select ok(
   (
     select bool_and(
-      not has_table_privilege('authenticated', c.oid, 'insert')
+      (not has_table_privilege('authenticated', c.oid, 'insert')
+        or c.relname = 'source_document_extraction_reviews')
       and not has_table_privilege('authenticated', c.oid, 'update')
       and not has_table_privilege('authenticated', c.oid, 'delete')
     )
@@ -43,7 +44,7 @@ select ok(
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
   ),
-  'authenticated role cannot directly mutate application tables'
+  'authenticated role can insert only immutable invoice review evidence and cannot update or delete application rows'
 );
 
 select ok(
