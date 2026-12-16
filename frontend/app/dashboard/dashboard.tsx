@@ -1208,8 +1208,8 @@ export default function Dashboard({ email }: { email: string }) {
                       <div className="form-actions">
                         <button type="button" className="primary-button" disabled={invoiceReviewLoading || (invoiceReviewDraft.outcome !== "accepted" && invoiceReviewDraft.reviewer_notes.trim().length < 5) || (invoiceReviewDraft.outcome === "corrected" && (
                           getInvoiceCorrectionFields(extraction, invoiceReviewDraft).length === 0 ||
-                          (invoiceReviewDraft.grand_total.trim().length > 0 && !/^\\d+(\\.\\d{1,4})?$/.test(invoiceReviewDraft.grand_total.trim())) ||
-                          (invoiceReviewDraft.tax_total.trim().length > 0 && !/^\\d+(\\.\\d{1,4})?$/.test(invoiceReviewDraft.tax_total.trim())) ||
+                          (invoiceReviewDraft.grand_total.trim().length > 0 && !/^[0-9]+([.][0-9]{1,4})?$/.test(invoiceReviewDraft.grand_total.trim())) ||
+                          (invoiceReviewDraft.tax_total.trim().length > 0 && !/^[0-9]+([.][0-9]{1,4})?$/.test(invoiceReviewDraft.tax_total.trim())) ||
                           (invoiceReviewDraft.currency.trim().length > 0 && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim())) ||
                           (invoiceReviewDraft.issue_date.length > 0 && invoiceReviewDraft.due_date.length > 0 && invoiceReviewDraft.due_date < invoiceReviewDraft.issue_date)
                         )) onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
