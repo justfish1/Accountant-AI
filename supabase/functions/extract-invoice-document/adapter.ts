@@ -2,8 +2,12 @@ const MAX_ADAPTER_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 export function validateAdapterUrl(rawUrl: string, allowedHost: string): URL {
   const host = allowedHost.trim().toLowerCase();
-  if (!host || host.includes("/") || host.includes(":") || host.includes("@")) {
-    throw new Error("A single approved adapter hostname is required");
+  const isIpLiteral = /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(host) || host.includes(":");
+  const isLocalHostname = host === "localhost" || host.endsWith(".localhost") ||
+    host.endsWith(".local") || host.endsWith(".internal");
+  if (!host || host.includes("/") || host.includes(":") || host.includes("@") ||
+      isIpLiteral || isLocalHostname || !host.includes(".")) {
+    throw new Error("A single public adapter hostname is required");
   }
   const url = new URL(rawUrl);
   if (
