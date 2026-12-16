@@ -10,6 +10,7 @@ Deno.test("normalizes a valid Arabic invoice extraction to needs_review", () => 
     grand_total: "114.00",
     confidence: 0.94,
     evidence: [
+      { field_path: "supplier_name", excerpt: "المورد: شركة تجريبية", page_number: 1 },
       { field_path: "invoice_number", excerpt: "رقم الفاتورة INV-100", page_number: 1 },
       { field_path: "currency", excerpt: "جنيه مصري EGP", page_number: 1 },
       { field_path: "grand_total", excerpt: "الإجمالي 114.00", page_number: 1 },
