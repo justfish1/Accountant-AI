@@ -467,6 +467,45 @@ def read_general_ledger(
     return {"general_ledger": rows, "limit": limit, "offset": offset}
 
 
+@app.get("/v1/organizations/{organization_id}/audit-events", tags=["audit"])
+def read_organization_audit_events(
+    organization_id: str,
+    company_id: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Read membership-scoped organization audit history, newest events first."""
+    settings = get_settings()
+    params = {
+        "select": "id,organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details,occurred_at",
+        "organization_id": f"eq.{organization_id}",
+        "order": "occurred_at.desc,id.desc",
+        "limit": str(limit),
+        "offset": str(offset),
+    }
+    if company_id:
+        params["company_id"] = f"eq.{company_id}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/audit_events",
+            params=params,
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Audit history service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve audit history")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid audit history response") from exc
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(status_code=502, detail="Invalid audit history response")
+    return {"audit_events": rows, "limit": limit, "offset": offset}
+
+
 class JournalReversalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     period_id: str = Field(min_length=1, max_length=100)
