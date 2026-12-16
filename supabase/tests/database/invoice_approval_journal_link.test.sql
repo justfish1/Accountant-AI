@@ -42,12 +42,12 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031'
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated"}',true);
 select throws_ok(
- $select * from public.approve_commercial_invoice('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$,
+ $$select * from public.approve_commercial_invoice('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$$,
  '42501','Invoice creator cannot approve their own invoice','invoice creator cannot self-approve'
 );
 
 select throws_ok(
- $select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'bad')$,
+ $$select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'bad')$$,
  '22023','Void reason must contain between 5 and 500 characters','voiding requires a meaningful reason'
 );
 select is((select status from public.void_commercial_invoice_draft(
@@ -56,7 +56,7 @@ select is((select status from public.void_commercial_invoice_draft(
 select is((select void_reason from public.commercial_invoices where document_number='INV-VOID-1'),
  'Duplicate source document','void reason is retained on the invoice record');
 select throws_ok(
- $select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'Duplicate source document')$,
+ $$select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'Duplicate source document')$$,
  '22023','Only unapproved draft invoices can be voided','voiding is one-way and cannot repeat');
 select is((select count(*)::integer from public.audit_events where event_type='commercial_invoice.voided'
  and entity_id=(select id from public.commercial_invoices where document_number='INV-VOID-1')),
