@@ -15,6 +15,8 @@ type BalanceSheetReport = { accounts: StatementAccount[]; total_assets: string; 
 type JournalLineDraft = { accountId: string; debit: string; credit: string };
 type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
 type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
+type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
+type AIJournalProposal = { status: "proposal" | "needs_input"; summary: string; assumptions: string[]; warnings: string[]; confidence: number; lines: AIJournalProposalLine[]; total_debit: string; total_credit: string; human_review_required: boolean; execution_performed: boolean; notice?: string };
 type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; uploaded: boolean };
 
 export default function Dashboard({ email }: { email: string }) {
@@ -74,6 +76,10 @@ export default function Dashboard({ email }: { email: string }) {
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditOffset, setAuditOffset] = useState(0);
   const [auditHasMore, setAuditHasMore] = useState(false);
+  const [aiProposalEnabled, setAiProposalEnabled] = useState(false);
+  const [aiSourceText, setAiSourceText] = useState("");
+  const [aiProposal, setAiProposal] = useState<AIJournalProposal | null>(null);
+  const [aiProposalLoading, setAiProposalLoading] = useState(false);
 
   async function api(path: string, token: string, init?: RequestInit) {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -356,6 +362,12 @@ export default function Dashboard({ email }: { email: string }) {
       if (sessionError || !data.session) throw new Error("انتهت الجلسة. سجّل الدخول مرة أخرى.");
       setCurrentUserId(data.session.user.id);
       const result = await api("/v1/organizations", data.session.access_token);
+      try {
+        const aiStatus = await api("/v1/ai/status", data.session.access_token);
+        setAiProposalEnabled(Boolean(aiStatus.journal_proposal_enabled));
+      } catch {
+        setAiProposalEnabled(false);
+      }
       const orgs = (result.organizations || []) as Organization[];
       setOrganizations(orgs);
       const active = orgs.find(o => o.organization_id === selectedOrg)?.organization_id || orgs[0]?.organization_id || "";
@@ -433,6 +445,26 @@ export default function Dashboard({ email }: { email: string }) {
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
       await loadCompanyData(companyId, data.session.access_token);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل بيانات الشركة."); }
+  }
+
+  async function requestAIJournalProposal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompany || aiSourceText.trim().length < 20) return;
+    setAiProposalLoading(true); setAiProposal(null); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api("/v1/companies/" + selectedCompany + "/ai/journal-proposal", data.session.access_token, {
+        method: "POST",
+        body: JSON.stringify({
+          source_text: aiSourceText,
+          locale: organizations.find(org => org.organization_id === selectedOrg)?.organizations?.default_locale || "ar-EG",
+        }),
+      });
+      setAiProposal(result as AIJournalProposal);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر إعداد اقتراح القيد.");
+    } finally { setAiProposalLoading(false); }
   }
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
@@ -623,6 +655,7 @@ export default function Dashboard({ email }: { email: string }) {
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
       <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
       <a className="nav-item" href="#documents">▣ <span>المستندات</span></a>
+      <a className="nav-item" href="#ai-assistant">✦ <span>مساعد القيود</span></a>
       <a className="nav-item" href="#audit">◷ <span>سجل التدقيق</span></a>
       <a className="nav-item" href="#reports">▥ <span>التقارير المالية</span></a>
       <div className="sidebar-bottom"><div className="user-dot">{email.slice(0, 1).toUpperCase() || "U"}</div><div className="user-info"><strong>{email || "حساب المستخدم"}</strong><small>مستخدم موثّق</small></div><button onClick={signOut} className="signout">خروج</button></div>
@@ -739,6 +772,33 @@ export default function Dashboard({ email }: { email: string }) {
               </div>)}
             </div> : <div className="mini-empty">لا توجد مستندات مسجلة لهذه الشركة بعد.</div>}
           </div>
+        </div>
+      </section>}
+      {!loading && selectedCompany && <section id="ai-assistant" className="accounting-workspace">
+        <div className="section-heading"><div><h2>مساعد اقتراح القيود</h2><p>يحلل نص المستند ويقترح مسودة قابلة للمراجعة فقط</p></div></div>
+        <div className="company-panel">
+          {!aiProposalEnabled ? <div className="mini-empty">محرك الاقتراحات مبرمج لكنه غير مفعّل حالياً. لن يتم إرسال أي نص إلى مزود خارجي قبل إعداد المزود والموافقة الصريحة على معالجة البيانات والميزانية.</div> : <form className="journal-form" onSubmit={requestAIJournalProposal}>
+            <label>نص المستند أو وصف العملية
+              <textarea value={aiSourceText} onChange={e => { setAiSourceText(e.target.value); setAiProposal(null); }} minLength={20} maxLength={8000} rows={5} required placeholder="الصق نصاً مختصراً من المستند بعد التأكد من صلاحية مشاركته مع مزود الذكاء الاصطناعي..." />
+            </label>
+            <p className="field-hint">سيتم استخدام دليل الحسابات النشط للشركة فقط. الاقتراح لا ينشئ قيداً ولا يعتمده ولا يرحّله.</p>
+            <button className="primary-button" disabled={aiProposalLoading || aiSourceText.trim().length < 20}>{aiProposalLoading ? "جارٍ التحليل..." : "إنشاء اقتراح للمراجعة"}</button>
+          </form>}
+          {aiProposal && <div className="ai-proposal-result">
+            <h3>{aiProposal.status === "needs_input" ? "المعلومات غير كافية" : "اقتراح محاسبي للمراجعة"}</h3>
+            <p>{aiProposal.summary}</p>
+            {aiProposal.warnings.length > 0 && <div className="field-hint">تنبيهات: {aiProposal.warnings.join(" · ")}</div>}
+            {aiProposal.assumptions.length > 0 && <div className="field-hint">افتراضات: {aiProposal.assumptions.join(" · ")}</div>}
+            {aiProposal.lines.length > 0 && <div className="account-table">
+              <div className="account-table-head"><span>الحساب</span><span>مدين</span><span>دائن</span></div>
+              {aiProposal.lines.map((line, index) => <div className="account-table-row" key={line.account_id + "-" + index}>
+                <span><strong>{line.account_code}</strong><small>{line.account_name}</small><small>الدليل: {line.evidence}</small></span>
+                <b>{line.debit}</b><b>{line.credit}</b>
+              </div>)}
+            </div>}
+            <div className="report-results"><div><span>إجمالي المدين</span><b>{aiProposal.total_debit}</b></div><div><span>إجمالي الدائن</span><b>{aiProposal.total_credit}</b></div><div><span>درجة الثقة المعلنة</span><b>{(aiProposal.confidence * 100).toFixed(0)}%</b></div></div>
+            <p className="field-hint">{aiProposal.notice || "اقتراح آلي فقط. راجع الأدلة والحسابات قبل إدخال أي قيد."}</p>
+          </div>}
         </div>
       </section>}
       {!loading && selectedCompany && <section id="journals" className="accounting-workspace">
