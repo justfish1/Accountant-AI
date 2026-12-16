@@ -81,6 +81,24 @@ export default function Dashboard({ email }: { email: string }) {
     return body;
   }
 
+  function exportCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
+    const cell = (value: string | number | null | undefined) => {
+      let text = String(value ?? "");
+      if (/^\\s*[=+\\-@]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const csv = "\\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\\r\\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = window.URL.createObjectURL(blob);
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    window.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  }
+
   async function loadCompanyData(companyId: string, token: string) {
     const [accountResult, balanceResult, periodResult, journalResult, ledgerResult, documentResult] = await Promise.all([
       api("/v1/companies/" + companyId + "/accounts", token),
@@ -619,12 +637,12 @@ export default function Dashboard({ email }: { email: string }) {
             </form>}
           </div>
           <div className="company-panel">
-            <div className="section-heading compact"><div><h3>ميزان المراجعة</h3><p>أرصدة القيود المرحلة فقط</p></div><span className="count">{trialBalance.length} بند</span></div>
+            <div className="section-heading compact"><div><h3>ميزان المراجعة</h3><p>أرصدة القيود المرحلة فقط</p></div><span className="count">{trialBalance.length} بند</span>{trialBalance.length > 0 && <button type="button" className="outline-button" onClick={() => exportCsv("trial-balance.csv", ["كود الحساب", "اسم الحساب", "مدين", "دائن"], trialBalance.map(row => [row.account_code, row.account_name, row.debit_balance, row.credit_balance]))}>تصدير CSV</button>}</div>
             {trialBalance.length ? <div className="account-table"><div className="balance-head"><span>الحساب</span><span>مدين</span><span>دائن</span></div>{trialBalance.map(row => <div className="balance-row" key={row.account_code}><span><strong>{row.account_code}</strong><small>{row.account_name}</small></span><b>{row.debit_balance}</b><b>{row.credit_balance}</b></div>)}</div> : <div className="mini-empty">لا توجد قيود مرحلة لعرض أرصدة بعد.</div>}
           </div>
         </div>
         <div id="ledger" className="company-panel">
-          <div className="section-heading compact"><div><h3>دفتر الأستاذ العام</h3><p>حركة الحسابات من القيود المرحلة فقط</p></div><span className="count">{generalLedger.length} حركة</span></div>
+          <div className="section-heading compact"><div><h3>دفتر الأستاذ العام</h3><p>حركة الحسابات من القيود المرحلة فقط</p></div><span className="count">{generalLedger.length} حركة</span>{generalLedger.length > 0 && <button type="button" className="outline-button" onClick={() => exportCsv("general-ledger-loaded-rows.csv", ["التاريخ", "رقم القيد", "كود الحساب", "اسم الحساب", "البيان", "مدين", "دائن"], generalLedger.map(row => [row.entry_date, row.entry_number, row.account_code, row.account_name, row.line_description || row.entry_description, row.debit, row.credit]))}>تصدير المعروض CSV</button>}</div>
           <label className="report-filter">تصفية حسب الحساب
             <select value={ledgerAccountId} disabled={ledgerLoading} onChange={e => void filterGeneralLedger(e.target.value)}>
               <option value="">كل الحسابات</option>
@@ -738,7 +756,7 @@ export default function Dashboard({ email }: { email: string }) {
               <label>إلى تاريخ<input type="date" value={incomeEnd} onChange={e => setIncomeEnd(e.target.value)} required /></label>
               <button className="primary-button">عرض التقرير</button>
             </form>
-            {incomeReport && <div className="report-results"><div><span>الإيرادات</span><b>{incomeReport.total_revenue}</b></div><div><span>المصروفات</span><b>{incomeReport.total_expenses}</b></div><div className="report-net"><span>صافي الربح / (الخسارة)</span><b>{incomeReport.net_income}</b></div></div>}
+            {incomeReport && <><div className="report-results"><div><span>الإيرادات</span><b>{incomeReport.total_revenue}</b></div><div><span>المصروفات</span><b>{incomeReport.total_expenses}</b></div><div className="report-net"><span>صافي الربح / (الخسارة)</span><b>{incomeReport.net_income}</b></div></div><button type="button" className="outline-button" onClick={() => exportCsv("income-statement.csv", ["البند", "القيمة"], [["من تاريخ", incomeStart], ["إلى تاريخ", incomeEnd], ["الإيرادات", incomeReport.total_revenue], ["المصروفات", incomeReport.total_expenses], ["صافي الربح أو الخسارة", incomeReport.net_income]])}>تصدير قائمة الدخل CSV</button></>}
           </div>
           <div className="company-panel">
             <h3 className="report-title">الميزانية العمومية</h3>
@@ -746,7 +764,7 @@ export default function Dashboard({ email }: { email: string }) {
               <label>كما في تاريخ<input type="date" value={balanceDate} onChange={e => setBalanceDate(e.target.value)} required /></label>
               <button className="primary-button">عرض التقرير</button>
             </form>
-            {balanceReport && <div className="report-results"><div><span>إجمالي الأصول</span><b>{balanceReport.total_assets}</b></div><div><span>إجمالي الالتزامات</span><b>{balanceReport.total_liabilities}</b></div><div><span>إجمالي حقوق الملكية</span><b>{balanceReport.total_equity}</b></div><div className="report-net"><span>فرق المعادلة المحاسبية</span><b>{balanceReport.balance_difference}</b></div></div>}
+            {balanceReport && <><div className="report-results"><div><span>إجمالي الأصول</span><b>{balanceReport.total_assets}</b></div><div><span>إجمالي الالتزامات</span><b>{balanceReport.total_liabilities}</b></div><div><span>إجمالي حقوق الملكية</span><b>{balanceReport.total_equity}</b></div><div className="report-net"><span>فرق المعادلة المحاسبية</span><b>{balanceReport.balance_difference}</b></div></div><button type="button" className="outline-button" onClick={() => exportCsv("balance-sheet.csv", ["البند", "القيمة"], [["كما في تاريخ", balanceDate], ["إجمالي الأصول", balanceReport.total_assets], ["إجمالي الالتزامات", balanceReport.total_liabilities], ["إجمالي حقوق الملكية", balanceReport.total_equity], ["فرق المعادلة المحاسبية", balanceReport.balance_difference]])}>تصدير الميزانية CSV</button></>}
           </div>
         </div>
       </section>}
