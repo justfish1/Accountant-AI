@@ -174,7 +174,7 @@ def test_apply_invoice_tax_calls_audited_rpc_with_line_mappings(monkeypatch):
     monkeypatch.setattr("app.main.httpx.post", fake_post)
     try:
         response = client.post(
-            "/v1/companies/company-1/commercial-invoices/invoice-1/tax",
+            "/v1/companies/company-1/commercial-invoices/30000000-0000-4000-8000-000000000304/tax",
             json={"lines": [{
                 "line_id": "30000000-0000-4000-8000-000000000301",
                 "tax_code_id": "30000000-0000-4000-8000-000000000302",
@@ -194,12 +194,16 @@ def test_apply_invoice_tax_calls_audited_rpc_with_line_mappings(monkeypatch):
     assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
 
 
-def test_apply_invoice_tax_rejects_duplicate_line_mappings():
-    response = client.post(
-        "/v1/companies/company-1/commercial-invoices/invoice-1/tax",
+def test_apply_invoice_tax_rejects_duplicate_line_mappings(monkeypatch):
+    setup_user(monkeypatch)
+    try:
+        response = client.post(
+        "/v1/companies/company-1/commercial-invoices/30000000-0000-4000-8000-000000000304/tax",
         json={"lines": [
             {"line_id": "30000000-0000-4000-8000-000000000301", "tax_code_id": "30000000-0000-4000-8000-000000000302"},
             {"line_id": "30000000-0000-4000-8000-000000000301", "tax_code_id": "30000000-0000-4000-8000-000000000303"},
         ]},
-    )
+        )
+    finally:
+        teardown_user()
     assert response.status_code == 422
