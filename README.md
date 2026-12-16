@@ -24,6 +24,7 @@ AI-assisted, multi-company accounting platform. Egypt is the first target market
 - `docs/SECURITY.md` — minimum security controls.
 - `docs/ROADMAP.md` — delivery phases.
 - `docs/PRODUCTION_READINESS.md` — explicit pilot/production blockers and release gates.
+- `docs/DEPLOYMENT_RUNBOOK.md` — deployment environment, Auth setup, security gates, and cost approval sequence.
 - `docs/DOCUMENT_INTAKE_DESIGN.md` — private evidence upload, verification, and audited download controls.
 - `backend/` — authenticated FastAPI and accounting API foundation, with a non-root Docker image.
 - `frontend/` — Next.js 16 Arabic RTL web application foundation.
