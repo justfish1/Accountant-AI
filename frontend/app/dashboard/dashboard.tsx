@@ -1027,7 +1027,10 @@ export default function Dashboard({ email }: { email: string }) {
                 <input key={journalCsvInputKey} type="file" accept=".csv,text/csv" aria-label="ملف قيود CSV" onChange={event => void previewJournalCsv(event.target.files?.[0] || null)} />
                 <button type="button" className="outline-button" onClick={() => exportCsv("accountant-ai-journal-template.csv", ["reference", "entry_date", "description", "account_code", "debit", "credit"], [])}>تنزيل نموذج CSV</button>
               </div>
-              {journalCsvDrafts.length > 0 && <p className="field-hint" role="status">تمت معاينة {journalCsvDrafts.length} قيداً و{journalCsvDrafts.reduce((sum, draft) => sum + draft.lines.length, 0)} سطراً في {journalCsvName}. إجمالي قيمة القيود: {formatJournalUnits(journalCsvDrafts.reduce((sum, draft) => sum + (csvAmountUnits(draft.total) ?? BigInt(0)), BigInt(0)))}.</p>}
+              {journalCsvDrafts.length > 0 && <>
+                <p className="field-hint" role="status">تمت معاينة {journalCsvDrafts.length} قيداً و{journalCsvDrafts.reduce((sum, draft) => sum + draft.lines.length, 0)} سطراً في {journalCsvName}. إجمالي قيمة القيود: {formatJournalUnits(journalCsvDrafts.reduce((sum, draft) => sum + (csvAmountUnits(draft.total) ?? BigInt(0)), BigInt(0)))}.</p>
+                <div className="csv-preview">{journalCsvDrafts.map(draft => <div className="csv-preview-row" key={draft.reference}><span><strong>{draft.reference}</strong><small>{draft.entryDate} · {draft.description}</small></span><b>{draft.lines.length} سطر · {draft.total}</b></div>)}</div>
+              </>}
               <button type="button" className="primary-button" disabled={journalCsvLoading || !journalCsvDrafts.length || !canManageAccounting} onClick={() => void importJournalCsv()}>{journalCsvLoading ? "جارٍ إنشاء المسودات..." : "استيراد المسودات المعاينة"}</button>
             </div>
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
