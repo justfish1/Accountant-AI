@@ -1,5 +1,5 @@
 begin;
-select plan(4);
+select plan(5);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -78,6 +78,24 @@ select throws_ok(
  'Accepted review must preserve the original extraction payload',
  'accepted review cannot silently change the original OCR result'
 );
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000072', true);
+
+select throws_ok(
+ $sql$select * from public.submit_invoice_extraction_review(
+  (select id from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  'accepted',
+  (select extraction_payload from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  'unauthorized'
+ )$sql$,
+ '42501',
+ 'Accounting reviewer role is required',
+ 'non-accounting organization members cannot submit invoice reviews'
+);
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
 
 select throws_ok(
  $sql$update public.source_document_extraction_reviews
