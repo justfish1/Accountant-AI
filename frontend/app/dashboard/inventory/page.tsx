@@ -102,6 +102,11 @@ export default function InventoryPage() {
   }, [organizationId, token, request]);
 
   useEffect(() => {
+    setItemId("");
+    setWarehouseId("");
+  }, [companyId]);
+
+  useEffect(() => {
     if (!companyId || !token) return;
     void loadInventory().catch(e => setError(e instanceof Error ? e.message : "تعذر تحميل المخزون"));
   }, [companyId, token, loadInventory]);
