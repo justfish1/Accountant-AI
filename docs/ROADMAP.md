@@ -61,7 +61,8 @@
 - [x] Hosted synthetic transaction verified service-role upload finalization, atomic audit event creation, and idempotent repeated finalization (all fixtures rolled back).
 - [ ] Full browser/API Storage integration tests for listing, signed downloads, and cross-tenant access; SQL RLS tests already verify reserved-path uploads and overwrite/delete restrictions.
 - [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
-- [ ] OCR and extraction pipeline.
+- [x] Review-first invoice extraction Edge Function, immutable tenant-scoped persistence, human review/correction UI, audit trail, and database-enforced correction provenance.
+- [ ] Configure an approved OCR provider, credentials, processing consent, and Arabic/English invoice accuracy evaluation.
 - [x] Text-based AI journal proposal endpoint with evidence, confidence, account allowlisting, exact balancing, and mandatory human review; external provider remains disabled until explicitly configured and approved.
 - [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
 
@@ -81,7 +82,8 @@
 - [x] Role-aware dashboard controls for company/account/period/journal actions; database authorization remains authoritative.
 - [x] Organization member listing, role changes, and removal controls in the Arabic dashboard (owner/admin authorization enforced by database RPCs).
 - [x] Document upload and verification screen with status tracking and retry.
-- [x] Authenticated Edge Function for server-side file signature/size/SHA-256 verification and audited short-lived downloads.
+- [x] Invoice extraction evidence display, human review decisions, correction provenance, and reviewer audit history; no journal is posted by these actions.
+- [x] Authenticated Edge Functions for server-side file signature/size/SHA-256 verification, audited short-lived downloads, and review-first invoice extraction.
 - [x] Ordered timestamped Supabase migrations and clean-room migration CI; a clean-room rebuild and all 58 pgTAP assertions passed on revision `e0f1368`, including document finalization, journal lifecycle/immutability, period controls, tenant/Storage security, and fiscal-year financial statements.
 - [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
 - [x] Live RLS policy inventory and security-advisor review.
