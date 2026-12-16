@@ -385,7 +385,7 @@ export default function Dashboard({ email }: { email: string }) {
       await api("/v1/organizations/" + selectedOrg + "/members/" + targetUserId + "/role", data.session.access_token, {
         method: "PATCH", body: JSON.stringify({ role }),
       });
-      await loadMembers(selectedOrg, data.session.access_token);
+      await Promise.all([loadMembers(selectedOrg, data.session.access_token), loadAuditEvents(selectedOrg, data.session.access_token)]);
     } catch (e) { setMembersError(e instanceof Error ? e.message : "تعذر تحديث صلاحية العضو."); }
     finally { setCreating(false); }
   }
@@ -397,7 +397,7 @@ export default function Dashboard({ email }: { email: string }) {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
       await api("/v1/organizations/" + selectedOrg + "/members/" + targetUserId, data.session.access_token, { method: "DELETE" });
-      await loadMembers(selectedOrg, data.session.access_token);
+      await Promise.all([loadMembers(selectedOrg, data.session.access_token), loadAuditEvents(selectedOrg, data.session.access_token)]);
     } catch (e) { setMembersError(e instanceof Error ? e.message : "تعذر إزالة العضو."); }
     finally { setCreating(false); }
   }
@@ -659,7 +659,7 @@ export default function Dashboard({ email }: { email: string }) {
         </div>
       </section>}
       {!loading && selectedOrg && <section id="audit" className="accounting-workspace">
-        <div className="section-heading"><div><h2>سجل التدقيق</h2><p>تاريخ موثق لتغييرات الأعضاء والقيود والفترات والمستندات داخل المؤسسة</p></div><span className="count">{auditEvents.length} حدث</span></div>
+        <div className="section-heading"><div><h2>سجل التدقيق</h2><p>تاريخ موثق لتغييرات الأعضاء والقيود والفترات والمستندات داخل المؤسسة</p></div><span className="count">{auditEvents.length} حدث</span><button type="button" className="outline-button" disabled={auditLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session && selectedOrg) await loadAuditEvents(selectedOrg, data.session.access_token); }}>تحديث</button></div>
         <div className="company-panel journal-queue">
           {auditLoading && !auditEvents.length ? <div className="mini-empty">جارٍ تحميل سجل التدقيق...</div> : auditEvents.length ? auditEvents.map(event => <div className="journal-entry-row" key={event.id}>
             <div><strong>{event.event_type}</strong><small>{new Date(event.occurred_at).toLocaleString("ar-EG")} · {event.entity_type}{event.entity_id ? " · " + event.entity_id.slice(0, 8) + "…" : ""}</small></div>
