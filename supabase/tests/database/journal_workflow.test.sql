@@ -1,0 +1,152 @@
+begin;
+
+select plan(7);
+
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+values
+  ('00000000-0000-4000-8000-000000000071', 'authenticated', 'authenticated', 'journal-accountant@example.invalid', '', now(), now(), now()),
+  ('00000000-0000-4000-8000-000000000072', 'authenticated', 'authenticated', 'journal-approver@example.invalid', '', now(), now(), now());
+
+insert into public.organizations (id, name, default_locale)
+values ('10000000-0000-4000-8000-000000000071', 'Synthetic Journal Workflow Tenant', 'ar-EG');
+
+insert into public.organization_members (organization_id, user_id, role)
+values
+  ('10000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000071', 'accountant'),
+  ('10000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000072', 'approver');
+
+insert into public.companies (id, organization_id, legal_name, country_code, base_currency, fiscal_year_start_month)
+values ('20000000-0000-4000-8000-000000000071', '10000000-0000-4000-8000-000000000071', 'Synthetic Journal Workflow Company', 'EG', 'EGP', 1);
+
+insert into public.accounting_periods (id, organization_id, company_id, name, starts_on, ends_on, status)
+values ('50000000-0000-4000-8000-000000000071', '10000000-0000-4000-8000-000000000071', '20000000-0000-4000-8000-000000000071', 'FY2026', '2026-01-01', '2026-12-31', 'open');
+
+insert into public.accounts (id, organization_id, company_id, code, name, account_type)
+values
+  ('60000000-0000-4000-8000-000000000071', '10000000-0000-4000-8000-000000000071', '20000000-0000-4000-8000-000000000071', '1000', 'Cash', 'asset'),
+  ('60000000-0000-4000-8000-000000000072', '10000000-0000-4000-8000-000000000071', '20000000-0000-4000-8000-000000000071', '4000', 'Sales Revenue', 'revenue');
+
+create temporary table journal_workflow_test_ids (entry_id uuid, reversal_id uuid);
+grant select, insert, update on journal_workflow_test_ids to authenticated;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
+
+insert into journal_workflow_test_ids (entry_id)
+select entry_id
+from public.create_journal_draft(
+  '10000000-0000-4000-8000-000000000071',
+  '20000000-0000-4000-8000-000000000071',
+  '50000000-0000-4000-8000-000000000071',
+  '2026-06-01',
+  'Synthetic test transaction',
+  jsonb_build_array(
+    jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000071', 'debit', 100, 'credit', 0, 'description', 'Cash received'),
+    jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000072', 'debit', 0, 'credit', 100, 'description', 'Sales')
+  )
+);
+
+select throws_ok(
+  $$select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000071', (select entry_id from journal_workflow_test_ids))$$,
+  '42501',
+  'Entry creator cannot approve their own entry',
+  'journal creator cannot approve their own draft'
+);
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000072', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}', true);
+
+select is(
+  (select status from public.approve_journal_entry('20000000-0000-4000-8000-000000000071', (select entry_id from journal_workflow_test_ids))),
+  'approved',
+  'independent approver can approve a journal draft'
+);
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
+
+select is(
+  (select status from public.post_journal_entry('20000000-0000-4000-8000-000000000071', (select entry_id from journal_workflow_test_ids))),
+  'posted',
+  'accountant can post an independently approved balanced journal'
+);
+
+update journal_workflow_test_ids
+set reversal_id = (
+  select entry_id from public.create_journal_reversal(
+    '20000000-0000-4000-8000-000000000071',
+    (select entry_id from journal_workflow_test_ids),
+    '50000000-0000-4000-8000-000000000071',
+    '2026-06-02',
+    'Synthetic reversal test'
+  )
+);
+
+select ok(
+  exists (
+    select 1
+    from public.journal_entries r
+    join journal_workflow_test_ids t on t.reversal_id = r.id
+    where r.reversal_of_entry_id = t.entry_id
+      and r.status = 'draft'
+      and (select count(*) from public.journal_entry_lines l where l.journal_entry_id = r.id) = 2
+      and (select sum(l.debit) from public.journal_entry_lines l where l.journal_entry_id = r.id) = 100
+      and (select sum(l.credit) from public.journal_entry_lines l where l.journal_entry_id = r.id) = 100
+      and exists (
+        select 1 from public.journal_entry_lines l
+        where l.journal_entry_id = r.id
+          and l.account_id = '60000000-0000-4000-8000-000000000071'
+          and l.debit = 0 and l.credit = 100
+      )
+      and exists (
+        select 1 from public.journal_entry_lines l
+        where l.journal_entry_id = r.id
+          and l.account_id = '60000000-0000-4000-8000-000000000072'
+          and l.debit = 100 and l.credit = 0
+      )
+  ),
+  'reversal is a balanced linked draft with debit and credit sides swapped'
+);
+
+select throws_ok(
+  $$select * from public.create_journal_reversal(
+    '20000000-0000-4000-8000-000000000071',
+    (select entry_id from journal_workflow_test_ids),
+    '50000000-0000-4000-8000-000000000071',
+    '2026-06-03',
+    'Second reversal attempt'
+  )$$,
+  '23505',
+  'Journal entry has already been reversed',
+  'a posted original cannot be reversed twice'
+);
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000072', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}', true);
+
+select public.approve_journal_entry('20000000-0000-4000-8000-000000000071', (select reversal_id from journal_workflow_test_ids));
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
+
+select is(
+  (select status from public.post_journal_entry('20000000-0000-4000-8000-000000000071', (select reversal_id from journal_workflow_test_ids))),
+  'posted',
+  'reversal draft follows the same independent approval and posting controls'
+);
+
+select ok(
+  (select status = 'posted' from public.journal_entries where id = (select entry_id from journal_workflow_test_ids))
+  and (select status = 'posted' from public.journal_entries where id = (select reversal_id from journal_workflow_test_ids)),
+  'original posted entry remains unchanged and its linked reversal is separately posted'
+);
+
+reset role;
+select * from finish();
+rollback;
