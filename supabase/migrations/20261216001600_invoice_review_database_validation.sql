@@ -132,7 +132,7 @@ begin
           raise exception using errcode = '23514', message = 'Invalid corrected invoice date';
         end if;
         v_value := new.reviewed_payload ->> v_field;
-        if v_value is not null and v_value !~ '^\\d{4}-\\d{2}-\\d{2}$' then
+        if v_value is not null and v_value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
           raise exception using errcode = '23514', message = 'Invalid corrected invoice date';
         end if;
       end if;
@@ -147,14 +147,14 @@ begin
     if new.reviewed_payload ? 'grand_total' then
       v_value := new.reviewed_payload ->> 'grand_total';
       if jsonb_typeof(new.reviewed_payload -> 'grand_total') not in ('string', 'number', 'null')
-         or (v_value is not null and v_value !~ '^\\d{1,16}(\\.\\d{1,4})?$') then
+         or (v_value is not null and v_value !~ '^[0-9]{1,16}([.][0-9]{1,4})?$') then
         raise exception using errcode = '23514', message = 'Invalid corrected invoice amount';
       end if;
     end if;
     if new.reviewed_payload ? 'tax_total' then
       v_value := new.reviewed_payload ->> 'tax_total';
       if jsonb_typeof(new.reviewed_payload -> 'tax_total') not in ('string', 'number', 'null')
-         or (v_value is not null and v_value !~ '^\\d{1,16}(\\.\\d{1,4})?$') then
+         or (v_value is not null and v_value !~ '^[0-9]{1,16}([.][0-9]{1,4})?$') then
         raise exception using errcode = '23514', message = 'Invalid corrected invoice amount';
       end if;
     end if;
