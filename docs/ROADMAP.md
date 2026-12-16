@@ -35,7 +35,7 @@
 - [x] Document database setup order and known verification limits.
 - [x] Reversal draft workflow: creates an opposite-side entry linked to the posted original, requires an open period, audit-logs the action, and prevents a second reversal.
 - [x] Hosted synthetic two-identity journal workflow test: creator self-approval denied, independent approver approval, accountant posting, balanced side-swapped reversal, duplicate reversal denied, and separate reversal approval/posting; all fixtures rolled back.
-- [x] Posted-only income statement and balance sheet database RPCs and API routes; balance sheet includes current earnings.
+- [x] Posted-only income statement and balance sheet database RPCs and API routes; balance sheet includes fiscal-year current earnings and a separate unclosed prior-period earnings line where needed.
 - [x] Hosted synthetic posted-ledger integration test verified posted-only trial-balance totals, current-year income-statement results, prior-year retained-earnings carryforward, unclosed prior-period earnings, fiscal-year-only current earnings (including a non-January fiscal year), and exclusion of an unposted draft; all fixtures rolled back.
 - [ ] Cash flow statement (requires a reviewed cash-flow classification model).
 - [x] Owner/admin-only period close and reason-required reopen RPCs, with audit events and a close guard for unresolved draft/approved entries.
