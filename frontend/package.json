@@ -2,7 +2,23 @@
   "name": "accountant-ai-web",
   "version": "0.1.0",
   "private": true,
-  "scripts": {"dev":"next dev","build":"next build","start":"next start","typecheck":"tsc --noEmit"},
-  "dependencies": {"@supabase/ssr":"0.12.7","@supabase/supabase-js":"2.114.0","next":"16.1.0","react":"19.2.3","react-dom":"19.2.3"},
-  "devDependencies": {"@types/node":"22.19.1","@types/react":"19.2.7","@types/react-dom":"19.2.3","typescript":"5.9.3"}
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.114.0",
+    "next": "16.5.2",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3"
+  }
 }
