@@ -108,6 +108,7 @@ Deno.serve(async (req: Request) => {
   try {
     const authResponse = await fetch(`${baseUrl}/auth/v1/user`, {
       headers: { apikey: publishableKey, Authorization: authorization },
+      signal: AbortSignal.timeout(15_000),
     });
     if (!authResponse.ok) return json({ error: "Invalid or expired session" }, 401);
     const user = await authResponse.json();
@@ -124,7 +125,10 @@ Deno.serve(async (req: Request) => {
       select: "id,organization_id,company_id,original_filename,declared_media_type,byte_size,category,status,storage_bucket,storage_path,sha256",
       id: `eq.${documentId}`, limit: "1",
     });
-    const response = await fetch(`${baseUrl}/rest/v1/source_documents?${query}`, { headers: userHeaders });
+    const response = await fetch(`${baseUrl}/rest/v1/source_documents?${query}`, {
+      headers: userHeaders,
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) return json({ error: "Document access check failed" }, 502);
     const rows = await response.json();
     if (!Array.isArray(rows) || rows.length !== 1) return json({ error: "Document not found or access denied" }, 404);
@@ -149,7 +153,10 @@ Deno.serve(async (req: Request) => {
       select: "role", organization_id: `eq.${document.organization_id}`,
       user_id: `eq.${userId}`, limit: "1",
     });
-    const response = await fetch(`${baseUrl}/rest/v1/organization_members?${membershipQuery}`, { headers: userHeaders });
+    const response = await fetch(`${baseUrl}/rest/v1/organization_members?${membershipQuery}`, {
+      headers: userHeaders,
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) return json({ error: "Document permission check failed" }, 502);
     if (!hasAccountingRole(await response.json())) return json({ error: "Accounting membership is required" }, 403);
   } catch {
@@ -236,6 +243,7 @@ Deno.serve(async (req: Request) => {
         p_confidence: extraction.confidence,
         p_extraction_payload: extraction,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!saveResponse.ok) return json({ error: "Invoice extraction could not be safely saved", code: "invoice_ocr_persistence_error" }, 502);
     const saved = await saveResponse.json();
