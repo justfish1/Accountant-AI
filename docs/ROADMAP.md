@@ -38,6 +38,7 @@
 - [x] Posted-only income statement and balance sheet database RPCs and API routes; balance sheet includes current earnings.
 - [ ] Cash flow statement (requires a reviewed cash-flow classification model).
 - [x] Owner/admin-only period close and reason-required reopen RPCs, with audit events and a close guard for unresolved draft/approved entries.
+- [x] Hosted synthetic period-control test: accountant close denied, unresolved drafts block close, owner close succeeds, short reopen reason rejected, and valid reopen creates audit events (all fixtures rolled back).
 
 ## Phase 3 — Documents and AI assistance
 - [x] Define safe multi-agent orchestration, specialist roles, evidence requirements, approval gates, and provider/privacy constraints (docs/AI_AGENT_ORCHESTRATION.md).
