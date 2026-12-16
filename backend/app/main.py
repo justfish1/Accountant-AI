@@ -224,6 +224,12 @@ class CreateCommercialPaymentRequest(BaseModel):
         return self
 
 
+class SetCashBankAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
 class VoidCommercialPaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -870,6 +876,45 @@ def create_commercial_invoice_journal_draft(
     return {"commercial_invoice_journal": rows[0], "journal_posted": False}
 
 
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/accounts/{account_id}/cash-bank", tags=["accounting"])
+def set_cash_bank_account(
+    organization_id: str,
+    company_id: str,
+    account_id: UUID,
+    payload: SetCashBankAccountRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Explicitly classify an active asset ledger as cash/bank through an audited RPC."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/set_cash_bank_account",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_account_id": str(account_id),
+                "p_enabled": payload.enabled,
+            },
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cash/bank classification service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Cash/bank classification permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Cash/bank classification was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to classify cash/bank account")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid cash/bank classification response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Cash/bank classification could not be confirmed")
+    return {"account": rows[0]}
+
+
 @app.get("/v1/companies/{company_id}/commercial-payments", tags=["commercial payments"])
 def list_commercial_payments(
     company_id: str,
@@ -1094,7 +1139,7 @@ def list_accounts(company_id: str, user: dict = Depends(get_current_user)) -> di
     settings=get_settings()
     try:
         response=httpx.get(f"{str(settings.supabase_url).rstrip('/')}/rest/v1/accounts",
-            params={"select":"id,organization_id,company_id,code,name,account_type,parent_account_id,is_active,created_at",
+            params={"select":"id,organization_id,company_id,code,name,account_type,parent_account_id,is_active,is_cash_bank,created_at",
                     "company_id":f"eq.{company_id}","order":"code.asc"},
             headers=_supabase_headers(user),timeout=8.0)
     except httpx.RequestError as exc:
