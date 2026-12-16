@@ -964,7 +964,7 @@ def list_commercial_invoice_balances(
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/commercial_invoice_balances",
             params={
-                "select": "invoice_id,partner_id,document_type,document_number,document_date,due_date,currency,total_amount,settled_amount,outstanding_amount,days_past_due",
+                "select": "invoice_id,partner_id,document_type,document_number,document_date,due_date,currency,total_amount,settled_amount,outstanding_amount,reserved_amount,available_to_allocate,days_past_due",
                 "company_id": f"eq.{company_id}",
                 "outstanding_amount": "gt.0",
                 "order": "due_date.asc,document_date.asc",
@@ -984,6 +984,37 @@ def list_commercial_invoice_balances(
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid invoice balance response")
     return {"invoice_balances": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/invoice-aging", tags=["commercial payments"])
+def list_commercial_invoice_aging(
+    company_id: str,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Return tenant-scoped receivables/payables aging buckets from open posted invoices."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/commercial_invoice_aging",
+            params={
+                "select": "partner_id,document_type,currency,invoice_count,current_amount,overdue_1_30,overdue_31_60,overdue_61_90,overdue_over_90,total_outstanding",
+                "company_id": f"eq.{company_id}",
+                "order": "document_type.asc,partner_id.asc,currency.asc",
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice aging service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve invoice aging")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice aging response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid invoice aging response")
+    return {"invoice_aging": rows}
 
 
 @app.post(
