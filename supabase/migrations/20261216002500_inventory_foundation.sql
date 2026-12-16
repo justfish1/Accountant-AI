@@ -208,16 +208,30 @@ $function$;
 create or replace function private.prevent_posted_inventory_adjustment_mutation()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
-declare v_status text; v_id uuid; v_company uuid;
+declare v_status text; v_id uuid; v_company uuid; v_other_status text;
 begin
  if tg_table_name='inventory_adjustments' then
-  if tg_op='DELETE' then v_status:=old.status; else v_status:=old.status; end if;
+  v_status:=old.status;
+  if v_status='posted' then
+   raise exception using errcode='55000',message='Posted inventory adjustments are immutable';
+  end if;
  else
-  if tg_op='DELETE' then v_id:=old.adjustment_id; v_company:=old.company_id;
-  else v_id:=old.adjustment_id; v_company:=old.company_id; end if;
+  if tg_op='INSERT' then
+   v_id:=new.adjustment_id; v_company:=new.company_id;
+  else
+   v_id:=old.adjustment_id; v_company:=old.company_id;
+  end if;
   select a.status into v_status from public.inventory_adjustments a where a.id=v_id and a.company_id=v_company;
+  if v_status is distinct from 'draft' then
+   raise exception using errcode='55000',message='Inventory adjustment lines can only change while the adjustment is a draft';
+  end if;
+  if tg_op='UPDATE' and (new.adjustment_id is distinct from old.adjustment_id or new.company_id is distinct from old.company_id) then
+   select a.status into v_other_status from public.inventory_adjustments a where a.id=new.adjustment_id and a.company_id=new.company_id;
+   if v_other_status is distinct from 'draft' then
+    raise exception using errcode='55000',message='Inventory adjustment lines can only move to a draft adjustment';
+   end if;
+  end if;
  end if;
- if v_status='posted' then raise exception using errcode='55000',message='Posted inventory adjustments are immutable'; end if;
  if tg_op='DELETE' then return old; else return new; end if;
 end;
 $function$;
