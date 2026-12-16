@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { csvAmountUnits, parseJournalImportCsv, type ImportedJournalDraft } from "@/lib/journal-csv";
 
@@ -40,6 +40,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedOrg, setSelectedOrg] = useState("");
   const [selectedCompany, setSelectedCompany] = useState("");
+  const selectedCompanyRef = useRef("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [trialBalance, setTrialBalance] = useState<TrialBalanceRow[]>([]);
   const [generalLedger, setGeneralLedger] = useState<GeneralLedgerRow[]>([]);
@@ -385,6 +386,7 @@ export default function Dashboard({ email }: { email: string }) {
     setCompanies(rows);
     const active = rows.some(c => c.id === selectedCompany) ? selectedCompany : rows[0]?.id || "";
     setSelectedCompany(active);
+    selectedCompanyRef.current = active;
     if (active) await loadCompanyData(active, token);
     else { setAccounts([]); setTrialBalance([]); setGeneralLedger([]); setDocuments([]); }
   }
@@ -415,7 +417,7 @@ export default function Dashboard({ email }: { email: string }) {
   useEffect(() => { void load(); }, []);
 
   async function selectOrganization(orgId: string) {
-    setSelectedOrg(orgId); setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setError("");
+    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
@@ -474,7 +476,7 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function selectCompany(companyId: string) {
-    setSelectedCompany(companyId); setAiSourceText(""); setAiProposal(null); setError("");
+    selectedCompanyRef.current = companyId; setSelectedCompany(companyId); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
@@ -500,13 +502,14 @@ export default function Dashboard({ email }: { email: string }) {
   async function requestFinancialAnalysis(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedCompany) return;
+    const requestCompanyId = selectedCompany;
     setAiFinancialLoading(true);
     setError("");
     setAiFinancialAnalysis(null);
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
-      const result = await api("/v1/companies/" + selectedCompany + "/ai/financial-analysis", data.session.access_token, {
+      const result = await api("/v1/companies/" + requestCompanyId + "/ai/financial-analysis", data.session.access_token, {
         method: "POST",
         body: JSON.stringify({
           start_date: aiFinancialStart,
@@ -515,32 +518,33 @@ export default function Dashboard({ email }: { email: string }) {
           locale: "ar-EG",
         }),
       });
-      setAiFinancialAnalysis(result as AIFinancialAnalysis);
+      if (selectedCompanyRef.current === requestCompanyId) setAiFinancialAnalysis(result as AIFinancialAnalysis);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر تحليل الأداء المالي.");
+      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : "تعذر تحليل الأداء المالي.");
     } finally {
-      setAiFinancialLoading(false);
+      if (selectedCompanyRef.current === requestCompanyId) setAiFinancialLoading(false);
     }
   }
 
   async function requestAIJournalProposal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedCompany || aiSourceText.trim().length < 20) return;
+    const requestCompanyId = selectedCompany;
     setAiProposalLoading(true); setAiProposal(null); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
-      const result = await api("/v1/companies/" + selectedCompany + "/ai/journal-proposal", data.session.access_token, {
+      const result = await api("/v1/companies/" + requestCompanyId + "/ai/journal-proposal", data.session.access_token, {
         method: "POST",
         body: JSON.stringify({
           source_text: aiSourceText,
           locale: organizations.find(org => org.organization_id === selectedOrg)?.organizations?.default_locale || "ar-EG",
         }),
       });
-      setAiProposal(result as AIJournalProposal);
+      if (selectedCompanyRef.current === requestCompanyId) setAiProposal(result as AIJournalProposal);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر إعداد اقتراح القيد.");
-    } finally { setAiProposalLoading(false); }
+      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : "تعذر إعداد اقتراح القيد.");
+    } finally { if (selectedCompanyRef.current === requestCompanyId) setAiProposalLoading(false); }
   }
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
