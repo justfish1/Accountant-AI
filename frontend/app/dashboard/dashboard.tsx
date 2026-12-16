@@ -412,28 +412,27 @@ export default function Dashboard({ email }: { email: string }) {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
       const original = reviewingExtraction.extraction_payload;
-      const reviewedPayload = invoiceReviewDraft.outcome === "corrected" ? {
-        ...original,
-        supplier_name: invoiceReviewDraft.supplier_name.trim() || null,
-        invoice_number: invoiceReviewDraft.invoice_number.trim() || null,
-        issue_date: invoiceReviewDraft.issue_date || null,
-        due_date: invoiceReviewDraft.due_date || null,
-        grand_total: invoiceReviewDraft.grand_total.trim() || null,
-        currency: invoiceReviewDraft.currency.trim().toUpperCase() || null,
-        tax_total: invoiceReviewDraft.tax_total.trim() || null,
-        review_metadata: {
-          method: "human_correction",
-          corrected_fields: [
-            ...(invoiceReviewDraft.supplier_name.trim() !== (original.supplier_name || "") ? ["supplier_name"] : []),
-            ...(invoiceReviewDraft.invoice_number.trim() !== (original.invoice_number || "") ? ["invoice_number"] : []),
-            ...(invoiceReviewDraft.issue_date !== (original.issue_date || "") ? ["issue_date"] : []),
-            ...(invoiceReviewDraft.due_date !== (original.due_date || "") ? ["due_date"] : []),
-            ...(invoiceReviewDraft.grand_total.trim() !== String(original.grand_total ?? "") ? ["grand_total"] : []),
-            ...(invoiceReviewDraft.currency.trim().toUpperCase() !== (original.currency || "") ? ["currency"] : []),
-            ...(invoiceReviewDraft.tax_total.trim() !== String(original.tax_total ?? "") ? ["tax_total"] : []),
-          ],
-        },
-      } : original;
+      let reviewedPayload: Record<string, unknown> = { ...original };
+      if (invoiceReviewDraft.outcome === "corrected") {
+        const correctedFields: string[] = [];
+        const setCorrection = (field: string, value: string, originalValue: string) => {
+          if (value !== originalValue) {
+            reviewedPayload[field] = value || null;
+            correctedFields.push(field);
+          }
+        };
+        setCorrection("supplier_name", invoiceReviewDraft.supplier_name.trim(), original.supplier_name || "");
+        setCorrection("invoice_number", invoiceReviewDraft.invoice_number.trim(), original.invoice_number || "");
+        setCorrection("issue_date", invoiceReviewDraft.issue_date, original.issue_date || "");
+        setCorrection("due_date", invoiceReviewDraft.due_date, original.due_date || "");
+        setCorrection("grand_total", invoiceReviewDraft.grand_total.trim(), String(original.grand_total ?? ""));
+        setCorrection("currency", invoiceReviewDraft.currency.trim().toUpperCase(), original.currency || "");
+        setCorrection("tax_total", invoiceReviewDraft.tax_total.trim(), String(original.tax_total ?? ""));
+        if (correctedFields.length === 0) {
+          throw new Error("لم يتم تعديل أي حقل. اختر المطابقة أو أدخل تصحيحاً فعلياً.");
+        }
+        reviewedPayload.review_metadata = { method: "human_correction", corrected_fields: correctedFields };
+      }
       const result = await api(
         "/v1/source-documents/" + reviewingExtraction.source_document_id +
           "/invoice-extractions/" + reviewingExtraction.id + "/reviews",
