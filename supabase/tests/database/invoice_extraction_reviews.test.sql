@@ -165,7 +165,9 @@ select throws_ok(
    where source_document_id = '30000000-0000-4000-8000-000000000071'),
   '30000000-0000-4000-8000-000000000071',
   'corrected',
-  (select extraction_payload from public.source_document_extractions
+  (select jsonb_set(extraction_payload, '{invoice_number}', '"REV-1-NO-NOTE"')
+    || '{"review_metadata":{"method":"human_correction","corrected_fields":["invoice_number"]}}'::jsonb
+   from public.source_document_extractions
    where source_document_id = '30000000-0000-4000-8000-000000000071'),
   null
  )$sql$,
