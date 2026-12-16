@@ -44,6 +44,7 @@ values (
 );
 
 set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 
 insert into public.source_document_extractions (
   organization_id, company_id, source_document_id, provider_name,
