@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string; default_locale?: string } };
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
-type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
+type Account = { id: string; code: string; name: string; account_type: string; parent_account_id: string | null; is_active: boolean };
 type TrialBalanceRow = { account_code: string; account_name: string; total_debit: string; total_credit: string; debit_balance: string; credit_balance: string };
 type GeneralLedgerRow = { journal_entry_id: string; entry_number: number; entry_date: string; entry_description: string; line_number: number; account_id: string; account_code: string; account_name: string; line_description: string | null; debit: string; credit: string };
 type Period = { id: string; name: string; starts_on: string; ends_on: string; status: string };
@@ -179,6 +179,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [accountCode, setAccountCode] = useState("");
   const [accountName, setAccountName] = useState("");
   const [accountType, setAccountType] = useState("asset");
+  const [parentAccountId, setParentAccountId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -599,9 +600,9 @@ export default function Dashboard({ email }: { email: string }) {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
       await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/accounts", data.session.access_token, {
-        method: "POST", body: JSON.stringify({ code: accountCode, name: accountName, account_type: accountType }),
+        method: "POST", body: JSON.stringify({ code: accountCode, name: accountName, account_type: accountType, parent_account_id: parentAccountId || null }),
       });
-      setAccountCode(""); setAccountName("");
+      setAccountCode(""); setAccountName(""); setParentAccountId("");
       await loadCompanyData(selectedCompany, data.session.access_token);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء الحساب."); }
     finally { setCreating(false); }
@@ -896,13 +897,14 @@ export default function Dashboard({ email }: { email: string }) {
         <div className="section-heading"><div><h2>دليل الحسابات</h2><p>الحسابات المسجلة للشركة المحددة</p></div><span className="count">{accounts.length} حساب</span></div>
         <div className="accounting-grid">
           <div className="company-panel">
-            {accounts.length ? <div className="account-table"><div className="account-table-head"><span>الكود</span><span>اسم الحساب</span><span>النوع</span></div>{accounts.map(account => <div className="account-table-row" key={account.id}><strong>{account.code}</strong><span>{account.name}</span><small>{account.account_type}</small></div>)}</div> : <div className="mini-empty">دليل الحسابات فارغ حالياً. أضف أول حساب.</div>}
+            {accounts.length ? <div className="account-table"><div className="account-table-head"><span>الكود</span><span>اسم الحساب</span><span>النوع</span></div>{accounts.map(account => { const parent = accounts.find(item => item.id === account.parent_account_id); return <div className="account-table-row" key={account.id}><strong>{account.code}</strong><span>{account.parent_account_id ? "↳ " : ""}{account.name}<small>{parent ? "يتبع " + parent.code + " - " + parent.name : "حساب رئيسي"}</small></span><small>{account.account_type === "asset" ? "أصول" : account.account_type === "liability" ? "التزامات" : account.account_type === "equity" ? "حقوق ملكية" : account.account_type === "revenue" ? "إيرادات" : "مصروفات"}</small></div>; })}</div> : <div className="mini-empty">دليل الحسابات فارغ حالياً. أضف أول حساب.</div>}
             {canManageAccounting && <form className="account-create" onSubmit={createAccount}>
               <h3>إضافة حساب جديد</h3>
               <div className="account-form-grid">
                 <input value={accountCode} onChange={e => setAccountCode(e.target.value)} required placeholder="كود الحساب" />
                 <input value={accountName} onChange={e => setAccountName(e.target.value)} minLength={1} required placeholder="اسم الحساب" />
-                <select value={accountType} onChange={e => setAccountType(e.target.value)}><option value="asset">أصول</option><option value="liability">التزامات</option><option value="equity">حقوق ملكية</option><option value="revenue">إيرادات</option><option value="expense">مصروفات</option></select>
+                <select value={accountType} onChange={e => { setAccountType(e.target.value); setParentAccountId(""); }}><option value="asset">أصول</option><option value="liability">التزامات</option><option value="equity">حقوق ملكية</option><option value="revenue">إيرادات</option><option value="expense">مصروفات</option></select>
+                <select value={parentAccountId} onChange={e => setParentAccountId(e.target.value)}><option value="">بدون حساب أب (رئيسي)</option>{accounts.filter(account => account.is_active && account.account_type === accountType).map(account => <option key={account.id} value={account.id}>{account.code} - {account.name}</option>)}</select>
                 <button className="primary-button" disabled={creating}>{creating ? "جارٍ الحفظ..." : "حفظ الحساب"}</button>
               </div>
             </form>}
