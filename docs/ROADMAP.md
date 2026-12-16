@@ -18,7 +18,8 @@
 - [x] Organization member listing, role changes, and member removal through restricted owner/admin RPCs with audit events.
 - [ ] Email invitations and invitation acceptance flow (requires a secure Auth Admin integration).
 - [x] Live catalog review: all exposed application tables have RLS and membership-scoped SELECT policies; see docs/TENANT_ISOLATION_REVIEW.md.
-- [ ] Automated cross-tenant isolation tests using two synthetic identities (direct Data API and RPC coverage).
+- [x] Hosted transactional synthetic-identity checks: each of two tenants sees only its own organization/company; cross-tenant company creation is rejected (all fixtures rolled back).
+- [ ] Automated full cross-tenant isolation tests for all tables, RPCs, and Storage actions; pgTAP coverage is being expanded.
 
 ## Phase 2 — Accounting core
 - [x] Deterministic journal-line validation.
@@ -63,6 +64,7 @@
 - [x] Accounting-period list/create and dynamic journal draft form (2–500 lines) with exact four-decimal debit/credit validation; draft only, with approval and posting kept separate.
 - [x] Exact four-decimal journal totals use integer arithmetic in the browser to avoid floating-point rounding.
 - [x] Income statement and balance sheet report filters and totals.
+- [x] CSV exports for trial balance, loaded general-ledger rows, and financial statement summaries, with spreadsheet-formula injection protection.
 - [x] Journal entry list, separate approval/posting actions, and linked reversal-draft form.
 - [x] Accounting-period close and reason-required reopen controls in the UI.
 - [ ] English LTR locale and company switcher polish.
@@ -73,7 +75,9 @@
 - [x] Authenticated Edge Function for server-side file signature/size/SHA-256 verification and audited short-lived downloads.
 - [x] Ordered timestamped Supabase migrations and a clean-room migration CI workflow (first CI run pending).
 - [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
-- [x] Live RLS policy inventory and security-advisor review (not an end-to-end isolation test).
+- [x] Live RLS policy inventory and security-advisor review.
+- [x] Ordered Supabase CLI migrations and clean-room database reset workflow.
+- [x] pgTAP security baseline tests for RLS, grants, document storage, and service-role-only finalization.
 - [ ] Hosted cross-tenant tests using synthetic identities.
 - [ ] Synthetic-data end-to-end tests and independent security review.
 - [ ] Backup/restore, monitoring, and operational runbooks.
