@@ -180,8 +180,9 @@ begin
   raise exception using errcode='42501',message='Invoice approval permission required';
  end if;
  if v_creator=v_actor then raise exception using errcode='42501',message='Invoice creator cannot approve their own invoice'; end if;
- if v_tax_at is null or exists(select 1 from public.commercial_invoice_lines l
-  where l.invoice_id=p_invoice_id and l.company_id=p_company_id and l.tax_code_id is null) then
+ if exists(select 1 from public.company_tax_codes tc where tc.company_id=p_company_id)
+  and (v_tax_at is null or exists(select 1 from public.commercial_invoice_lines l
+   where l.invoice_id=p_invoice_id and l.company_id=p_company_id and l.tax_code_id is null)) then
   raise exception using errcode='22023',message='Tax calculation must be completed before invoice approval';
  end if;
  update public.commercial_invoices i set status='approved',approved_by=v_actor,approved_at=pg_catalog.now()
@@ -220,9 +221,10 @@ begin
   where i.id=p_invoice_id and i.company_id=p_company_id and i.status='approved'
    and i.journal_entry_id is null and bp.is_active for update of i,bp;
  if v_org is null then raise exception using errcode='22023',message='Approved invoice without a journal draft was not found'; end if;
- if not exists(select 1 from public.commercial_invoices i where i.id=p_invoice_id
-  and i.tax_calculated_at is not null and not exists(select 1 from public.commercial_invoice_lines l
-   where l.invoice_id=i.id and l.tax_code_id is null)) then
+ if exists(select 1 from public.company_tax_codes tc where tc.company_id=p_company_id)
+  and not exists(select 1 from public.commercial_invoices i where i.id=p_invoice_id
+   and i.tax_calculated_at is not null and not exists(select 1 from public.commercial_invoice_lines l
+    where l.invoice_id=i.id and l.tax_code_id is null)) then
   raise exception using errcode='22023',message='Invoice tax calculation is incomplete';
  end if;
  select m.role into v_role from public.organization_members m where m.organization_id=v_org and m.user_id=v_actor;
