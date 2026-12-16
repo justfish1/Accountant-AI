@@ -73,11 +73,11 @@ select is((select accumulated_depreciation from public.fixed_assets where id=cur
 
 set local role service_role;
 select throws_ok(
- $update public.fixed_assets set acquisition_cost=13000 where id=current_setting('test.asset_id')::uuid$,
+ $ public.fixed_assets set acquisition_cost=13000 where id=current_setting('test.asset_id')::uuid$,
  '55000','Approved fixed asset master data is immutable',
  'approved fixed asset master data cannot be altered');
 select throws_ok(
- $update public.fixed_asset_depreciation_runs set run_number='TAMPERED' where id=current_setting('test.run_id')::uuid$,
+ $ public.fixed_asset_depreciation_runs set run_number='TAMPERED' where id=current_setting('test.run_id')::uuid$,
  '55000','Posted depreciation runs are immutable',
  'posted depreciation run metadata cannot be altered');
 reset role;
