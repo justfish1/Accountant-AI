@@ -18,6 +18,7 @@ type SourceDocument = { id: string; uploaded_by: string; original_filename: stri
 type InvoiceExtractionEvidence = { field_path: string; excerpt: string; page_number?: number | null };
 type InvoiceExtractionRecord = { id: string; source_document_id: string; attempt_number: number; provider_name: string; confidence: string | number; created_at: string; extraction_payload: { status?: string; document_language?: string; invoice_number?: string | null; supplier_name?: string | null; supplier_tax_id?: string | null; issue_date?: string | null; due_date?: string | null; subtotal?: string | number | null; discount_total?: string | number | null; tax_total?: string | number | null; other_charges?: string | number | null; withholding_tax?: string | number | null; grand_total?: string | number | null; currency?: string | null; warnings?: string[]; evidence?: InvoiceExtractionEvidence[] } };
 type InvoiceReviewOutcome = "accepted" | "corrected" | "rejected";
+type InvoiceReviewRecord = { id: string; extraction_id: string; source_document_id: string; review_number: number; reviewer_user_id: string; outcome: InvoiceReviewOutcome; reviewed_payload: InvoiceExtractionRecord["extraction_payload"]; reviewer_notes: string | null; created_at: string };
 type InvoiceReviewDraft = {
   outcome: InvoiceReviewOutcome;
   supplier_name: string;
@@ -68,6 +69,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [documents, setDocuments] = useState<SourceDocument[]>([]);
   const [invoiceExtractions, setInvoiceExtractions] = useState<Record<string, InvoiceExtractionRecord[]>>({});
+  const [invoiceReviews, setInvoiceReviews] = useState<Record<string, InvoiceReviewRecord[]>>({});
   const [invoiceExtractionLoading, setInvoiceExtractionLoading] = useState("");
   const [reviewingExtraction, setReviewingExtraction] = useState<InvoiceExtractionRecord | null>(null);
   const [invoiceReviewDraft, setInvoiceReviewDraft] = useState<InvoiceReviewDraft | null>(null);
@@ -369,6 +371,11 @@ export default function Dashboard({ email }: { email: string }) {
         ...current,
         [documentId]: (result.invoice_extractions || []) as InvoiceExtractionRecord[],
       }));
+      const groupedReviews: Record<string, InvoiceReviewRecord[]> = {};
+      for (const review of (result.invoice_reviews || []) as InvoiceReviewRecord[]) {
+        groupedReviews[review.extraction_id] = [...(groupedReviews[review.extraction_id] || []), review];
+      }
+      setInvoiceReviews(current => ({ ...current, ...groupedReviews }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تحميل نتائج استخراج الفاتورة.");
     } finally {
@@ -425,6 +432,11 @@ export default function Dashboard({ email }: { email: string }) {
       if (!result?.review?.id || result.journal_posted !== false) {
         throw new Error("لم يتم تأكيد حفظ قرار المراجعة.");
       }
+      const savedReview = result.review as InvoiceReviewRecord;
+      setInvoiceReviews(current => ({
+        ...current,
+        [reviewingExtraction.id]: [savedReview, ...(current[reviewingExtraction.id] || [])],
+      }));
       setReviewingExtraction(null);
       setInvoiceReviewDraft(null);
       setSuccessMessage("تم حفظ قرار مراجعة الفاتورة في سجل التدقيق. لم يتم إنشاء أو ترحيل أي قيد.");
@@ -714,13 +726,16 @@ export default function Dashboard({ email }: { email: string }) {
     } finally { if (selectedCompanyRef.current === requestCompanyId) setAiProposalLoading(false); }
   }
 
-  async function requestInvoiceJournalProposal(extraction: InvoiceExtractionRecord) {
+  async function requestInvoiceJournalProposal(extraction: InvoiceExtractionRecord, reviewedPayload: InvoiceExtractionRecord["extraction_payload"]) {
     if (!selectedCompany) return;
+    if (!invoiceReviews[extraction.id]?.some(review => review.outcome === "accepted" || review.outcome === "corrected")) {
+      throw new Error("يجب مراجعة بيانات الفاتورة واعتمادها أو تصحيحها قبل اقتراح القيد.");
+    }
     setAiProposalLoading(true); setAiProposal(null); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
-      const sourceText = JSON.stringify(extraction.extraction_payload);
+      const sourceText = JSON.stringify(reviewedPayload);
       if (sourceText.length < 20 || sourceText.length > 8000) {
         throw new Error("بيانات الاستخراج خارج النطاق المسموح لإنشاء اقتراح قيد.");
       }
@@ -1135,7 +1150,8 @@ export default function Dashboard({ email }: { email: string }) {
                     <small>الإجمالي: {extraction.extraction_payload.grand_total ?? "غير محدد"} {extraction.extraction_payload.currency || ""} · الضريبة: {extraction.extraction_payload.tax_total ?? "غير محدد"}</small>
                     {Boolean(extraction.extraction_payload.warnings?.length) && <small>تنبيهات المراجعة: {extraction.extraction_payload.warnings?.join(" · ")}</small>}
                     {Boolean(extraction.extraction_payload.evidence?.length) && <small>أدلة المستند: {extraction.extraction_payload.evidence?.slice(0, 3).map(item => item.field_path + ": " + item.excerpt + (item.page_number ? " (صفحة " + item.page_number + ")" : "")).join(" · ")}</small>}
-                    <button type="button" className="period-action" disabled={aiProposalLoading || !canManageAccounting || !aiProposalEnabled} onClick={() => void requestInvoiceJournalProposal(extraction)}>اقتراح قيد للمراجعة</button>
+                    {invoiceReviews[extraction.id]?.[0] && ["accepted", "corrected"].includes(invoiceReviews[extraction.id][0].outcome) && <button type="button" className="period-action" disabled={aiProposalLoading || !canManageAccounting || !aiProposalEnabled} onClick={() => void requestInvoiceJournalProposal(extraction, invoiceReviews[extraction.id][0].reviewed_payload)}>اقتراح قيد من البيانات المراجعة</button>}
+                    {invoiceReviews[extraction.id]?.[0] && <small>آخر مراجعة: {invoiceReviews[extraction.id][0].outcome === "accepted" ? "مطابقة" : invoiceReviews[extraction.id][0].outcome === "corrected" ? "تم التصحيح" : "مرفوضة"} · مراجعة #{invoiceReviews[extraction.id][0].review_number}</small>}
                     <button type="button" className="period-action" disabled={!canManageAccounting || invoiceReviewLoading} onClick={() => startInvoiceReview(extraction)}>مراجعة واعتماد بيانات الاستخراج</button>
                     {reviewingExtraction?.id === extraction.id && invoiceReviewDraft && <div className="invoice-review-panel">
                       <h4>مراجعة بيانات الفاتورة</h4>
