@@ -7,14 +7,11 @@ authority-provided JSON Schema before any future transmission.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-
-Amount5 = AnnotatedDecimal = Decimal
 
 
 class EtaStrictModel(BaseModel):
@@ -117,7 +114,7 @@ class EtaInvoiceV1Document(EtaStrictModel):
     totalAmount: Decimal = Field(ge=0, max_digits=20, decimal_places=5)
     totalItemsDiscountAmount: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=5)
     extraDiscountAmount: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=5)
-    serviceDeliveryDate: datetime | None = None
+    serviceDeliveryDate: date | None = None
 
     @field_validator("dateTimeIssued")
     @classmethod
@@ -126,13 +123,6 @@ class EtaInvoiceV1Document(EtaStrictModel):
             raise ValueError("ETA dateTimeIssued must be timezone-aware UTC")
         if value > datetime.now(timezone.utc):
             raise ValueError("ETA dateTimeIssued cannot be in the future")
-        return value
-
-    @field_validator("serviceDeliveryDate")
-    @classmethod
-    def require_aware_service_datetime(cls, value: datetime | None) -> datetime | None:
-        if value is not None and value.tzinfo is None:
-            raise ValueError("serviceDeliveryDate must include a timezone")
         return value
 
     @model_validator(mode="after")
