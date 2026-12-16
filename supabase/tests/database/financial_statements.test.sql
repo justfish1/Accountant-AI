@@ -141,28 +141,28 @@ select is(
 );
 
 select is(
-  (select amount from public.get_income_statement('20000000-0000-4000-8000-000000000111', '2026-01-01', '2027-03-31')
+  (select amount from public.get_income_statement('20000000-0000-4000-8000-000000000111', '2026-04-01', '2027-03-31')
    where account_id = '60000000-0000-4000-8000-000000000113'),
   30::numeric,
   'income statement reports current-year posted expenses only'
 );
 
 select is(
-  (select amount from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2026-12-31')
+  (select amount from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2027-03-31')
    where account_id = '60000000-0000-4000-8000-000000000111'),
   100::numeric,
   'balance sheet carries forward cash from prior and current years'
 );
 
 select is(
-  (select amount from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2026-12-31')
+  (select amount from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2027-03-31')
    where account_code = 'CURRENT_EARNINGS'),
   70::numeric,
   'balance sheet current earnings are limited to the current fiscal year'
 );
 
 select is(
-  (select sum(amount) from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2026-12-31')
+  (select sum(amount) from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2027-03-31')
    where account_type in ('liability','equity')),
   100::numeric,
   'balance sheet equity includes prior retained earnings plus current earnings'
