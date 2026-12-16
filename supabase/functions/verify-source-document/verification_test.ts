@@ -1,5 +1,6 @@
 import {
   MAX_BYTES,
+  hasAccountingMembership,
   sha256Hex,
   signatureMatches,
   validateDocumentBytes,
@@ -57,5 +58,17 @@ Deno.test("calculates a stable SHA-256 digest", async () => {
   const digest = await sha256Hex(bytes);
   if (digest !== "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") {
     throw new Error("Unexpected SHA-256 digest");
+  }
+});
+
+Deno.test("accepts only active owner, admin, or accountant membership", () => {
+  for (const role of ["owner", "admin", "accountant"]) {
+    if (!hasAccountingMembership([{ role }])) throw new Error(`Expected ${role} membership to be allowed`);
+  }
+});
+
+Deno.test("rejects missing, non-accounting, or ambiguous memberships", () => {
+  for (const rows of [[], [{ role: "auditor" }], [{ role: "approver" }], [{ role: "accountant" }, { role: "owner" }], null]) {
+    if (hasAccountingMembership(rows)) throw new Error("Non-accounting membership must be rejected");
   }
 });
