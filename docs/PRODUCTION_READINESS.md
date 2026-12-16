@@ -11,7 +11,7 @@ The repository contains a working development foundation, not a finished product
 - Multi-line journal entry UI with 2–500 lines and exact four-decimal client totals; backend remains authoritative.
 - FastAPI authentication and tenant-scoped API foundation.
 - Supabase PostgreSQL tenant schema, RLS, restricted Data API grants, accounting RPCs, audit events, and posted-entry immutability.
-- Private document bucket, exact-path upload RLS, browser upload UI, server-side signature/size/SHA-256 verification, atomic status/audit finalization, uploader-only pending reads, and audited 60-second signed download links.
+- Private document bucket, exact-path upload RLS, browser upload UI, server-side signature/size/SHA-256 verification with current membership re-check, service-role-only atomic status/audit finalization, verified-only authenticated reads, and audited 60-second signed download links.
 - Backend unit/API tests, Docker image build in CI, frontend typecheck/build, and Deno tests/type-check for Edge Functions.
 
 ## Required before a controlled pilot
@@ -22,7 +22,7 @@ The repository contains a working development foundation, not a finished product
 4. **AI provider and knowledge base:** connect an approved model provider, add sourced Egyptian accounting/tax references, retrieval evaluation, prompt-injection defenses, and human approval gates. No external model provider is connected.
 5. **Accounting scope:** complete and test accounts receivable/payable, sales, purchases, inventory, fixed assets, payroll, tax workflows, cost accounting, budgeting, cash flow, and branch-level accounting. Agent contracts and routing are not equivalent to these finished modules.
 6. **Localization and statutory coverage:** add complete English LTR, country/currency configuration, Egyptian tax and e-invoicing workflows, and reviewed accounting rules. Obtain review from qualified Egyptian accounting/tax professionals.
-7. **Database reproducibility:** create a clean versioned Supabase migration chain and prove a clean-room rebuild from an empty development database. Current hosted schema was applied iteratively.
+7. **Database reproducibility:** an ordered Supabase migration chain and clean-room rebuild workflow are now present; a clean-room rebuild and security test run passed on the migration revision before the latest finalization-test additions. Re-run the workflow on the latest commit before treating the chain as fully verified.
 8. **Operational readiness:** test backups and restore, monitoring, alerting, log retention, incident response, rate limits, load/performance, and recovery objectives.
 9. **Independent review:** complete application security review, tenant-isolation review, accounting control review, and a synthetic-data pilot with a professional accountant.
 10. **Production deployment:** configure production secrets, auth email/SMTP, redirect URLs, API CORS, domains, hosting, backups, and deployment pipelines. Review actual recurring costs and obtain explicit approval before enabling paid resources.
