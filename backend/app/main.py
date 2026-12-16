@@ -117,6 +117,22 @@ class CreateCompanyRequest(BaseModel):
     fiscal_year_start_month: int = Field(default=1, ge=1, le=12)
 
 
+class CreateBusinessPartnerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    partner_code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9._/-]+$")
+    partner_type: Literal["customer", "supplier", "both"]
+    legal_name: str = Field(min_length=2, max_length=200)
+    display_name: str | None = Field(default=None, max_length=200)
+    tax_registration_number: str | None = Field(default=None, max_length=80)
+    email: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=40)
+    address: str | None = Field(default=None, max_length=1000)
+    currency: str = Field(default="EGP", pattern=r"^[A-Za-z]{3}$")
+    payment_terms_days: int = Field(default=0, ge=0, le=365)
+    credit_limit: Decimal = Field(default=Decimal("0"), ge=0, max_digits=20, decimal_places=4)
+
+
 class JournalLineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -338,7 +354,103 @@ def list_companies(organization_id: str, user: dict = Depends(get_current_user))
     return {"companies":rows}
 
 
-@app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])
+
+
+@app.get("/v1/companies/{company_id}/business-partners", tags=["business partners"])
+def list_business_partners(
+    company_id: str,
+    partner_type: Literal["customer", "supplier", "both"] | None = None,
+    active_only: bool = False,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List company-scoped customer/supplier records through caller RLS."""
+    settings = get_settings()
+    params: dict[str, str] = {
+        "select": "id,organization_id,company_id,partner_code,partner_type,legal_name,display_name,tax_registration_number,email,phone,address,currency,payment_terms_days,credit_limit,is_active,created_at,updated_at",
+        "company_id": f"eq.{company_id}",
+        "order": "legal_name.asc",
+        "limit": str(limit),
+    }
+    if partner_type == "customer":
+        params["partner_type"] = "in.(customer,both)"
+    elif partner_type == "supplier":
+        params["partner_type"] = "in.(supplier,both)"
+    elif partner_type == "both":
+        params["partner_type"] = "eq.both"
+    if active_only:
+        params["is_active"] = "eq.true"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/business_partners",
+            params=params,
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Business partner service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve business partners")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid business partner response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid business partner response")
+    return {"business_partners": rows, "limit": limit}
+
+
+@app.post(
+    "/v1/organizations/{organization_id}/companies/{company_id}/business-partners",
+    tags=["business partners"],
+    status_code=201,
+)
+def create_business_partner(
+    organization_id: str,
+    company_id: str,
+    payload: CreateBusinessPartnerRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create an audited customer/supplier record via the role-gated database RPC."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_business_partner",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_partner_code": payload.partner_code,
+                "p_partner_type": payload.partner_type,
+                "p_legal_name": payload.legal_name,
+                "p_display_name": payload.display_name,
+                "p_tax_registration_number": payload.tax_registration_number,
+                "p_email": payload.email,
+                "p_phone": payload.phone,
+                "p_address": payload.address,
+                "p_currency": payload.currency.upper(),
+                "p_payment_terms_days": payload.payment_terms_days,
+                "p_credit_limit": str(payload.credit_limit),
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Business partner service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Business partner creation permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Business partner details were rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create business partner")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid business partner response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invalid business partner response")
+    return {"business_partner": rows[0]}
+
+\n@app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])
 def list_accounts(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings=get_settings()
     try:
