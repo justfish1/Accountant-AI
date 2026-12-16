@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(24);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at) values
 ('00000000-0000-4000-8000-000000000091','authenticated','authenticated','asset-admin@example.invalid','',now(),now(),now()),
 ('00000000-0000-4000-8000-000000000092','authenticated','authenticated','asset-approver@example.invalid','',now(),now(),now()),
@@ -47,6 +47,12 @@ select set_config('test.asset_id',(select asset_id::text from public.create_fixe
  '30000000-0000-4000-8000-000000000094',current_setting('test.acquisition_journal_id')::uuid)),true);
 select is((select status from public.fixed_assets where id=current_setting('test.asset_id')::uuid),'active','asset is registered');
 select is((select net_book_value from public.fixed_asset_balances where asset_id=current_setting('test.asset_id')::uuid),1000::numeric,'initial net book value equals acquisition cost');
+select throws_ok(
+ $select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000091',current_setting('test.acquisition_journal_id')::uuid,
+ '25000000-0000-4000-8000-000000000091','2026-02-01','Attempt to reverse fixed asset acquisition')$,
+ '55000','Journal is linked to the fixed-asset subledger; use a controlled disposal or correction workflow',
+ 'fixed asset acquisition journal cannot be reversed behind the asset register');
 
 select throws_ok(
  $$select * from public.create_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000091','2026-01-01')$$,
@@ -84,6 +90,12 @@ select is((select status from public.post_fixed_asset_depreciation_run('20000000
 select is((select accumulated_depreciation from public.fixed_asset_balances where asset_id=current_setting('test.asset_id')::uuid),90::numeric,'posted depreciation updates accumulated depreciation');
 select is((select net_book_value from public.fixed_asset_balances where asset_id=current_setting('test.asset_id')::uuid),910::numeric,'posted depreciation reduces net book value');
 select is((select remaining_depreciable_base from public.fixed_asset_balances where asset_id=current_setting('test.asset_id')::uuid),810::numeric,'depreciation preserves residual value floor');
+select throws_ok(
+ $select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000091',current_setting('test.depreciation_journal_id')::uuid,
+ '25000000-0000-4000-8000-000000000091','2026-03-01','Attempt to reverse depreciation')$,
+ '55000','Journal is linked to the fixed-asset subledger; use a controlled disposal or correction workflow',
+ 'posted depreciation journal cannot be reversed without a subledger correction');
 
 select set_config('test.second_run_id',(select run_id::text from public.create_fixed_asset_depreciation_run(
  '20000000-0000-4000-8000-000000000091','2026-03-01')),true);
