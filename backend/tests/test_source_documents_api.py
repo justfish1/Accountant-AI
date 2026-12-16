@@ -403,3 +403,33 @@ def test_submit_corrected_invoice_review_requires_meaningful_notes(monkeypatch):
         teardown_user()
     assert response.status_code == 422
     assert called is False
+
+
+def test_submit_corrected_invoice_review_requires_exact_field_provenance(monkeypatch):
+    setup_user(monkeypatch)
+    called = False
+
+    def fake_post(*args, **kwargs):
+        nonlocal called
+        called = True
+        return SimpleNamespace(status_code=200, json=lambda: [{"id": "review-1"}])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/source-documents/30000000-0000-4000-8000-000000000071/"
+            "invoice-extractions/40000000-0000-4000-8000-000000000071/reviews",
+            json={
+                "outcome": "corrected",
+                "reviewed_payload": {
+                    "status": "needs_review",
+                    "confidence": 0.95,
+                    "invoice_number": "INV-CORRECTED",
+                },
+                "reviewer_notes": "Compared to original invoice",
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 422
+    assert called is False
