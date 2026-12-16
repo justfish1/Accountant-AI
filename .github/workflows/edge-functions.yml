@@ -24,6 +24,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Run extraction contract tests
-        run: deno test supabase/functions/extract-invoice-document/validation.test.ts
+        run: deno test supabase/functions/extract-invoice-document/*.test.ts
       - name: Type-check extraction Edge Function
         run: deno check supabase/functions/extract-invoice-document/index.ts
