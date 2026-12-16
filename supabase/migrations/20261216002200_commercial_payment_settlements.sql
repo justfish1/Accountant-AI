@@ -344,7 +344,6 @@ begin
 end;
 $function$;
 
-revoke all on function private.set_cash_bank_account(uuid,uuid,uuid,boolean) from public,anon,authenticated;
 revoke all on function private.create_commercial_payment(uuid,uuid,uuid,text,text,date,text,numeric,uuid,jsonb,text,text) from public,anon,authenticated;
 revoke all on function private.approve_commercial_payment(uuid,uuid) from public,anon,authenticated;
 revoke all on function private.void_commercial_payment_draft(uuid,uuid,text) from public,anon,authenticated;
