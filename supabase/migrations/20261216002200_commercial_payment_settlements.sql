@@ -411,6 +411,20 @@ group by i.organization_id,i.company_id,i.id,i.partner_id,i.document_type,
   i.document_number,i.document_date,i.due_date,i.currency,i.total_amount;
 grant select on public.commercial_invoice_balances to authenticated;
 
+create or replace view public.commercial_invoice_aging
+with (security_invoker=true) as
+select b.organization_id,b.company_id,b.partner_id,b.document_type,b.currency,
+  count(*)::integer as invoice_count,
+  coalesce(sum(case when b.days_past_due=0 then b.outstanding_amount else 0 end),0)::numeric(20,4) as current_amount,
+  coalesce(sum(case when b.days_past_due between 1 and 30 then b.outstanding_amount else 0 end),0)::numeric(20,4) as overdue_1_30,
+  coalesce(sum(case when b.days_past_due between 31 and 60 then b.outstanding_amount else 0 end),0)::numeric(20,4) as overdue_31_60,
+  coalesce(sum(case when b.days_past_due between 61 and 90 then b.outstanding_amount else 0 end),0)::numeric(20,4) as overdue_61_90,
+  coalesce(sum(case when b.days_past_due>90 then b.outstanding_amount else 0 end),0)::numeric(20,4) as overdue_over_90,
+  coalesce(sum(b.outstanding_amount),0)::numeric(20,4) as total_outstanding
+from public.commercial_invoice_balances b
+group by b.organization_id,b.company_id,b.partner_id,b.document_type,b.currency;
+grant select on public.commercial_invoice_aging to authenticated;
+
 -- Explicitly mark cash/bank ledger accounts; asset classification alone is not sufficient.
 create or replace function private.set_cash_bank_account(
   p_organization_id uuid,p_company_id uuid,p_account_id uuid,p_enabled boolean
