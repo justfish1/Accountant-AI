@@ -84,7 +84,7 @@ export default function Dashboard({ email }: { email: string }) {
   function exportCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
     const cell = (value: string | number | null | undefined) => {
       let text = String(value ?? "");
-      if (/^\s*[=+\-@]/.test(text)) text = "'" + text;
+      if (["=", "+", "-", "@"].some(prefix => text.trimStart().startsWith(prefix))) text = "'" + text;
       return '"' + text.replace(/"/g, '""') + '"';
     };
     const csv = "\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n");
