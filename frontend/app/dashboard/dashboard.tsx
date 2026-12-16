@@ -93,6 +93,12 @@ export default function Dashboard({ email }: { email: string }) {
     return body;
   }
 
+  function statementAccountLabel(account: StatementAccount): string {
+    if (account.account_code === "CURRENT_EARNINGS") return "أرباح السنة المالية الحالية";
+    if (account.account_code === "PRIOR_PERIOD_EARNINGS") return "أرباح فترات سابقة غير مقفلة";
+    return account.account_name;
+  }
+
   function exportCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
     const cell = (value: string | number | null | undefined) => {
       let text = String(value ?? "");
@@ -872,7 +878,7 @@ export default function Dashboard({ email }: { email: string }) {
               <label>كما في تاريخ<input type="date" value={balanceDate} onChange={e => setBalanceDate(e.target.value)} required /></label>
               <button className="primary-button">عرض التقرير</button>
             </form>
-            {balanceReport && <><div className="report-results"><div><span>إجمالي الأصول</span><b>{balanceReport.total_assets}</b></div><div><span>إجمالي الالتزامات</span><b>{balanceReport.total_liabilities}</b></div><div><span>إجمالي حقوق الملكية</span><b>{balanceReport.total_equity}</b></div><div><span>الالتزامات وحقوق الملكية</span><b>{balanceReport.liabilities_and_equity}</b></div><div className="report-net"><span>فرق المعادلة المحاسبية</span><b>{balanceReport.balance_difference}</b></div></div>{balanceReport.accounts.length > 0 && <div className="account-table"><div className="account-table-head"><span>الكود</span><span>الحساب</span><span>القيمة</span></div>{balanceReport.accounts.map(account => <div className="account-table-row" key={account.account_id || account.account_code}><strong>{account.account_code}</strong><span>{account.account_name}</span><b>{account.amount}</b></div>)}</div>}<button type="button" className="outline-button" onClick={() => exportCsv("balance-sheet.csv", ["كود الحساب", "اسم الحساب", "النوع", "القيمة"], [...balanceReport.accounts.map(account => [account.account_code, account.account_name, account.account_type, account.amount]), ["", "إجمالي الأصول", "", balanceReport.total_assets], ["", "إجمالي الالتزامات", "", balanceReport.total_liabilities], ["", "إجمالي حقوق الملكية", "", balanceReport.total_equity], ["", "الالتزامات وحقوق الملكية", "", balanceReport.liabilities_and_equity], ["", "فرق المعادلة المحاسبية", "", balanceReport.balance_difference]])}>تصدير الميزانية CSV</button></>}
+            {balanceReport && <><div className="report-results"><div><span>إجمالي الأصول</span><b>{balanceReport.total_assets}</b></div><div><span>إجمالي الالتزامات</span><b>{balanceReport.total_liabilities}</b></div><div><span>إجمالي حقوق الملكية</span><b>{balanceReport.total_equity}</b></div><div><span>الالتزامات وحقوق الملكية</span><b>{balanceReport.liabilities_and_equity}</b></div><div className="report-net"><span>فرق المعادلة المحاسبية</span><b>{balanceReport.balance_difference}</b></div></div>{balanceReport.accounts.length > 0 && <div className="account-table"><div className="account-table-head"><span>الكود</span><span>الحساب</span><span>القيمة</span></div>{balanceReport.accounts.map(account => <div className="account-table-row" key={account.account_id || account.account_code}><strong>{account.account_code}</strong><span>{statementAccountLabel(account)}</span><b>{account.amount}</b></div>)}</div>}<button type="button" className="outline-button" onClick={() => exportCsv("balance-sheet.csv", ["كود الحساب", "اسم الحساب", "النوع", "القيمة"], [...balanceReport.accounts.map(account => [account.account_code, statementAccountLabel(account), account.account_type, account.amount]), ["", "إجمالي الأصول", "", balanceReport.total_assets], ["", "إجمالي الالتزامات", "", balanceReport.total_liabilities], ["", "إجمالي حقوق الملكية", "", balanceReport.total_equity], ["", "الالتزامات وحقوق الملكية", "", balanceReport.liabilities_and_equity], ["", "فرق المعادلة المحاسبية", "", balanceReport.balance_difference]])}>تصدير الميزانية CSV</button></>}
           </div>
         </div>
       </section>}
