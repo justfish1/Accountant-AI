@@ -270,7 +270,7 @@ def test_submit_invoice_extraction_review_uses_user_scoped_rpc(monkeypatch):
             "invoice-extractions/40000000-0000-4000-8000-000000000071/reviews",
             json={
                 "outcome": "corrected",
-                "reviewed_payload": {"status": "needs_review", "confidence": 0.95, "invoice_number": "INV-CORRECTED"},
+                "reviewed_payload": {"status": "needs_review", "confidence": 0.95, "invoice_number": "INV-CORRECTED", "review_metadata": {"method": "human_correction", "corrected_fields": ["invoice_number"]}},
                 "reviewer_notes": "Checked against the original invoice",
             },
         )
@@ -322,6 +322,39 @@ def test_submit_invoice_extraction_review_rejects_posting_status_before_database
             json={
                 "outcome": "corrected",
                 "reviewed_payload": {"status": "posted", "confidence": 0.95},
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 422
+    assert called is False
+
+
+def test_submit_invoice_extraction_review_rejects_invalid_corrected_invoice(monkeypatch):
+    setup_user(monkeypatch)
+    called = False
+
+    def fake_post(*args, **kwargs):
+        nonlocal called
+        called = True
+        return SimpleNamespace(status_code=200, json=lambda: [])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/source-documents/30000000-0000-4000-8000-000000000071/"
+            "invoice-extractions/40000000-0000-4000-8000-000000000071/reviews",
+            json={
+                "outcome": "corrected",
+                "reviewed_payload": {
+                    "status": "needs_review",
+                    "confidence": 0.95,
+                    "currency": "EGP1",
+                    "review_metadata": {
+                        "method": "human_correction",
+                        "corrected_fields": ["currency"],
+                    },
+                },
             },
         )
     finally:
