@@ -55,7 +55,8 @@
 - [x] Server-side Edge Function verifies uploader identity, reserved object path, 15 MiB size, PDF/JPEG/PNG signatures, and SHA-256; atomically finalizes status and audit event through a service-role-only RPC.
 - [x] Invalid uploads are deleted or quarantined; pending/rejected/quarantined objects are hidden by Storage read policy.
 - [x] Deno unit tests and Edge Function type-check in GitHub Actions.
-- [ ] Two-identity hosted Storage integration tests (upload/read/list/cross-tenant/overwrite denial).
+- [x] Hosted synthetic-identity Storage RLS checks: reserved-path upload allowed, unreserved-path upload denied, pending objects hidden, auditor payroll restriction enforced, accountant access verified, and outsider sees zero objects (all fixtures rolled back).
+- [ ] Full browser/API Storage integration tests for listing, signed downloads, cross-tenant access, and overwrite denial.
 - [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
 - [ ] OCR and extraction pipeline.
 - [x] Text-based AI journal proposal endpoint with evidence, confidence, account allowlisting, exact balancing, and mandatory human review; external provider remains disabled until explicitly configured and approved.
