@@ -209,6 +209,14 @@ export default function Dashboard({ email }: { email: string }) {
       const { data: verification, error: verificationError } = await createClient().functions
         .invoke("verify-source-document", { body: { document_id: intent.documentId } });
       if (verificationError) {
+        const status = (verificationError as unknown as { context?: { status?: number } }).context?.status;
+        if (status === 422) {
+          setPendingDocumentUpload(null);
+          setDocumentFile(null);
+          setDocumentInputKey(value => value + 1);
+          await loadCompanyData(selectedCompany, data.session.access_token);
+          throw new Error("الملف غير صالح وتم رفضه. جرّب ملف PDF أو JPG أو PNG سليم.");
+        }
         throw new Error("تم رفع الملف، لكن التحقق لم يكتمل. اضغط إعادة المحاولة لإكمال التحقق.");
       }
       if (verification?.status !== "uploaded") {
@@ -229,7 +237,15 @@ export default function Dashboard({ email }: { email: string }) {
     try {
       const { data, error: verificationError } = await createClient().functions
         .invoke("verify-source-document", { body: { document_id: documentId } });
-      if (verificationError) throw new Error("لم يكتمل التحقق. إذا لم يكن الملف قد رُفع بعد، أعد اختياره من نموذج الرفع.");
+      if (verificationError) {
+        const status = (verificationError as unknown as { context?: { status?: number } }).context?.status;
+        if (status === 422) {
+          const { data: session } = await createClient().auth.getSession();
+          if (session.session) await loadCompanyData(selectedCompany, session.session.access_token);
+          throw new Error("الملف غير صالح وتم رفضه.");
+        }
+        throw new Error("لم يكتمل التحقق. إذا لم يكن الملف قد رُفع بعد، أعد اختياره من نموذج الرفع.");
+      }
       if (data?.status !== "uploaded") throw new Error("لم يتم اعتماد حالة المستند بعد.");
       const { data: session } = await createClient().auth.getSession();
       if (session.session) await loadCompanyData(selectedCompany, session.session.access_token);
