@@ -2805,7 +2805,7 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_adjustments",
-            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,created_at,approved_at,posted_at,inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
+            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,journal_entry_id,created_at,approved_at,posted_at,inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity,unit_cost)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
             headers=_supabase_headers(user), timeout=10.0,
         )
     except httpx.RequestError as exc:
@@ -2816,6 +2816,25 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid inventory adjustment response")
     return {"inventory_adjustments": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/inventory-valuation", tags=["inventory"])
+def list_inventory_valuation(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_valuation",
+            params={"select": "organization_id,company_id,warehouse_id,item_id,quantity_on_hand,inventory_value,weighted_average_unit_cost", "company_id": f"eq.{company_id}", "order": "warehouse_id.asc,item_id.asc", "limit": "2000"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory valuation service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve inventory valuation")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid inventory valuation response")
+    return {"inventory_valuation": rows}
 
 
 @app.get("/v1/companies/{company_id}/inventory-on-hand", tags=["inventory"])
