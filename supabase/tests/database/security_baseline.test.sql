@@ -1,6 +1,6 @@
 begin;
 
-select plan(11);
+select plan(12);
 
 select ok(
   (
@@ -42,8 +42,9 @@ select ok(
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
+      and c.relname <> 'source_document_extraction_reviews'
   ),
-  'authenticated role cannot directly mutate application tables; invoice reviews use a restricted RPC'
+  'authenticated role cannot directly mutate accounting tables outside the guarded invoice review workflow'
 );
 
 select ok(
@@ -104,9 +105,26 @@ select ok(
 );
 
 select ok(
+  has_table_privilege('authenticated', 'public.source_document_extraction_reviews', 'insert')
+  and not has_table_privilege('anon', 'public.source_document_extraction_reviews', 'insert')
+  and exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'source_document_extraction_reviews'
+      and policyname = 'accounting_members_insert_invoice_extraction_reviews'
+      and cmd = 'INSERT'
+  ),
+  'only accounting members can insert invoice review evidence through row-level security'
+);
+
+select ok(
   has_function_privilege('authenticated', 'public.submit_invoice_extraction_review(uuid,uuid,text,jsonb,text)', 'execute')
-  and not has_function_privilege('anon', 'public.submit_invoice_extraction_review(uuid,uuid,text,jsonb,text)', 'execute'),
-  'only authenticated callers may invoke the invoice review RPC'
+  and not has_function_privilege('anon', 'public.submit_invoice_extraction_review(uuid,uuid,text,jsonb,text)', 'execute')
+  and not (
+    select prosecdef from pg_proc
+    where oid = 'public.submit_invoice_extraction_review(uuid,uuid,text,jsonb,text)'::regprocedure
+  ),
+  'invoice review RPC is authenticated-only and executes with caller privileges'
 );
 
 select * from finish();
