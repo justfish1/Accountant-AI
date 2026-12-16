@@ -34,6 +34,8 @@ jobs:
         uses: supabase/setup-cli@v3
         with:
           version: v2.stable
+      - name: Clean up any stale local Supabase stack
+        run: supabase stop --no-backup || true
       - name: Start local Supabase stack
         run: supabase start --exclude rest,realtime,functions,studio,mail,analytics,pooler
       - name: Apply all migrations to a clean database
