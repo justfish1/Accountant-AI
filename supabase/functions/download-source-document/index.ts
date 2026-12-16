@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
       `${baseUrl}/storage/v1/object/sign/${BUCKET}/${encodedPath}`,
       {
         method: "POST",
-        headers: { apikey: secretKey, "Content-Type": "application/json" },
+        headers: { apikey: secretKey, Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ expiresIn: URL_TTL_SECONDS }),
       },
     );
