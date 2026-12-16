@@ -17,7 +17,7 @@ type SourceDocument = { id: string; uploaded_by: string; original_filename: stri
 type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
 type AIJournalProposal = { status: "proposal" | "needs_input"; summary: string; assumptions: string[]; warnings: string[]; confidence: number; lines: AIJournalProposalLine[]; total_debit: string; total_credit: string; human_review_required: boolean; execution_performed: boolean; notice?: string };
-type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; uploaded: boolean };
+type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; fileName: string; byteSize: number; lastModified: number; uploaded: boolean };
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -219,6 +219,9 @@ export default function Dashboard({ email }: { email: string }) {
           bucket: metadata.storage_bucket,
           path: metadata.storage_path,
           mediaType,
+          fileName: documentFile!.name,
+          byteSize: documentFile!.size,
+          lastModified: documentFile!.lastModified,
           uploaded: false,
         };
         setPendingDocumentUpload(intent);
@@ -753,7 +756,7 @@ export default function Dashboard({ email }: { email: string }) {
           {canManageAccounting && <form className="company-panel account-create" onSubmit={uploadSourceDocument}>
             <h3>رفع مستند جديد</h3>
             <label>الملف
-              <input key={documentInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e => { setDocumentFile(e.target.files?.[0] || null); setPendingDocumentUpload(null); }} required={!pendingDocumentUpload} />
+              <input key={documentInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e => { const file = e.target.files?.[0] || null; setDocumentFile(file); setPendingDocumentUpload(current => current && file && current.fileName === file.name && current.byteSize === file.size && current.lastModified === file.lastModified && current.mediaType === documentMediaType(file) ? current : null); }} required={!pendingDocumentUpload?.uploaded} />
             </label>
             <label>تصنيف المستند
               <select value={documentCategory} disabled={Boolean(pendingDocumentUpload)} onChange={e => setDocumentCategory(e.target.value)}>
