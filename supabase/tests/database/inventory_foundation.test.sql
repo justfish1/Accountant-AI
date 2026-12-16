@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(14);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -65,12 +65,22 @@ select is((select quantity_on_hand from public.inventory_on_hand
  and item_id=current_setting('test.item_id')::uuid),10::numeric,
  'on-hand quantity includes posted receipts only');
 
-select throws_ok(
- $$select * from public.create_inventory_adjustment(
+select set_config('test.issue_adjustment_id',(select adjustment_id::text from public.create_inventory_adjustment(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  current_setting('test.warehouse_id')::uuid,'ADJ-002','2026-06-02','Attempt to issue more stock than available',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-  'item_id',current_setting('test.item_id'),'movement_type','issue','quantity','11')))$$,
+  'item_id',current_setting('test.item_id'),'movement_type','issue','quantity','11')))),true);
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_adjustment_id')::uuid),'draft',
+ 'outbound quantity is captured in a draft before stock validation at posting');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select is((select status from public.approve_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)),'approved',
+ 'separate approver can approve outbound adjustment');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select throws_ok(
+ $select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)$,
  '22023','Insufficient on-hand quantity for inventory issue',
  'posting an issue beyond available stock is rejected');
 
