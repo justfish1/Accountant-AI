@@ -309,6 +309,29 @@ export default function Dashboard({ email }: { email: string }) {
     } finally { setDocumentLoading(false); }
   }
 
+  async function runInvoiceExtraction(documentId: string) {
+    setInvoiceExtractionLoading(documentId); setError("");
+    try {
+      const { data, error: extractionError } = await createClient().functions
+        .invoke("extract-invoice-document", { body: { document_id: documentId } });
+      if (extractionError) {
+        const message = typeof data?.error === "string" ? data.error : extractionError.message;
+        throw new Error(message || "تعذر تشغيل استخراج الفاتورة.");
+      }
+      if (data?.human_review_required !== true || !data?.extraction) {
+        throw new Error("لم يتم تأكيد حفظ نتيجة الاستخراج للمراجعة.");
+      }
+      setInvoiceExtractions(current => ({
+        ...current,
+        [documentId]: [data.extraction as InvoiceExtractionRecord, ...(current[documentId] || [])],
+      }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تشغيل استخراج الفاتورة.");
+    } finally {
+      setInvoiceExtractionLoading("");
+    }
+  }
+
   async function loadInvoiceExtractions(documentId: string) {
     setInvoiceExtractionLoading(documentId); setError("");
     try {
@@ -993,7 +1016,8 @@ export default function Dashboard({ email }: { email: string }) {
                 <small>{document.status === "pending_upload" ? "بانتظار التحقق" : document.status === "uploaded" ? "تم التحقق من الملف" : document.status === "quarantined" ? "معزول" : document.status === "rejected" ? "مرفوض" : document.status === "processing" ? "قيد المعالجة" : document.status === "processed" ? "تمت المعالجة" : "مؤرشف"}
                   {document.status === "pending_upload" && document.uploaded_by === currentUserId && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void retryDocumentVerification(document.id)}>إعادة التحقق</button>}
                   {["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void downloadSourceDocument(document)}>تنزيل</button>}
-                  {document.category === "invoice" && ["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void loadInvoiceExtractions(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ تحميل النتائج..." : "نتائج استخراج الفاتورة"}</button>}
+                  {document.category === "invoice" && document.status === "uploaded" && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void runInvoiceExtraction(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ استخراج الفاتورة..." : "استخراج الفاتورة بالذكاء الاصطناعي"}</button>}
+                  {document.category === "invoice" && ["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void loadInvoiceExtractions(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ تحميل النتائج..." : "عرض نتائج الاستخراج"}</button>}
                   {invoiceExtractions[document.id]?.map(extraction => <span className="field-hint" key={extraction.id}>محاولة {extraction.attempt_number} · {extraction.extraction_payload.status === "needs_review" ? "تحتاج مراجعة بشرية" : "حالة غير معروفة"} · رقم الفاتورة: {extraction.extraction_payload.invoice_number || "غير محدد"} · الإجمالي: {extraction.extraction_payload.grand_total ?? "غير محدد"} {extraction.extraction_payload.currency || ""}</span>)}
                 </small>
               </div>)}
