@@ -15,6 +15,10 @@ create table if not exists public.source_document_extractions (
   extraction_payload jsonb not null
     check (jsonb_typeof(extraction_payload) = 'object')
     check (extraction_payload ->> 'status' = 'needs_review')
+    check (
+      jsonb_typeof(extraction_payload -> 'confidence') = 'number'
+      and (extraction_payload ->> 'confidence')::numeric = confidence
+    )
     check (pg_column_size(extraction_payload) <= 2097152),
   created_at timestamptz not null default now(),
   unique (organization_id, company_id, source_document_id, attempt_number),
