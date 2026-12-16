@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { MAX_BYTES, sha256Hex, validateDocumentBytes } from "./verification.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,7 +14,6 @@ const json = (body: Record<string, unknown>, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-const MAX_BYTES = 15 * 1024 * 1024;
 const BUCKET = "accounting-documents";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -29,36 +29,6 @@ type SourceDocument = {
   storage_bucket: string;
   storage_path: string;
 };
-
-function signatureMatches(bytes: Uint8Array, mediaType: string): boolean {
-  if (mediaType === "application/pdf") {
-    if (bytes.length < 10) return false;
-    const header = new TextDecoder().decode(bytes.subarray(0, 5));
-    const tail = new TextDecoder().decode(bytes.subarray(Math.max(0, bytes.length - 1024)));
-    return header === "%PDF-" && tail.includes("%%EOF");
-  }
-
-  if (mediaType === "image/jpeg") {
-    return bytes.length >= 4 &&
-      bytes[0] === 0xff && bytes[1] === 0xd8 &&
-      bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
-  }
-
-  if (mediaType === "image/png") {
-    const pngHeader = [137, 80, 78, 71, 13, 10, 26, 10];
-    const pngEnd = [73, 69, 78, 68, 174, 66, 96, 130];
-    return bytes.length >= 20 &&
-      pngHeader.every((value, index) => bytes[index] === value) &&
-      pngEnd.every((value, index) => bytes[bytes.length - 8 + index] === value);
-  }
-
-  return false;
-}
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
-}
 
 function storageObjectUrl(baseUrl: string, path: string, authenticatedDownload = false): string {
   const encodedPath = path.split("/").map(encodeURIComponent).join("/");
@@ -160,10 +130,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Stored file could not be read" }, 502);
   }
 
-  let rejectionReason: string | null = null;
-  if (bytes.byteLength < 1 || bytes.byteLength > MAX_BYTES) rejectionReason = "file_size_out_of_range";
-  else if (bytes.byteLength !== Number(document.byte_size)) rejectionReason = "file_size_mismatch";
-  else if (!signatureMatches(bytes, document.declared_media_type)) rejectionReason = "file_signature_mismatch";
+  const rejectionReason = validateDocumentBytes(bytes, document.declared_media_type, Number(document.byte_size));
 
   if (rejectionReason) {
     let finalStatus = "quarantined";
