@@ -67,6 +67,18 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select * from public.post_journal_entry('20000000-0000-4000-8000-000000000081',current_setting('test.actual_journal_id')::uuid);
 
+select set_config('test.unposted_journal_id',(select entry_id::text from public.create_journal_draft(
+ '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
+ '25000000-0000-4000-8000-000000000081','2026-01-20','Approved but unposted revenue',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000083','debit','1000','credit','0','description','Unposted cash'),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000081','debit','0','credit','1000','description','Unposted revenue')))),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000081',current_setting('test.unposted_journal_id')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+
 select is((select count(*)::integer from public.budget_vs_actual where budget_id=current_setting('test.budget_id')::uuid),2,
  'approved budget report includes both budget lines');
 select is((select actual_amount from public.budget_vs_actual where budget_id=current_setting('test.budget_id')::uuid
