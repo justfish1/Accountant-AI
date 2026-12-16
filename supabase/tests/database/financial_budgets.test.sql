@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(15);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -117,6 +117,10 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000083'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000083","role":"authenticated"}',true);
 select is((select count(*)::integer from public.financial_budgets),0,
  'a member of another tenant cannot read budgets');
+select is((select count(*)::integer from public.financial_budget_lines),0,
+ 'a member of another tenant cannot read budget lines');
+select is((select count(*)::integer from public.budget_vs_actual),0,
+ 'a member of another tenant cannot read budget actuals');
 select throws_ok(
  $$select * from public.create_financial_budget(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
