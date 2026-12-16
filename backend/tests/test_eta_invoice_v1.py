@@ -90,3 +90,10 @@ def test_rejects_unknown_fields_instead_of_silently_sending_them():
     source["issuer"]["registrationNumber"] = "wrong-field"
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         build_eta_invoice_v1_document(source)
+
+
+def test_receiver_address_rejects_issuer_branch_code():
+    source = source_document()
+    source["receiver"]["address"]["branchId"] = "0002"
+    with pytest.raises(ValidationError, match="receiver address"):
+        build_eta_invoice_v1_document(source)
