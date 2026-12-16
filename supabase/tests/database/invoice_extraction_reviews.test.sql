@@ -44,14 +44,14 @@ set local role authenticated;
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
 
-insert into public.source_document_extraction_reviews (
- organization_id, company_id, source_document_id, extraction_id,
- outcome, reviewed_payload, reviewer_notes
-)
-select e.organization_id, e.company_id, e.source_document_id, e.id,
- 'accepted', e.extraction_payload, 'Checked against source invoice'
-from public.source_document_extractions e
-where e.source_document_id = '30000000-0000-4000-8000-000000000071';
+select * from public.submit_invoice_extraction_review(
+ (select id from public.source_document_extractions
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ 'accepted',
+ (select extraction_payload from public.source_document_extractions
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ 'Checked against source invoice'
+);
 
 select is(
  (select count(*)::integer from public.audit_events
@@ -69,13 +69,11 @@ select is(
 );
 
 select throws_ok(
- $sql$insert into public.source_document_extraction_reviews (
-  organization_id, company_id, source_document_id, extraction_id,
-  outcome, reviewed_payload
- ) select organization_id, company_id, source_document_id, id,
-  'accepted', '{"status":"needs_review","tampered":true}'::jsonb
- from public.source_document_extractions
- where source_document_id = '30000000-0000-4000-8000-000000000071'$sql$,
+ $sql$select * from public.submit_invoice_extraction_review(
+  (select id from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  'accepted', '{"status":"needs_review","tampered":true}'::jsonb, 'tampered'
+)$sql$,
  '23514',
  'Accepted review must preserve the original extraction payload',
  'accepted review cannot silently change the original OCR result'
