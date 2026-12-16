@@ -108,7 +108,7 @@ begin
   if v_role is null or v_role not in ('owner','admin','accountant') then
     raise exception using errcode='42501',message='Accounting member access required';
   end if;
-  if p_payment_type not in ('customer_receipt','supplier_payment') then
+  if p_payment_type is null or p_payment_type not in ('customer_receipt','supplier_payment') then
     raise exception using errcode='22023',message='Unsupported payment type';
   end if;
   v_expected_type:=case when p_payment_type='customer_receipt' then 'sales_invoice' else 'purchase_bill' end;
@@ -121,7 +121,7 @@ begin
   end if;
   if v_number is null or length(v_number) not between 1 and 80
     or p_payment_date is null or p_amount is null or p_amount<=0
-    or p_amount<>round(p_amount,4) or v_currency<>v_partner.currency then
+    or p_amount<>round(p_amount,4) or v_currency is null or v_currency<>v_partner.currency then
     raise exception using errcode='22023',message='Invalid payment number, date, amount or currency';
   end if;
   select a.account_type into v_cash_type from public.accounts a
@@ -158,12 +158,6 @@ begin
     if v_alloc is null or v_alloc<=0 or v_alloc<>round(v_alloc,4) then
       raise exception using errcode='22023',message='Allocation amount must be positive with at most 4 decimals';
     end if;
-    if exists(select 1 from public.commercial_payment_allocations a
-      join public.commercial_payments p on p.id=a.payment_id and p.company_id=a.company_id
-      where a.company_id=p_company_id and a.invoice_id=v_invoice_id
-        and p.status<>'voided') then
-      null;
-    end if;
     if (select count(*) from pg_catalog.jsonb_array_elements(p_allocations) x
       where x.value->>'invoice_id'=v_invoice_id::text)>1 then
       raise exception using errcode='22023',message='Duplicate invoice allocation is not allowed';
@@ -175,7 +169,7 @@ begin
         and i.currency=v_currency and i.status='journal_draft_created' and je.status='posted') then
       raise exception using errcode='22023',message='Only posted invoices for this partner and currency can be settled';
     end if;
-    select i.total_amount-coalesce(sum(a.amount),0) into v_outstanding
+    select i.total_amount-coalesce(sum(case when p.id is not null then a.amount else 0 end),0) into v_outstanding
       from public.commercial_invoices i
       left join public.commercial_payment_allocations a
         on a.invoice_id=i.id and a.company_id=i.company_id
