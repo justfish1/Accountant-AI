@@ -12,7 +12,7 @@ values ('10000000-0000-4000-8000-000000000071', 'Synthetic Journal Workflow Tena
 
 insert into public.organization_members (organization_id, user_id, role)
 values
-  ('10000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000071', 'accountant'),
+  ('10000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000071', 'owner'),
   ('10000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000072', 'approver');
 
 insert into public.companies (id, organization_id, legal_name, country_code, base_currency, fiscal_year_start_month)
@@ -122,7 +122,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 select is(
   (select status from public.post_journal_entry('20000000-0000-4000-8000-000000000071', (select entry_id from journal_workflow_test_ids))),
   'posted',
-  'accountant can post an independently approved balanced journal'
+  'owner can post an independently approved balanced journal'
 );
 
 set local role service_role;
