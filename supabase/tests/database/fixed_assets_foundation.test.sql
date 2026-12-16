@@ -42,7 +42,7 @@ select set_config('test.asset_id',(select asset_id::text from public.create_fixe
 select is((select status from public.fixed_assets where id=current_setting('test.asset_id')::uuid),'draft',
  'new fixed asset starts as a draft');
 select throws_ok(
- $$$select * from public.approve_fixed_asset('20000000-0000-4000-8000-000000000081',current_setting('test.asset_id')::uuid)$$,
+ $$select * from public.approve_fixed_asset('20000000-0000-4000-8000-000000000081',current_setting('test.asset_id')::uuid)$$,
  '42501','Fixed asset creator cannot approve their own asset',
  'fixed asset creator cannot self-approve');
 
@@ -65,7 +65,7 @@ select is((select accumulated_depreciation from public.fixed_assets where id=cur
  'draft depreciation does not change the asset book balance');
 
 select throws_ok(
- $$$select * from public.approve_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
+ $$select * from public.approve_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
  '42501','Depreciation run creator cannot approve their own run',
  'depreciation run creator cannot self-approve');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
@@ -119,13 +119,13 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 
 select throws_ok(
- $$$select * from public.create_fixed_asset_depreciation_run(
+ $$select * from public.create_fixed_asset_depreciation_run(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  '25000000-0000-4000-8000-000000000081','DEP-DUP','2026-12-31')$$,
  '23505',null,
  'only one depreciation run can be recorded for an accounting period');
 select throws_ok(
- $$$select * from public.create_fixed_asset_depreciation_run(
+ $$select * from public.create_fixed_asset_depreciation_run(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  '25000000-0000-4000-8000-000000000082','DEP-CLOSED','2027-12-31')$$,
  '22023','Depreciation date must be within an open accounting period',
