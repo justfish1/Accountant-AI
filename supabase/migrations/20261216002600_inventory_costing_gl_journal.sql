@@ -143,7 +143,7 @@ begin
  returning id into v_id;
  for v_line in select value from pg_catalog.jsonb_array_elements(p_lines) loop
   begin
-   v_item:=(v_line->>'item_id')::uuid; v_type:=v_line->>'movement_type'; v_qty:=(v_line->>'quantity')::numeric;
+   v_item:=(v_line.data->>'item_id')::uuid; v_type:=v_line->>'movement_type'; v_qty:=(v_line.data->>'quantity')::numeric;
    v_cost:=nullif(v_line->>'unit_cost','')::numeric;
   exception when others then raise exception using errcode='22023',message='Invalid inventory line'; end;
   if v_type not in ('receipt','issue') or v_qty<=0 or v_qty<>round(v_qty,4)
@@ -238,12 +238,12 @@ begin
  if v_n=0 then raise exception using errcode='22023',message='Inventory adjustment has no lines'; end if;
  select j.entry_id into v_journal from private.create_journal_draft(
   v_org,p_company_id,v_period,v_date,'Inventory adjustment '||v_number,v_lines) j;
- for v_line in select value from pg_catalog.jsonb_array_elements(v_costs) loop
+ for v_line in select value as data from pg_catalog.jsonb_array_elements(v_costs) loop
   insert into public.inventory_cost_allocations(organization_id,company_id,adjustment_id,adjustment_line_id,
    item_id,warehouse_id,movement_type,quantity,unit_cost,extended_cost,journal_entry_id)
-  values(v_org,p_company_id,p_adjustment_id,(v_line->>'line_id')::uuid,(v_line->>'item_id')::uuid,
-   v_warehouse,v_line->>'movement_type',(v_line->>'quantity')::numeric,(v_line->>'unit_cost')::numeric,
-   (v_line->>'extended_cost')::numeric,v_journal);
+  values(v_org,p_company_id,p_adjustment_id,(v_line.data->>'line_id')::uuid,(v_line.data->>'item_id')::uuid,
+   v_warehouse,v_line->>'movement_type',(v_line.data->>'quantity')::numeric,(v_line.data->>'unit_cost')::numeric,
+   (v_line.data->>'extended_cost')::numeric,v_journal);
  end loop;
  update public.inventory_adjustments set journal_entry_id=v_journal where id=p_adjustment_id and company_id=p_company_id;
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
