@@ -183,6 +183,17 @@ def test_list_invoice_extractions_uses_user_token_and_requires_review(monkeypatc
     def fake_get(url, **kwargs):
         captured["url"] = url
         captured.update(kwargs)
+        if url.endswith("/rest/v1/source_document_extraction_reviews"):
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: [{
+                    "id": "review-1",
+                    "extraction_id": "extraction-1",
+                    "outcome": "accepted",
+                    "review_number": 1,
+                    "reviewed_payload": {"status": "needs_review"},
+                }],
+            )
         return SimpleNamespace(
             status_code=200,
             json=lambda: [{
@@ -205,7 +216,8 @@ def test_list_invoice_extractions_uses_user_token_and_requires_review(monkeypatc
     assert response.status_code == 200
     assert response.json()["human_review_required"] is True
     assert response.json()["invoice_extractions"][0]["extraction_payload"]["status"] == "needs_review"
-    assert captured["url"].endswith("/rest/v1/source_document_extractions")
+    assert response.json()["invoice_reviews"][0]["outcome"] == "accepted"
+    assert captured["url"].endswith("/rest/v1/source_document_extraction_reviews")
     assert captured["params"]["source_document_id"] == "eq.30000000-0000-4000-8000-000000000001"
     assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
     assert "service_role" not in captured["headers"]["apikey"]
