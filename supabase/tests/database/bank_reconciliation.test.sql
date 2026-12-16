@@ -25,27 +25,30 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
 
 -- Build posted bank movements through the real journal workflow; posted journal lines are immutable.
-select set_config('test.entry_one',(select entry_id::text from public.create_journal_draft(
+select set_config('test.entry_one',created.entry_id::text,true)
+from public.create_journal_draft(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  '25000000-0000-4000-8000-000000000071','2026-06-02','Bank receipt 25',
  pg_catalog.jsonb_build_array(
   pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',25,'credit',0),
   pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',25)
- ))),true);
-select set_config('test.entry_two',(select entry_id::text from public.create_journal_draft(
+ )) as created;
+select set_config('test.entry_two',created.entry_id::text,true)
+from public.create_journal_draft(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  '25000000-0000-4000-8000-000000000071','2026-06-03','Bank receipt 10',
  pg_catalog.jsonb_build_array(
   pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',10,'credit',0),
   pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',10)
- ))),true);
-select set_config('test.entry_three',(select entry_id::text from public.create_journal_draft(
+ )) as created;
+select set_config('test.entry_three',created.entry_id::text,true)
+from public.create_journal_draft(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  '25000000-0000-4000-8000-000000000071','2026-06-04','Bank receipt 5',
  pg_catalog.jsonb_build_array(
   pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',5,'credit',0),
   pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',5)
- ))),true);
+ )) as created;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000074',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000074","role":"authenticated"}',true);
 select public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_one')::uuid);
