@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from math import isfinite
 from typing import Any, Literal
@@ -276,8 +276,8 @@ class CreateFinancialBudgetRequest(BaseModel):
     def validate_budget_period_and_lines(self):
         if self.starts_on > self.ends_on or self.starts_on.day != 1:
             raise ValueError("Budget must start on the first day of a month")
-        next_month = self.ends_on.replace(day=28) + __import__("datetime").timedelta(days=4)
-        month_end = next_month.replace(day=1) - __import__("datetime").timedelta(days=1)
+        next_month = self.ends_on.replace(day=28) + timedelta(days=4)
+        month_end = next_month.replace(day=1) - timedelta(days=1)
         if self.ends_on != month_end:
             raise ValueError("Budget must end on the last day of a month")
         months = (self.ends_on.year - self.starts_on.year) * 12 + self.ends_on.month - self.starts_on.month + 1
