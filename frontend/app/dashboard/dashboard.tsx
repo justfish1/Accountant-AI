@@ -755,7 +755,10 @@ export default function Dashboard({ email }: { email: string }) {
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
-      const sourceText = JSON.stringify(reviewedPayload);
+      const accountingPayload = Object.fromEntries(
+        Object.entries(reviewedPayload).filter(([key]) => key !== "review_metadata"),
+      );
+      const sourceText = JSON.stringify(accountingPayload);
       if (sourceText.length < 20 || sourceText.length > 8000) {
         throw new Error("بيانات الاستخراج خارج النطاق المسموح لإنشاء اقتراح قيد.");
       }
