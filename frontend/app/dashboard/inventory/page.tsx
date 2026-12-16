@@ -116,6 +116,9 @@ export default function InventoryPage() {
   useEffect(() => {
     setItemId("");
     setWarehouseId("");
+    setInventoryAssetAccountId("");
+    setCogsAccountId("");
+    setReceiptClearingAccountId("");
   }, [companyId]);
 
   useEffect(() => {
