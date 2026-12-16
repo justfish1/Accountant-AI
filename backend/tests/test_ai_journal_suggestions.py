@@ -376,7 +376,7 @@ def test_ai_financial_analysis_returns_only_server_computed_metrics_and_read_onl
     )
     monkeypatch.setattr("app.main.get_settings", lambda: settings)
     get_responses = [
-        [{"organization_id": "org-1"}],
+        [{"organization_id": "org-1", "base_currency": "EGP"}],
         [{"role": "viewer"}],
     ]
     post_responses = [
@@ -430,6 +430,7 @@ def test_ai_financial_analysis_returns_only_server_computed_metrics_and_read_onl
 
     assert response.status_code == 200
     body = response.json()
+    assert body["currency"] == "EGP"
     assert body["metrics"]["total_revenue"] == "1000"
     assert body["metrics"]["total_expenses"] == "750"
     assert body["metrics"]["net_income"] == "250"
