@@ -74,10 +74,21 @@ begin
         c.fiscal_year_start_month,
         1
       ) and p_as_of_date
+  ), prior_period_earnings as (
+    select (
+      coalesce(sum(case when balances.account_type='revenue' then balances.amount
+        when balances.account_type='expense' then -balances.amount else 0 end),0)
+      - current_earnings.amount
+    )::numeric as amount
+    from balances
+    cross join current_earnings
   )
   select b.id,b.code,b.name,b.account_type,b.amount
     from balances b
     where b.account_type in ('asset','liability','equity') and b.amount<>0
+  union all
+  select null::uuid,'PRIOR_PERIOD_EARNINGS'::text,'Prior-period earnings (unclosed)'::text,'equity'::text,ppe.amount
+    from prior_period_earnings ppe where ppe.amount<>0
   union all
   select null::uuid,'CURRENT_EARNINGS'::text,'Current earnings'::text,'equity'::text,ce.amount
     from current_earnings ce where ce.amount<>0
