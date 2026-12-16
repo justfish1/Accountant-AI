@@ -7,7 +7,7 @@ from uuid import UUID
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.core.config import get_settings
 from app.core.security import get_current_user
@@ -18,6 +18,7 @@ from app.agents.audit_controls import detect_possible_duplicate_journals
 from app.agents.journal_suggestions import (FinancialAnalysisValidationError, JournalProposalValidationError, validate_financial_analysis, validate_journal_proposal)
 from app.agents.provider import AIProviderError, AIProviderNotConfigured, generate_json
 from app.documents.contracts import DocumentUploadIntent
+from app.documents.extraction import InvoiceExtraction
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
@@ -60,16 +61,38 @@ class InvoiceExtractionReviewRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_reviewed_invoice(self):
-        if self.reviewed_payload.get("status") != "needs_review":
-            raise ValueError("Reviewed invoice must remain pending human review")
-        confidence = self.reviewed_payload.get("confidence")
+        payload = dict(self.reviewed_payload)
+        review_metadata = payload.pop("review_metadata", None)
+        if self.outcome == "corrected":
+            allowed_fields = {
+                "supplier_name", "invoice_number", "issue_date", "due_date",
+                "grand_total", "currency", "tax_total",
+            }
+            if (
+                not isinstance(review_metadata, dict)
+                or review_metadata.get("method") != "human_correction"
+                or not isinstance(review_metadata.get("corrected_fields"), list)
+                or not review_metadata["corrected_fields"]
+                or any(field not in allowed_fields for field in review_metadata["corrected_fields"])
+                or len(set(review_metadata["corrected_fields"])) != len(review_metadata["corrected_fields"])
+            ):
+                raise ValueError("Corrected invoice must include valid field-level review provenance")
+        elif review_metadata is not None:
+            raise ValueError("Review provenance metadata is only valid for corrected invoices")
+
+        confidence = payload.get("confidence")
         if (
             isinstance(confidence, bool)
             or not isinstance(confidence, (int, float))
             or not isfinite(confidence)
             or not 0 <= confidence <= 1
+            or payload.get("status") != "needs_review"
         ):
-            raise ValueError("Reviewed invoice must preserve a valid extraction confidence")
+            raise ValueError("Reviewed invoice must preserve a valid review-only extraction confidence")
+        try:
+            InvoiceExtraction.model_validate(payload)
+        except ValidationError as exc:
+            raise ValueError("Reviewed invoice fields do not match the strict invoice extraction contract") from exc
         return self
 
 
