@@ -40,3 +40,9 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes.slice().buffer as ArrayBuffer);
   return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
 }
+
+export function hasAccountingMembership(rows: unknown): boolean {
+  if (!Array.isArray(rows) || rows.length !== 1) return false;
+  const role = (rows[0] as { role?: unknown } | null)?.role;
+  return role === "owner" || role === "admin" || role === "accountant";
+}
