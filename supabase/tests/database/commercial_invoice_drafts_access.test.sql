@@ -109,7 +109,7 @@ select throws_ok(
  '10000000-0000-4000-8000-000000000021','20000000-0000-4000-8000-000000000021',
  '40000000-0000-4000-8000-000000000021','sales_invoice','INV-001','2026-12-04',null,'EGP',
  '[{"account_id":"30000000-0000-4000-8000-000000000021","description":"Duplicate number","quantity":"1","unit_price":"10","line_total":"10"}]'::jsonb
- )$$,'23505','duplicate key value violates unique constraint "commercial_invoices_company_id_document_type_document_number_key"',
+ )$$,'23505','duplicate key value violates unique constraint "commercial_invoices_company_id_document_type_document_numbe_key"',
  'duplicate invoice number within a company and document type is rejected'
 );
 select is(
