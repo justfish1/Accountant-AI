@@ -2,7 +2,7 @@
 
 ## Current implementation boundary
 
-The backend contains transport-independent Pydantic contracts for the ETA eInvoicing submission acknowledgement and later submission-status response. The contracts preserve the distinction between:
+The backend contains transport-independent Pydantic contracts for ETA eInvoicing submission acknowledgements and later submission-status responses. The contracts preserve the distinction between:
 
 - HTTP `202` submission acknowledgement: the submission was accepted for further processing.
 - Submission processing status: `in progress`, `valid`, `partially valid`, or `invalid`.
@@ -10,11 +10,14 @@ The backend contains transport-independent Pydantic contracts for the ETA eInvoi
 
 The contracts validate ETA identifiers and preserve the mapping between the ERP `internalId` and the authority-assigned document UUID. They reject duplicate internal IDs in a response page and reject treating HTTP `200` as the submission acknowledgement.
 
+The document-type catalogue foundation models ETA document types and their version metadata, selects a published version active at a timezone-aware instant, and safely decodes the authority-provided Base64 JSON Schema. It does not hard-code a document schema or claim to validate a complete invoice against JSON Schema yet. A live implementation must retrieve the current catalogue and version schema from ETA, persist the exact type/version used for each submission, and validate the generated document against that retrieved schema before signing.
+
 ## Not implemented
 
 This is not a live ETA integration. The application does not currently:
 
 - Construct a complete ETA invoice/credit-note/debit-note document from the accounting subledger.
+- Validate generated documents with a complete JSON Schema validator against the retrieved ETA schema.
 - Implement the ETA canonicalization and CADES-BES signature process.
 - Load or manage an eSeal X.509 certificate or taxpayer-system credentials.
 - Call the ETA submission API or poll submission status.
@@ -25,6 +28,9 @@ No taxpayer credentials, certificates, or private keys belong in source control,
 
 ## Official protocol references
 
+- [ETA Get Document Types](https://sdk.invoicing.eta.gov.eg/api/02-get-document-types/): discover available document types and their version summaries.
+- [ETA Get Document Type Version](https://sdk.invoicing.eta.gov.eg/api/04-get-document-type-version/): retrieve the active version metadata and Base64 JSON Schema.
+- [ETA Invoice v1.0](https://sdk.invoicing.eta.gov.eg/documents/invoice-v1-0/): published invoice structure reference; not a substitute for the taxpayer's active version schema.
 - [ETA Submit Documents](https://sdk.invoicing.eta.gov.eg/einvoicingapi/01-submit-documents/): signed JSON/XML, `POST /api/v1.0/documentsubmissions/`, and HTTP `202` with a submission UUID.
 - [ETA Get Submission](https://sdk.invoicing.eta.gov.eg/einvoicingapi/09-get-submission/): paged status retrieval and overall/document processing states.
 - [ETA Document Signature Creation](https://sdk.invoicing.eta.gov.eg/signature-creation/): canonicalization, SHA-256, CADES-BES signature, and signature embedding.
