@@ -34,7 +34,7 @@ class JournalProposalModel(BaseModel):
     assumptions: list[str] = Field(default_factory=list, max_length=30)
     warnings: list[str] = Field(default_factory=list, max_length=30)
     confidence: float = Field(ge=0, le=1)
-    lines: list[JournalProposalLine] = Field(min_length=2, max_length=500)
+    lines: list[JournalProposalLine] = Field(default_factory=list, max_length=500)
 
 
 class JournalProposalValidationError(ValueError):
@@ -58,6 +58,24 @@ def validate_journal_proposal(
     total_debit = Decimal("0")
     total_credit = Decimal("0")
     normalized_lines: list[dict[str, Any]] = []
+
+    if not proposal.lines:
+        return {
+            "summary": proposal.summary,
+            "assumptions": proposal.assumptions,
+            "warnings": proposal.warnings or ["المستند لا يحتوي على أدلة كافية لاقتراح قيد."],
+            "confidence": proposal.confidence,
+            "lines": [],
+            "total_debit": "0",
+            "total_credit": "0",
+            "risk": ActionRisk.draft_only.value,
+            "status": "needs_input",
+            "human_review_required": True,
+            "external_model_used": True,
+            "execution_performed": False,
+        }
+    if len(proposal.lines) < 2:
+        raise JournalProposalValidationError("A journal proposal must contain at least two lines")
 
     for line in proposal.lines:
         account = account_index.get(line.account_id)
@@ -89,6 +107,7 @@ def validate_journal_proposal(
         "total_debit": format(total_debit, "f"),
         "total_credit": format(total_credit, "f"),
         "risk": ActionRisk.draft_only.value,
+        "status": "proposal",
         "human_review_required": True,
         "external_model_used": True,
         "execution_performed": False,
