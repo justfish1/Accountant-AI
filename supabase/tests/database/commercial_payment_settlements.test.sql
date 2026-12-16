@@ -20,7 +20,8 @@ insert into public.accounts(id,organization_id,company_id,code,name,account_type
  ('30000000-0000-4000-8000-000000000041','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','1100','Accounts Receivable','asset'),
  ('30000000-0000-4000-8000-000000000042','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','2100','Accounts Payable','liability'),
  ('30000000-0000-4000-8000-000000000043','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','4100','Sales','revenue'),
- ('30000000-0000-4000-8000-000000000044','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','1000','Bank','asset');
+ ('30000000-0000-4000-8000-000000000044','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','1000','Bank','asset'),
+ ('30000000-0000-4000-8000-000000000045','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','1001','Unclassified asset','asset');
 insert into public.business_partners(id,organization_id,company_id,partner_code,partner_type,legal_name,currency)
 values ('40000000-0000-4000-8000-000000000041','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','C-1','customer','Test customer','EGP');
 
@@ -40,12 +41,12 @@ select set_config('test.invoice_id', (select invoice_id::text from public.create
 )), true);
 
 select throws_ok(
- $select * from public.create_commercial_payment(
+ $$select * from public.create_commercial_payment(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-0','2026-06-02','EGP',40,
- '30000000-0000-4000-8000-000000000044',
+ '30000000-0000-4000-8000-000000000045',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','40'))
- )$,
+ )$$,
  '22023','Select an active account explicitly configured as cash or bank','unclassified asset account cannot be used as cash');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
