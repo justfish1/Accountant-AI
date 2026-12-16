@@ -42,6 +42,8 @@
 ## Phase 3 — Documents and AI assistance
 - [x] Define safe multi-agent orchestration, specialist roles, evidence requirements, approval gates, and provider/privacy constraints (docs/AI_AGENT_ORCHESTRATION.md).
 - [x] Typed agent contracts and deterministic local intent routing endpoint (no external model provider).
+- [x] Disabled-by-default OpenAI-compatible structured provider adapter with an explicit data-processing approval gate.
+- [x] Text-based AI journal proposal endpoint with tenant-role checks, active-chart allowlisting, exact balance/precision validation, evidence fields, and draft-only output; no journal is created or posted.
 - [x] Bilingual high-impact action gate for payment/transfer, payroll, tax filing, journal posting/approval, and period close; 74 backend tests passed in GitHub Actions.
 - [x] Secure document intake architecture and threat model documented (docs/DOCUMENT_INTAKE_DESIGN.md).
 - [x] Local document upload-intent validation contract (PDF/JPEG/PNG allowlist, path-safe display filename, type/extension consistency, size bound, strict input fields).
