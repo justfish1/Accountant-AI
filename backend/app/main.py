@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -1278,3 +1279,37 @@ def create_source_document_metadata(
         "storage_path": path_rows[0]["storage_path"],
         "file_uploaded": False,
     }
+
+
+
+@app.get("/v1/source-documents/{document_id}/invoice-extractions", tags=["documents"])
+def list_invoice_extractions(
+    document_id: UUID,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Return immutable extraction attempts visible through the caller's RLS scope."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/source_document_extractions",
+            params={
+                "select": "id,source_document_id,attempt_number,provider_name,provider_model,schema_version,source_sha256,confidence,extraction_payload,created_at",
+                "source_document_id": f"eq.{document_id}",
+                "order": "attempt_number.desc",
+                "limit": "20",
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice extraction service temporarily unavailable") from exc
+
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve invoice extraction results")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice extraction response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid invoice extraction response")
+    return {"invoice_extractions": rows, "limit": 20, "human_review_required": True}
