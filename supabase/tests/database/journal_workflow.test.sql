@@ -1,6 +1,6 @@
 begin;
 
-select plan(9);
+select plan(12);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -34,6 +34,55 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
+
+select throws_ok(
+  $select * from public.create_journal_draft(
+    '10000000-0000-4000-8000-000000000071',
+    '20000000-0000-4000-8000-000000000071',
+    '50000000-0000-4000-8000-000000000071',
+    '2026-06-01',
+    'Unbalanced draft',
+    jsonb_build_array(
+      jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000071', 'debit', 100, 'credit', 0),
+      jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000072', 'debit', 0, 'credit', 90)
+    )
+  )$,
+  '22023',
+  'Journal entry must be balanced and non-zero',
+  'database rejects unbalanced journal drafts'
+);
+
+select throws_ok(
+  $select * from public.create_journal_draft(
+    '10000000-0000-4000-8000-000000000071',
+    '20000000-0000-4000-8000-000000000071',
+    '50000000-0000-4000-8000-000000000071',
+    '2026-06-01',
+    'Over-precision draft',
+    jsonb_build_array(
+      jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000071', 'debit', 1.00001, 'credit', 0),
+      jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000072', 'debit', 0, 'credit', 1.00001)
+    )
+  )$,
+  '22023',
+  'Each journal line must have one positive debit or credit with at most 4 decimals',
+  'database rejects amounts beyond four decimal places'
+);
+
+select throws_ok(
+  $select * from public.create_journal_draft(
+    '10000000-0000-4000-8000-000000000071',
+    '20000000-0000-4000-8000-000000000071',
+    '50000000-0000-4000-8000-000000000071',
+    '2026-06-01',
+    'Too many lines',
+    (select jsonb_agg(jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000071', 'debit', 1, 'credit', 0))
+     from generate_series(1, 501))
+  )$,
+  '22023',
+  'Journal must contain between 2 and 500 lines',
+  'database rejects journal drafts with more than 500 lines'
+);
 
 insert into journal_workflow_test_ids (entry_id)
 select entry_id
