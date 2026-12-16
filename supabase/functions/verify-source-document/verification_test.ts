@@ -1,5 +1,6 @@
 import {
   MAX_BYTES,
+  readLimitedDocumentBytes,
   hasAccountingMembership,
   sha256Hex,
   signatureMatches,
