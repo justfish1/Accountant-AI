@@ -1006,7 +1006,7 @@ export default function Dashboard({ email }: { email: string }) {
           <div className="company-panel">
             <div className="section-heading compact"><div><h3>مسودة قيد يومية</h3><p>المسودة لا تُرحّل تلقائياً</p></div></div>
             {!canManageAccounting ? <div className="mini-empty">صلاحية المحاسب أو المسؤول مطلوبة لإنشاء القيود.</div> : !periods.some(p => p.status === "open") || accounts.length < 2 ? <div className="mini-empty">يلزم وجود فترة مفتوحة وحسابين على الأقل لإنشاء قيد.</div> : <form className="journal-form" onSubmit={createDraft}>
-              <label>الفترة<select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>الفترة<select value={selectedPeriod} onChange={e => { setSelectedPeriod(e.target.value); setJournalCsvDrafts([]); setJournalCsvName(""); setJournalCsvPeriodId(""); setJournalCsvInputKey(value => value + 1); }} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
               <label>تاريخ القيد<input type="date" value={entryDate} onChange={e => setEntryDate(e.target.value)} required /></label>
               <label>البيان<input value={entryDescription} onChange={e => setEntryDescription(e.target.value)} required placeholder="وصف العملية المحاسبية" /></label>
               {journalLines.map((line, index) => <div className="journal-line" key={index}>
@@ -1022,7 +1022,7 @@ export default function Dashboard({ email }: { email: string }) {
             </form>}
             <div className="import-panel">
               <h3>استيراد قيود من CSV</h3>
-              <p className="field-hint">يتم التحقق من الحسابات والتواريخ وتوازن كل قيد قبل الإرسال. الاستيراد ينشئ مسودات فقط ولا يعتمدها أو يرحّلها.</p>
+              <p className="field-hint">الأعمدة بالترتيب: reference, entry_date, description, account_code, debit, credit. كل reference يجمع سطور قيد واحد؛ ثبّت التاريخ والبيان، واستخدم أكواد حسابات الشركة. تتم مراجعة التوازن قبل الإرسال، والاستيراد ينشئ مسودات فقط.</p>
               <div className="import-actions">
                 <input key={journalCsvInputKey} type="file" accept=".csv,text/csv" aria-label="ملف قيود CSV" onChange={event => void previewJournalCsv(event.target.files?.[0] || null)} />
                 <button type="button" className="outline-button" onClick={() => exportCsv("accountant-ai-journal-template.csv", ["reference", "entry_date", "description", "account_code", "debit", "credit"], [])}>تنزيل نموذج CSV</button>
