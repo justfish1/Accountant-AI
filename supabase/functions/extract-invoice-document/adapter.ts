@@ -1,0 +1,55 @@
+const MAX_ADAPTER_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+export function validateAdapterUrl(rawUrl: string, allowedHost: string): URL {
+  const host = allowedHost.trim().toLowerCase();
+  if (!host || host.includes("/") || host.includes(":") || host.includes("@")) {
+    throw new Error("A single approved adapter hostname is required");
+  }
+  const url = new URL(rawUrl);
+  if (
+    url.protocol !== "https:" ||
+    url.hostname.toLowerCase() !== host ||
+    (url.port !== "" && url.port !== "443") ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.hash !== ""
+  ) {
+    throw new Error("Adapter URL must use HTTPS on the explicitly approved hostname");
+  }
+  return url;
+}
+
+export async function readLimitedJson(response: Response): Promise<unknown> {
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength !== null) {
+    const length = Number(declaredLength);
+    if (!Number.isSafeInteger(length) || length < 0 || length > MAX_ADAPTER_RESPONSE_BYTES) {
+      throw new Error("Adapter response exceeds the permitted size");
+    }
+  }
+  if (!response.body) throw new Error("Adapter response body is empty");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ADAPTER_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new Error("Adapter response exceeds the permitted size");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
