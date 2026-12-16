@@ -3,10 +3,10 @@
 ## Current deployment state
 
 - Repository: `justfish1/Accountant-AI` (development source).
-- Supabase development project: provisioned; database schema, policies, and two document Edge Functions are deployed.
+- Supabase development project: provisioned; database schema, policies, and three document Edge Functions are deployed (verification, audited download, and review-first invoice extraction).
 - Frontend: not deployed.
 - Backend API: Docker image definition is present, but no backend service is deployed.
-- External AI provider: disabled by default; no provider credentials or data-processing approval are configured.
+- External AI and OCR providers: disabled/unconfigured; no provider credentials or data-processing approval are configured. Invoice extraction remains safely unavailable until an approved HTTPS adapter, exact allowed hostname, credentials, and explicit data-processing approval are configured.
 - No customer or production financial data may be entered until the production-readiness gates below are completed.
 
 This runbook prepares deployment; it is not evidence of a live deployment.
@@ -48,7 +48,7 @@ Before the first hosted login:
 3. Configure the confirmation email template to use:
    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
 4. Configure a production email delivery provider and test signup, confirmation, password reset, and expired-link behavior.
-5. Confirm Edge Functions `verify-source-document` and `download-source-document` remain JWT-protected.
+5. Confirm Edge Functions `verify-source-document`, `download-source-document`, and `extract-invoice-document` remain JWT-protected.
 
 ## Database migration note
 
