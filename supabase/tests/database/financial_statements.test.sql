@@ -1,6 +1,6 @@
 begin;
 
-select plan(4);
+select plan(6);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -101,6 +101,20 @@ select is(
    where account_code = 'CURRENT_EARNINGS'),
   70::numeric,
   'balance sheet includes current earnings so assets equal equity in this synthetic case'
+);
+
+select is(
+  (select sum(total_debit) from public.trial_balance
+   where company_id = '20000000-0000-4000-8000-000000000111'),
+  100::numeric,
+  'trial balance includes posted debit totals only'
+);
+
+select is(
+  (select sum(total_credit) from public.trial_balance
+   where company_id = '20000000-0000-4000-8000-000000000111'),
+  100::numeric,
+  'trial balance includes posted credit totals only'
 );
 
 reset role;
