@@ -54,7 +54,7 @@ values (
   '20000000-0000-4000-8000-000000000061',
   '30000000-0000-4000-8000-000000000061',
   'test-adapter', repeat('a', 64), 0.950,
-  '{"status":"needs_review","invoice_number":"INV-1","currency":"EGP"}'::jsonb
+  '{"status":"needs_review","invoice_number":"INV-1","currency":"EGP","confidence":0.950}'::jsonb
 );
 
 select is(
