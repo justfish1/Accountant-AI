@@ -8,6 +8,6 @@ select ok(has_function_privilege('authenticated','public.create_business_partner
 select ok(not has_function_privilege('authenticated','private.create_business_partner(uuid,uuid,text,text,text,text,text,text,text,text,text,integer,numeric)','execute'),'private implementation is not directly executable');
 select ok(exists(select 1 from pg_policies where schemaname='public' and tablename='business_partners' and policyname='members_read_their_business_partners' and cmd='SELECT'),'partner reads are membership scoped');
 select ok(exists(select 1 from pg_indexes where schemaname='public' and indexname='business_partners_company_name_idx'),'company/name lookup is indexed');
-select ok(exists(select 1 from pg_constraint where conrelid='public.business_partners'::regclass and conname='business_partners_company_partner_code_key'),'partner code is unique per company');
+select ok(exists(select 1 from pg_constraint where conrelid='public.business_partners'::regclass and conname='business_partners_company_id_partner_code_key'),'partner code is unique per company');
 select * from finish();
 rollback;
