@@ -35,7 +35,7 @@ A hosted development transaction created two synthetic Auth users, two organizat
 
 All synthetic fixtures were rolled back. No customer data was used and no test rows were retained.
 
-A matching pgTAP test file has been added to the repository so the same two-tenant checks can run against a clean local Supabase database in CI. The full migration-plus-pgTAP workflow is still being validated.
+The pgTAP suite now runs against a clean local Supabase database in GitHub Actions. The latest clean-room run applied all seven migrations and passed all 18 assertions across three test files, covering the security baseline, synthetic two-tenant visibility and RPC denial, payroll download restrictions, and signed-URL expiry. This does not replace hosted end-to-end Storage/API tests.
 
 The Supabase security, performance, and health advisor checks completed with no reported findings.
 
