@@ -2,14 +2,14 @@ name: Database migration checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/inventory-costing-gl-journal, feature/budgeting-controls]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
       - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
   pull_request:
-    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes, feature/bank-reconciliation, feature/inventory-foundation]
+    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes, feature/bank-reconciliation, feature/inventory-foundation, feature/inventory-costing-gl-journal, feature/budgeting-controls]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
