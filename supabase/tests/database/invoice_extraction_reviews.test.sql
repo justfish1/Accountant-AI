@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(10);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -127,6 +127,42 @@ select throws_ok(
  '23514',
  'Correction or rejection requires reviewer notes',
  'corrected decisions require an audit explanation'
+);
+
+select throws_ok(
+ $sql$select * from public.submit_invoice_extraction_review(
+  (select id from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  '30000000-0000-4000-8000-000000000071',
+  'corrected',
+  (select jsonb_set(
+    jsonb_set(extraction_payload, '{invoice_number}', '"REV-1-CHANGED"'),
+    '{supplier_name}', '"Supplier changed"'
+   ) || '{"review_metadata":{"method":"human_correction","corrected_fields":["invoice_number"]}}'::jsonb
+   from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  'Corrected multiple fields'
+ )$sql$,
+ '23514',
+ 'Corrected review metadata must match changed fields',
+ 'correction provenance must list every changed field'
+);
+
+select throws_ok(
+ $sql$select * from public.submit_invoice_extraction_review(
+  (select id from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  '30000000-0000-4000-8000-000000000071',
+  'corrected',
+  (select jsonb_set(extraction_payload, '{invoice_number}', '"REV-1-CHANGED"')
+     || '{"review_metadata":{"method":"human_correction","corrected_fields":["supplier_name"]}}'::jsonb
+   from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  'Incorrect provenance'
+ )$sql$,
+ '23514',
+ 'Corrected review metadata must match changed fields',
+ 'correction provenance cannot claim fields that were not changed'
 );
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000072', true);
