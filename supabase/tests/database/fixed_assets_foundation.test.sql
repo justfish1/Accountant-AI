@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(20);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -19,15 +19,26 @@ values ('20000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-00000000
 insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status)
 values ('25000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY 2026','2026-01-01','2026-12-31','open'),
        ('25000000-0000-4000-8000-000000000082','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY 2027','2027-01-01','2027-12-31','closed');
+insert into public.accounts(id,organization_id,company_id,code,name,account_type)
+values
+ ('30000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','6100','Depreciation expense','expense'),
+ ('30000000-0000-4000-8000-000000000092','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','1590','Accumulated depreciation','asset');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 
+select throws_ok(
+ $select * from public.create_fixed_asset(
+ '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
+ 'FA-BAD','Bad mapping','2026-01-01','2026-01-01',1000,0,12,
+ '30000000-0000-4000-8000-000000000092','30000000-0000-4000-8000-000000000092')$,
+ '22023','Depreciation accounts must be active same-company expense and asset accounts',
+ 'fixed assets reject invalid depreciation account classifications');
 select set_config('test.asset_id',(select asset_id::text from public.create_fixed_asset(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
- 'FA-001','Office equipment','2026-01-01','2026-01-01',12000,1200,12)),true);
+ 'FA-001','Office equipment','2026-01-01','2026-01-01',12000,1200,12,'30000000-0000-4000-8000-000000000091','30000000-0000-4000-8000-000000000092')),true);
 select is((select status from public.fixed_assets where id=current_setting('test.asset_id')::uuid),'draft',
  'new fixed asset starts as a draft');
 select throws_ok(
@@ -65,9 +76,31 @@ select is((select status from public.approve_fixed_asset_depreciation_run(
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select throws_ok(
+ $select * from public.post_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$,
+ '22023','Linked depreciation journal must be posted before the asset subledger run',
+ 'asset subledger cannot post before its linked general-ledger journal');
+select set_config('test.journal_id',(select journal_entry_id::text from public.create_fixed_asset_depreciation_journal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)),true);
+select is((select status from public.journal_entries where id=current_setting('test.journal_id')::uuid),'draft',
+ 'depreciation workflow creates a journal draft, not an auto-posted entry');
+select is((select sum(debit) from public.journal_entry_lines where journal_entry_id=current_setting('test.journal_id')::uuid),
+ (select sum(credit) from public.journal_entry_lines where journal_entry_id=current_setting('test.journal_id')::uuid),
+ 'depreciation journal draft is balanced');
+select throws_ok(
+ $select * from public.post_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$,
+ '22023','Linked depreciation journal must be posted before the asset subledger run',
+ 'asset subledger remains blocked while the general-ledger journal is only a draft');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select * from public.post_journal_entry('20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid);
 select is((select status from public.post_fixed_asset_depreciation_run(
  '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)),'posted',
- 'depreciation posting is a separate action');
+ 'depreciation subledger posts only after its linked GL journal posts');
 select is((select accumulated_depreciation from public.fixed_assets where id=current_setting('test.asset_id')::uuid),900::numeric,
  'posted depreciation updates accumulated depreciation');
 
