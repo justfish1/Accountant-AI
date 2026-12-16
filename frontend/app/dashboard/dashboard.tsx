@@ -888,8 +888,8 @@ export default function Dashboard({ email }: { email: string }) {
             <h3>مراجع تكرار القيود المرحلة</h3>
             <p className="field-hint">يفحص القيود المرحلة بحثاً عن قيود متطابقة تماماً في التاريخ والبيان والحسابات والمبالغ. النتيجة مؤشر للمراجعة وليست حكماً نهائياً بوجود تكرار.</p>
             <form className="report-filter" onSubmit={runAuditScan}>
-              <label>من تاريخ<input type="date" value={auditScanStart} onChange={e => { setAuditScanStart(e.target.value); setAuditScanCompleted(false); }} required /></label>
-              <label>إلى تاريخ<input type="date" value={auditScanEnd} onChange={e => { setAuditScanEnd(e.target.value); setAuditScanCompleted(false); }} required /></label>
+              <label>من تاريخ<input type="date" value={auditScanStart} onChange={e => { setAuditScanStart(e.target.value); setAuditScanCompleted(false); setAuditFindings([]); setAuditScanLimitReached(false); }} required /></label>
+              <label>إلى تاريخ<input type="date" value={auditScanEnd} onChange={e => { setAuditScanEnd(e.target.value); setAuditScanCompleted(false); setAuditFindings([]); setAuditScanLimitReached(false); }} required /></label>
               <button className="primary-button" disabled={auditScanLoading || !auditScanStart || !auditScanEnd || auditScanEnd < auditScanStart}>{auditScanLoading ? "جارٍ الفحص..." : "فحص القيود"}</button>
             </form>
             {auditFindings.length > 0 ? <div className="audit-findings">{auditFindings.map((finding, index) => <div className="audit-finding" key={index}>
