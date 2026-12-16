@@ -115,7 +115,7 @@ Deno.serve(async (req: Request) => {
   let fileResponse: Response;
   try {
     fileResponse = await fetch(storageObjectUrl(baseUrl, document.storage_path, true), {
-      headers: adminHeaders,
+      headers: { apikey: publishableKey, Authorization: authorization },
     });
   } catch {
     return json({ error: "Stored file could not be checked" }, 503);
