@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(15);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at) values
 ('00000000-0000-4000-8000-000000000101','authenticated','authenticated','cash-admin@example.invalid','',now(),now(),now()),
 ('00000000-0000-4000-8000-000000000102','authenticated','authenticated','cash-approver@example.invalid','',now(),now(),now()),
@@ -60,7 +60,21 @@ select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000101
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000101',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000101","role":"authenticated"}',true);
 select * from public.post_journal_entry('20000000-0000-4000-8000-000000000101',current_setting('test.journal_id')::uuid);
-select is((select count(*)::integer from public.cash_flow_statement),4,'posted journal is classified into four cash flow activities');
+select set_config('test.offsetting_journal_id',(select entry_id::text from public.create_journal_draft(
+ '10000000-0000-4000-8000-000000000101','20000000-0000-4000-8000-000000000101',
+ '25000000-0000-4000-8000-000000000101','2026-01-16','Offsetting financing and investing flows',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000101','debit','500','credit','0','description','Loan proceeds'),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000106','debit','0','credit','500','description','Loan payable'),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000105','debit','500','credit','0','description','Equipment purchase'),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000101','debit','0','credit','500','description','Equipment payment')))),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000102',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000102","role":"authenticated"}',true);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000101',current_setting('test.offsetting_journal_id')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000101',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000101","role":"authenticated"}',true);
+select * from public.post_journal_entry('20000000-0000-4000-8000-000000000101',current_setting('test.offsetting_journal_id')::uuid);
+select is((select count(*)::integer from public.cash_flow_statement),4,'zero-net cash journal still contributes offsetting activity categories');
 select set_config('test.unposted_journal_id',(select entry_id::text from public.create_journal_draft(
  '10000000-0000-4000-8000-000000000101','20000000-0000-4000-8000-000000000101',
  '25000000-0000-4000-8000-000000000101','2026-01-20','Approved but unposted cash receipt',
@@ -75,11 +89,12 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select is((select cash_inflows from public.cash_flow_statement where activity='operating'),1000::numeric,'operating cash inflows use posted journals only');
 select is((select cash_outflows from public.cash_flow_statement where activity='operating'),250::numeric,'operating cash outflows are classified');
 select is((select net_cash_flow from public.cash_flow_statement where activity='operating'),750::numeric,'operating net cash flow equals inflows less outflows');
-select is((select net_cash_flow from public.cash_flow_statement where activity='investing'),-500::numeric,'investing cash flow reflects equipment purchase');
-select is((select net_cash_flow from public.cash_flow_statement where activity='financing'),800::numeric,'financing cash flow reflects loan proceeds');
+select is((select net_cash_flow from public.cash_flow_statement where activity='investing'),-1000::numeric,'investing cash flow reflects equipment purchase');
+select is((select net_cash_flow from public.cash_flow_statement where activity='financing'),1300::numeric,'financing cash flow reflects loan proceeds');
 select is((select net_cash_flow from public.cash_flow_statement where activity='unclassified'),50::numeric,'unmapped counterpart activity remains visible');
 select is((select sum(net_cash_flow) from public.cash_flow_statement),1100::numeric,'activity categories reconcile to net cash movement');
 select is((select journal_count from public.cash_flow_statement where activity='operating'),1,'approved but unposted journals are excluded');
+select is((select journal_count from public.cash_flow_statement where activity='investing'),2,'zero-net journals still contribute to activity counts');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000103',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000103","role":"authenticated"}',true);
 select is((select count(*)::integer from public.cash_flow_account_mappings),0,'other tenant cannot read cash flow mappings');
