@@ -124,7 +124,7 @@ begin
    or p_acquisition_cost is null or p_acquisition_cost<=0 or p_acquisition_cost<>round(p_acquisition_cost,4)
    or p_residual_value is null or p_residual_value<0 or p_residual_value>=p_acquisition_cost
    or p_residual_value<>round(p_residual_value,4)
-   or p_useful_life_months not between 1 and 600
+   or p_useful_life_months is null or p_useful_life_months not between 1 and 600
    or p_asset_account_id=p_accumulated_depreciation_account_id then
   raise exception using errcode='22023',message='Invalid fixed asset details';
  end if;
@@ -139,7 +139,7 @@ begin
  perform 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id for update;
  select je.status into v_journal_status from public.journal_entries je
  where je.id=p_acquisition_journal_entry_id and je.company_id=p_company_id and je.organization_id=p_organization_id;
- if v_journal_status<>'posted' then
+ if v_journal_status is distinct from 'posted' then
   raise exception using errcode='22023',message='Fixed asset requires an existing posted acquisition journal';
  end if;
  select coalesce(sum(jl.debit-jl.credit),0) into v_supported
@@ -273,7 +273,7 @@ begin
  perform 1 from public.companies c where c.id=p_company_id and c.organization_id=v_org for update;
  select je.status into v_journal_status from public.journal_entries je
  where je.id=v_journal and je.company_id=p_company_id;
- if v_journal_status<>'posted' then
+ if v_journal_status is distinct from 'posted' then
   raise exception using errcode='22023',message='Linked depreciation journal must be posted before asset balances update';
  end if;
  select count(*) into v_count from public.fixed_asset_depreciation_lines l
