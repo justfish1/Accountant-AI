@@ -480,3 +480,6 @@ revoke all on function public.log_source_document_download(uuid, uuid, integer)
   from public, anon, authenticated;
 grant execute on function public.log_source_document_download(uuid, uuid, integer)
   to service_role;
+
+create index if not exists journal_entries_source_document_tenant_fk_idx
+on public.journal_entries (organization_id, company_id, source_document_id);
