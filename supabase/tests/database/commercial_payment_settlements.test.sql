@@ -46,7 +46,7 @@ select set_config('test.invoice_id', (select invoice_id::text from public.create
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','sales_invoice','INV-PAY-1','2026-06-01','2026-06-30','EGP',
  '[{"account_id":"30000000-0000-4000-8000-000000000043","description":"Services","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
-)::text, true);
+)), true);
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000042","role":"authenticated"}',true);
