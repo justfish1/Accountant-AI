@@ -151,12 +151,12 @@ export default function Dashboard({ email }: { email: string }) {
 
   async function uploadSourceDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedCompany || !documentFile) return;
-    if (documentFile.size < 1 || documentFile.size > 15 * 1024 * 1024) {
+    if (!selectedCompany || (!documentFile && !pendingDocumentUpload?.uploaded)) return;
+    if (documentFile && (documentFile.size < 1 || documentFile.size > 15 * 1024 * 1024)) {
       setError("حجم الملف يجب أن يكون أكبر من صفر ولا يتجاوز 15 ميجابايت.");
       return;
     }
-    const mediaType = documentMediaType(documentFile);
+    const mediaType = documentFile ? documentMediaType(documentFile) : pendingDocumentUpload?.mediaType ?? null;
     if (!mediaType) {
       setError("نوع الملف غير مدعوم. استخدم PDF أو JPG أو PNG.");
       return;
@@ -172,9 +172,9 @@ export default function Dashboard({ email }: { email: string }) {
           method: "POST",
           body: JSON.stringify({
             company_id: selectedCompany,
-            original_filename: documentFile.name,
+            original_filename: documentFile!.name,
             declared_media_type: mediaType,
-            byte_size: documentFile.size,
+            byte_size: documentFile!.size,
             category: documentCategory,
           }),
         });
@@ -189,6 +189,7 @@ export default function Dashboard({ email }: { email: string }) {
       }
 
       if (!intent.uploaded) {
+        if (!documentFile) throw new Error("أعد اختيار الملف لإكمال الرفع.");
         const { error: storageError } = await createClient().storage
           .from(intent.bucket)
           .upload(intent.path, documentFile, {
@@ -618,7 +619,7 @@ export default function Dashboard({ email }: { email: string }) {
               </select>
             </label>
             {pendingDocumentUpload && <p className="field-hint">تم إنشاء سجل المستند. اضغط إعادة المحاولة لإكمال الرفع أو التحقق.</p>}
-            <button className="primary-button" disabled={documentLoading || (!documentFile && !pendingDocumentUpload)}>{documentLoading ? "جارٍ الرفع والتحقق..." : pendingDocumentUpload ? "إعادة المحاولة" : "رفع المستند"}</button>
+            <button className="primary-button" disabled={documentLoading || (!documentFile && !pendingDocumentUpload?.uploaded)}>{documentLoading ? "جارٍ الرفع والتحقق..." : pendingDocumentUpload ? "إعادة المحاولة" : "رفع المستند"}</button>
             <p className="field-hint">الحد الأقصى 15 ميجابايت. التحقق الحالي يفحص التوقيع والحجم والبصمة؛ لا يشمل فحص الفيروسات أو استخراج النصوص OCR.</p>
           </form>}
           <div className="company-panel">
