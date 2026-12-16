@@ -853,7 +853,7 @@ async def suggest_journal_proposal(
         "If evidence is insufficient, return an empty lines array and explain the missing information "
         "in warnings. If you can propose a journal, use at least two lines, positive debit OR credit "
         "per line, exactly balanced totals, and no more than four decimal places. "
-        "Include a short evidence excerpt for every line. Return only a JSON object with keys "
+        "Include a short verbatim evidence excerpt from source_text for every line. Return only a JSON object with keys "
         "summary, assumptions, warnings, confidence, lines; each line has account_id, debit, credit, evidence."
     )
     try:
@@ -869,7 +869,7 @@ async def suggest_journal_proposal(
             },
             settings=settings,
         )
-        proposal = validate_journal_proposal(raw, accounts)
+        proposal = validate_journal_proposal(raw, accounts, payload.source_text)
     except AIProviderNotConfigured as exc:
         raise HTTPException(status_code=503, detail="External AI is not configured") from exc
     except AIProviderError as exc:
