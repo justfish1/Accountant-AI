@@ -7,16 +7,18 @@ type Organization = { organization_id: string; organizations?: { name?: string }
 type Company = { id: string; legal_name: string; base_currency: string };
 type Partner = { id: string; partner_code: string; partner_type: "customer" | "supplier" | "both"; legal_name: string; currency: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
-type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; external_reference?: string | null; notes?: string | null; status: string; total_amount: string; approved_by: string | null; approved_at: string | null; journal_entry_id: string | null; commercial_invoice_lines?: { account_id: string; description: string; quantity: string; unit_price: string }[] };
+type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; external_reference?: string | null; notes?: string | null; status: string; subtotal_amount: string; tax_total_amount: string; total_amount: string; tax_calculated_at: string | null; approved_by: string | null; approved_at: string | null; journal_entry_id: string | null; commercial_invoice_lines?: { id: string; line_number: number; account_id: string; description: string; quantity: string; unit_price: string; tax_code_id: string | null; tax_amount: string }[] };
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
-type Line = { account_id: string; description: string; quantity: string; unit_price: string };
+type TaxCode = { id: string; code: string; name: string; tax_type: "output" | "input" | "both"; tax_category: string; rate_percent: string; effective_from: string; effective_to: string | null; is_active: boolean };
+type Line = { account_id: string; description: string; quantity: string; unit_price: string; tax_code_id: string };
 
 export default function CommercialInvoicesPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [taxCodes, setTaxCodes] = useState<TaxCode[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [companyId, setCompanyId] = useState("");
@@ -30,7 +32,7 @@ export default function CommercialInvoicesPage() {
   const [dueDate, setDueDate] = useState("");
   const [currency, setCurrency] = useState("EGP");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<Line[]>([{ account_id: "", description: "", quantity: "1", unit_price: "0" }]);
+  const [lines, setLines] = useState<Line[]>([{ account_id: "", description: "", quantity: "1", unit_price: "0", tax_code_id: "" }]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -91,17 +93,19 @@ export default function CommercialInvoicesPage() {
   }, [organizationId, request, token]);
 
   useEffect(() => {
-    if (!companyId || !token) { setPartners([]); setAccounts([]); setInvoices([]); return; }
+    if (!companyId || !token) { setPartners([]); setAccounts([]); setTaxCodes([]); setInvoices([]); return; }
     let active = true;
     async function load() {
       try {
-        const [partnerResult, accountResult] = await Promise.all([
+        const [partnerResult, accountResult, taxResult] = await Promise.all([
           request("/v1/companies/" + companyId + "/business-partners?partner_type=" + (documentType === "sales_invoice" ? "customer" : "supplier") + "&active_only=true"),
           request("/v1/companies/" + companyId + "/accounts"),
+          request("/v1/companies/" + companyId + "/tax-codes"),
         ]);
         if (!active) return;
         setPartners(partnerResult.business_partners || []);
         setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active));
+        setTaxCodes((taxResult.tax_codes || []) as TaxCode[]);
         if (!editingInvoiceId) setPartnerId("");
         setInvoices((await request("/v1/companies/" + companyId + "/commercial-invoices")).commercial_invoices || []);
       } catch (e) {
@@ -120,10 +124,21 @@ export default function CommercialInvoicesPage() {
   const eligibleAccounts = accounts.filter(a =>
     documentType === "sales_invoice" ? a.account_type === "revenue" : ["expense", "asset"].includes(a.account_type)
   );
+  const eligibleTaxCodes = taxCodes.filter(t =>
+    t.is_active && t.effective_from <= documentDate &&
+    (!t.effective_to || t.effective_to >= documentDate) &&
+    t.tax_category !== "reverse_charge" &&
+    (documentType === "sales_invoice" ? ["output", "both"].includes(t.tax_type) : ["input", "both"].includes(t.tax_type))
+  );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!organizationId || !companyId || !partnerId) return;
+    if (taxCodes.length > 0 && (eligibleTaxCodes.length === 0 || lines.some(line => !eligibleTaxCodes.some(code => code.id === line.tax_code_id)))) {
+      setError("اختر كودًا ضريبيًا ساريًا ومناسبًا لكل بند قبل حفظ الفاتورة.");
+      return;
+    }
+    const submittedLineTaxCodes = lines.map(line => line.tax_code_id);
     setSaving(true); setError(""); setNotice("");
     try {
       const body = {
@@ -145,13 +160,28 @@ export default function CommercialInvoicesPage() {
             method: "POST",
             body: JSON.stringify({ ...body, document_type: documentType }),
           });
+      let taxWasApplied = false;
+      const invoiceId = result.commercial_invoice?.invoice_id;
+      if (taxCodes.length > 0 && invoiceId) {
+        const listResult = await request("/v1/companies/" + companyId + "/commercial-invoices");
+        const savedInvoice = (listResult.commercial_invoices || []).find((item: Invoice) => item.id === invoiceId);
+        const savedLines = [...(savedInvoice?.commercial_invoice_lines || [])].sort((a, b) => a.line_number - b.line_number);
+        if (savedLines.length !== submittedLineTaxCodes.length || savedLines.some(line => !line.id)) {
+          throw new Error("تعذر مطابقة بنود المسودة المحفوظة بالأكواد الضريبية.");
+        }
+        await request("/v1/companies/" + companyId + "/commercial-invoices/" + invoiceId + "/tax", {
+          method: "POST",
+          body: JSON.stringify({ lines: savedLines.map((line, index) => ({ line_id: line.id, tax_code_id: submittedLineTaxCodes[index] })) }),
+        });
+        taxWasApplied = true;
+      }
       setNotice(editingInvoiceId
-        ? "تم تحديث المسودة وحفظ سجل التعديلات. لم يتم إنشاء قيد أو ترحيل أي مبلغ."
-        : "تم إنشاء المسودة بنجاح. لم يتم إنشاء قيد أو ترحيل أي مبلغ.");
+        ? (taxWasApplied ? "تم تحديث المسودة وحساب الضريبة وحفظ سجل التدقيق. لم يتم إنشاء قيد أو ترحيل أي مبلغ." : "تم تحديث المسودة وحفظ سجل التعديلات. لم يتم إنشاء قيد أو ترحيل أي مبلغ.")
+        : (taxWasApplied ? "تم إنشاء المسودة وحساب الضريبة. لم يتم إنشاء قيد أو ترحيل أي مبلغ." : "تم إنشاء المسودة بنجاح. لم يتم إنشاء قيد أو ترحيل أي مبلغ."));
       setEditingInvoiceId(null);
       setDocumentNumber(""); setExternalReference(""); setNotes("");
       setDueDate("");
-      setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0" }]);
+      setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0", tax_code_id: "" }]);
       await loadInvoices();
       if (result.journal_posted !== false) setNotice("تحقق من حالة المستند قبل أي إجراء لاحق.");
     } catch (e) {
@@ -180,6 +210,7 @@ export default function CommercialInvoicesPage() {
       description: line.description,
       quantity: String(line.quantity),
       unit_price: String(line.unit_price),
+      tax_code_id: line.tax_code_id || "",
     })));
     setError("");
     setNotice("أنت تعدّل مسودة فقط. لا يمكن تعديل فاتورة معتمدة أو ملغاة أو مرتبطة بقيد.");
@@ -189,7 +220,7 @@ export default function CommercialInvoicesPage() {
   function cancelEditing() {
     setEditingInvoiceId(null);
     setDocumentNumber(""); setExternalReference(""); setNotes(""); setDueDate("");
-    setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0" }]);
+    setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0", tax_code_id: "" }]);
     setNotice("تم إلغاء وضع التعديل.");
   }
 
@@ -259,7 +290,7 @@ export default function CommercialInvoicesPage() {
       <div><a href="/dashboard" className="ci-back">← العودة للوحة التحكم</a><p className="ci-eyebrow">ACCOUNTANT AI · SALES & PURCHASES</p><h1>فواتير المبيعات والمشتريات</h1><p>إنشاء ومراجعة المسودات قبل اعتمادها محاسبيًا.</p></div>
       <span className="ci-dev">بيئة تطوير</span>
     </header>
-    <div className="ci-warning"><strong>مسودات فقط:</strong> هذه الشاشة لا تحسب الضرائب ولا تنشئ قيودًا يومية ولا تسجل تحصيلات أو مدفوعات. استخدم بيانات تجريبية فقط.</div>
+    <div className="ci-warning"><strong>مسودات فقط:</strong> تحسب ضريبة البنود من أكواد الشركة السارية عند توافرها. لا تنشئ الشاشة قيدًا يوميًا أو ترحيلًا تلقائيًا، ولا ترسل الفواتير إلى ETA. استخدم بيانات تجريبية فقط.</div>
     {error && <div className="ci-error" role="alert">{error}</div>}
     {notice && <div className="ci-notice" role="status">{notice}</div>}
     {loading ? <p>جارٍ تحميل البيانات...</p> : <>
@@ -270,20 +301,22 @@ export default function CommercialInvoicesPage() {
       <section className="ci-panel">
         <h2>{editingInvoiceId ? "تعديل مسودة الفاتورة" : "إنشاء مسودة جديدة"}</h2>
         <form className="ci-form" onSubmit={submit}>
-          <label>نوع المستند<select disabled={Boolean(editingInvoiceId)} value={documentType} onChange={e => { setDocumentType(e.target.value as typeof documentType); setPartnerId(""); setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0" }]); }}><option value="sales_invoice">فاتورة مبيعات</option><option value="purchase_bill">فاتورة مشتريات</option></select></label>
+          <label>نوع المستند<select disabled={Boolean(editingInvoiceId)} value={documentType} onChange={e => { setDocumentType(e.target.value as typeof documentType); setPartnerId(""); setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0", tax_code_id: "" }]); }}><option value="sales_invoice">فاتورة مبيعات</option><option value="purchase_bill">فاتورة مشتريات</option></select></label>
           <label>العميل / المورد<select required value={partnerId} onChange={e => setPartnerId(e.target.value)}><option value="">اختر الطرف التجاري</option>{partners.map(p => <option key={p.id} value={p.id}>{p.partner_code} · {p.legal_name} ({p.currency})</option>)}</select></label>
           <label>رقم المستند<input required maxLength={80} value={documentNumber} onChange={e => setDocumentNumber(e.target.value)} /></label>
           <label>تاريخ المستند<input required type="date" value={documentDate} onChange={e => setDocumentDate(e.target.value)} /></label>
           <label>المرجع الخارجي<input maxLength={120} value={externalReference} onChange={e => setExternalReference(e.target.value)} /></label>
           <label>تاريخ الاستحقاق<input type="date" min={documentDate} value={dueDate} onChange={e => setDueDate(e.target.value)} /></label>
           <label>العملة<input required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} readOnly aria-readonly="true" /><small className="ci-hint">تُحدد تلقائيًا من عملة العميل أو المورد.</small></label>
-          <div className="ci-lines-head"><h3>بنود المستند</h3><button type="button" className="ci-secondary" disabled={lines.length >= 20} onClick={() => setLines([...lines, { account_id: "", description: "", quantity: "1", unit_price: "0" }])}>إضافة بند</button></div>
+          {taxCodes.length > 0 && <p className="ci-hint">تم إعداد أكواد ضريبية لهذه الشركة؛ يجب اختيار كود ساري لكل بند. الاحتساب العكسي غير مدعوم في هذه المرحلة.</p>}
+          <div className="ci-lines-head"><h3>بنود المستند</h3><button type="button" className="ci-secondary" disabled={lines.length >= 20} onClick={() => setLines([...lines, { account_id: "", description: "", quantity: "1", unit_price: "0", tax_code_id: "" }])}>إضافة بند</button></div>
           {lines.map((line, index) => <div className="ci-line" key={index}>
             <strong>البند {index + 1}</strong>
             <label className="ci-wide">الحساب<select required value={line.account_id} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,account_id:e.target.value} : v))}><option value="">اختر الحساب</option>{eligibleAccounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
             <label className="ci-wide">البيان<input required maxLength={500} value={line.description} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,description:e.target.value} : v))} /></label>
             <label>الكمية<input required type="number" min="0.0001" step="0.0001" value={line.quantity} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,quantity:e.target.value} : v))} /></label>
             <label>سعر الوحدة<input required type="number" min="0" step="0.0001" value={line.unit_price} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,unit_price:e.target.value} : v))} /></label>
+            {taxCodes.length > 0 && <label className="ci-wide">كود الضريبة<select required value={line.tax_code_id} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,tax_code_id:e.target.value} : v))}><option value="">اختر كودًا ضريبيًا</option>{eligibleTaxCodes.map(t => <option key={t.id} value={t.id}>{t.code} · {t.name} · {t.rate_percent}%</option>)}</select></label>}
             <button type="button" className="ci-remove" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_,i) => i !== index))}>حذف البند</button>
           </div>)}
           <label className="ci-wide">ملاحظات<textarea maxLength={2000} rows={3} value={notes} onChange={e => setNotes(e.target.value)} /></label>
@@ -293,7 +326,7 @@ export default function CommercialInvoicesPage() {
       </section>
       <section className="ci-panel">
         <div className="ci-list-head"><div><h2>المسودات المسجلة</h2><p>{invoices.length} مستند</p></div><button type="button" className="ci-secondary" onClick={() => void loadInvoices()}>تحديث</button></div>
-        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => editInvoice(invoice)}>تعديل</button><button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void voidInvoice(invoice)}>إلغاء المسودة</button></div> : invoice.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button> : invoice.status === "journal_draft_created" ? <span className="ci-complete">بانتظار اعتماد القيد</span> : <span className="ci-status">مغلقة بالإلغاء</span>}</td></tr>)}</tbody></table></div>}
+        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>قبل الضريبة</th><th>الضريبة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.subtotal_amount || invoice.total_amount, invoice.currency)}</td><td>{formatAmount(invoice.tax_total_amount || "0", invoice.currency)}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => editInvoice(invoice)}>تعديل</button><button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void voidInvoice(invoice)}>إلغاء المسودة</button></div> : invoice.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button> : invoice.status === "journal_draft_created" ? <span className="ci-complete">بانتظار اعتماد القيد</span> : <span className="ci-status">مغلقة بالإلغاء</span>}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
   </main>;
