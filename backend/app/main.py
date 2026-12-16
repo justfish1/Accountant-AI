@@ -450,7 +450,8 @@ def create_business_partner(
         raise HTTPException(status_code=502, detail="Invalid business partner response")
     return {"business_partner": rows[0]}
 
-\n@app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])
+
+@app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])
 def list_accounts(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings=get_settings()
     try:
