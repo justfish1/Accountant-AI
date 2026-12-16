@@ -60,9 +60,10 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
 }
 
-function storageObjectUrl(baseUrl: string, path: string): string {
+function storageObjectUrl(baseUrl: string, path: string, authenticatedDownload = false): string {
   const encodedPath = path.split("/").map(encodeURIComponent).join("/");
-  return `${baseUrl}/storage/v1/object/${BUCKET}/${encodedPath}`;
+  const accessPath = authenticatedDownload ? "authenticated/" : "";
+  return `${baseUrl}/storage/v1/object/${accessPath}${BUCKET}/${encodedPath}`;
 }
 
 Deno.serve(async (req: Request) => {
@@ -87,7 +88,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Service configuration unavailable" }, 503);
   }
 
-  const userToken = authorization.slice("Bearer ".length);
   let user: { id?: string };
   try {
     const authResponse = await fetch(`${baseUrl}/auth/v1/user`, {
