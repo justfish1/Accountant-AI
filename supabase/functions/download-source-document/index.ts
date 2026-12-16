@@ -54,6 +54,7 @@ Deno.serve(async (req: Request) => {
   try {
     const response = await fetch(`${baseUrl}/auth/v1/user`, {
       headers: { apikey: publishableKey, Authorization: authorization },
+      signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) return json({ error: "Invalid or expired session" }, 401);
     const user = await response.json();
@@ -110,6 +111,7 @@ Deno.serve(async (req: Request) => {
         method: "POST",
         headers: { apikey: secretKey, Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ expiresIn: URL_TTL_SECONDS }),
+        signal: AbortSignal.timeout(15_000),
       },
     );
     if (!signResponse.ok) return json({ error: "Could not create a temporary download link" }, 502);
@@ -132,6 +134,7 @@ Deno.serve(async (req: Request) => {
         p_actor_user_id: userId,
         p_expires_in: URL_TTL_SECONDS,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!auditResponse.ok) return json({ error: "Download audit could not be recorded" }, 502);
   } catch {
