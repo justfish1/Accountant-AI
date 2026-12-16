@@ -8,6 +8,7 @@ The repository contains a working development foundation, not a finished product
 
 - Arabic RTL Next.js application with email/password sign-in, signup, password recovery, protected dashboard, and baseline browser security headers.
 - Organization/company management, member roles, chart of accounts, accounting periods, journal drafts, independent approval, posting, reversal drafts, period close/reopen, trial balance, general ledger, income statement, and balance sheet.
+- Customer/supplier master data and a database-only foundation for sales invoice and purchase bill drafts, with tenant-scoped read policies, role-gated creation, validated partner/account types, exact four-decimal line totals, and audit events. Commercial invoice API/UI, tax, approval, journal integration, receivables/payables settlement, and aging are not yet implemented.
 - Multi-line journal entry UI with 2–500 lines and exact four-decimal client totals; backend remains authoritative.
 - FastAPI authentication, tenant-scoped API foundation, and baseline security response headers.
 - Supabase PostgreSQL tenant schema, RLS, restricted Data API grants, accounting RPCs, audit events, and posted-entry immutability.
