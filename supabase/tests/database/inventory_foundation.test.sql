@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(15);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -16,6 +16,13 @@ insert into public.organization_members(organization_id,user_id,role) values
 insert into public.companies(id,organization_id,legal_name)
 values ('20000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','Inventory company A'),
        ('20000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000072','Inventory company B');
+insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status)
+values ('25000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','FY 2026','2026-01-01','2026-12-31','open');
+insert into public.accounts(id,organization_id,company_id,code,name,account_type)
+values
+ ('30000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','1400','Inventory','asset'),
+ ('30000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','5100','Cost of goods sold','expense'),
+ ('30000000-0000-4000-8000-000000000073','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','2100','Goods received clearing','liability');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
@@ -23,7 +30,8 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
 
 select set_config('test.item_id',(select item_id::text from public.create_inventory_item(
- '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','SKU-001','Test item','pcs')),true);
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','SKU-001','Test item','pcs',
+ '30000000-0000-4000-8000-000000000071','30000000-0000-4000-8000-000000000072','30000000-0000-4000-8000-000000000073')),true);
 select set_config('test.warehouse_id',(select warehouse_id::text from public.create_inventory_warehouse(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','WH-01','Main warehouse')),true);
 
@@ -36,7 +44,7 @@ select set_config('test.adjustment_id',(select adjustment_id::text from public.c
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  current_setting('test.warehouse_id')::uuid,'ADJ-001','2026-06-01','Initial verified receipt',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','10')))),true);
+  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','10','unit_cost','4.25')))),true);
 select is((select status from public.inventory_adjustments where id=current_setting('test.adjustment_id')::uuid),'draft',
  'inventory adjustment is created as a draft with its lines');
 select is((select count(*)::integer from public.inventory_adjustment_lines where adjustment_id=current_setting('test.adjustment_id')::uuid),1,
@@ -53,17 +61,28 @@ select is((select status from public.approve_inventory_adjustment(
  '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),'approved',
  'separate approver can approve adjustment');
 
+select set_config('test.journal_id',(select journal_entry_id::text from public.create_inventory_adjustment_journal(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.journal_id')::uuid);
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select * from public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.journal_id')::uuid);
 select is((select status from public.post_inventory_adjustment(
  '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),'posted',
- 'approved adjustment posts through a separate action');
+ 'approved adjustment posts only after its linked GL journal posts');
 
 select is((select quantity_on_hand from public.inventory_on_hand
  where company_id='20000000-0000-4000-8000-000000000071'
  and warehouse_id=current_setting('test.warehouse_id')::uuid
  and item_id=current_setting('test.item_id')::uuid),10::numeric,
  'on-hand quantity includes posted receipts only');
+select is((select inventory_value from public.inventory_valuation
+ where company_id='20000000-0000-4000-8000-000000000071'
+ and warehouse_id=current_setting('test.warehouse_id')::uuid
+ and item_id=current_setting('test.item_id')::uuid),42.5::numeric,
+ 'inventory valuation records receipt cost using moving weighted average');
 
 select set_config('test.issue_adjustment_id',(select adjustment_id::text from public.create_inventory_adjustment(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
@@ -80,9 +99,9 @@ select is((select status from public.approve_inventory_adjustment(
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
 select throws_ok(
-$$select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)$$,
- '22023','Insufficient on-hand quantity for inventory issue',
- 'posting an issue beyond available stock is rejected');
+$select * from public.create_inventory_adjustment_journal('20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)$,
+ '22023','Insufficient valued on-hand stock for inventory issue',
+ 'costing an issue beyond available valued stock is rejected');
 
 set local role service_role;
 select throws_ok(
