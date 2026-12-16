@@ -1030,7 +1030,7 @@ def list_bank_reconciliation_statements(
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/bank_reconciliation_statements",
             params={
-                "select": "id,organization_id,company_id,bank_account_id,statement_number,period_start,period_end,opening_balance,closing_balance,status,created_at,reconciled_at,bank_reconciliation_lines(id,line_number,transaction_date,description,reference,signed_amount,bank_reconciliation_matches(id,journal_entry_line_id,matched_at,voided_at))",
+                "select": "id,organization_id,company_id,bank_account_id,statement_number,currency,period_start,period_end,opening_balance,closing_balance,status,created_at,reconciled_at,bank_reconciliation_lines(id,line_number,transaction_date,description,reference,signed_amount,bank_reconciliation_matches(id,journal_entry_line_id,matched_at,voided_at))",
                 "company_id": f"eq.{company_id}",
                 "order": "period_end.desc,created_at.desc",
                 "limit": str(limit),
