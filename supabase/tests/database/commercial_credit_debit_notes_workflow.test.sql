@@ -77,16 +77,16 @@ select is((select outstanding_amount from public.commercial_invoice_balances
  'credit note draft does not change invoice balance');
 
 select throws_ok(
- $select * from public.approve_commercial_credit_debit_note('20000000-0000-4000-8000-000000000061',
- (select id from public.commercial_credit_debit_notes where note_number='SCN-1'))$,
+ $$select * from public.approve_commercial_credit_debit_note('20000000-0000-4000-8000-000000000061',
+ (select id from public.commercial_credit_debit_notes where note_number='SCN-1'))$$,
  '42501','Note creator cannot approve their own note','credit note creator cannot self-approve');
 
 select throws_ok(
- $select * from public.create_commercial_credit_debit_note(
+ $$select * from public.create_commercial_credit_debit_note(
  '10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061',
  current_setting('test.invoice_id')::uuid,'sales_credit_note','SCN-OVER','2026-06-06',
  'Attempt to credit beyond remaining invoice balance',
- '[{"account_id":"30000000-0000-4000-8000-000000000062","description":"Excess return","quantity":"1","unit_price":"80","line_total":"80"}]'::jsonb)$,
+ '[{"account_id":"30000000-0000-4000-8000-000000000062","description":"Excess return","quantity":"1","unit_price":"80","line_total":"80"}]'::jsonb)$$,
  '22023','Credit note plus payment allocations cannot exceed the source invoice amount',
  'credit notes cannot exceed remaining source invoice value');
 
