@@ -15,6 +15,7 @@ type IncomeStatementReport = { accounts: StatementAccount[]; total_revenue: stri
 type BalanceSheetReport = { accounts: StatementAccount[]; total_assets: string; total_liabilities: string; total_equity: string; liabilities_and_equity: string; balance_difference: string };
 type JournalLineDraft = { accountId: string; debit: string; credit: string };
 type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
+type InvoiceExtractionRecord = { id: string; source_document_id: string; attempt_number: number; provider_name: string; confidence: string | number; created_at: string; extraction_payload: { status?: string; invoice_number?: string | null; supplier_name?: string | null; grand_total?: string | number | null; currency?: string | null; warnings?: string[] } };
 type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
 type AuditFinding = { type: string; severity: "medium"; entry_date: string; description: string; entries: { id: string; entry_number: number | null; line_count: number; total_debit: string }[]; explanation: string };
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
@@ -53,6 +54,8 @@ export default function Dashboard({ email }: { email: string }) {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [documents, setDocuments] = useState<SourceDocument[]>([]);
+  const [invoiceExtractions, setInvoiceExtractions] = useState<Record<string, InvoiceExtractionRecord[]>>({});
+  const [invoiceExtractionLoading, setInvoiceExtractionLoading] = useState("");
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentCategory, setDocumentCategory] = useState("other");
   const [documentLoading, setDocumentLoading] = useState(false);
@@ -304,6 +307,26 @@ export default function Dashboard({ email }: { email: string }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر رفع المستند والتحقق منه.");
     } finally { setDocumentLoading(false); }
+  }
+
+  async function loadInvoiceExtractions(documentId: string) {
+    setInvoiceExtractionLoading(documentId); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api(
+        "/v1/source-documents/" + documentId + "/invoice-extractions",
+        data.session.access_token,
+      );
+      setInvoiceExtractions(current => ({
+        ...current,
+        [documentId]: (result.invoice_extractions || []) as InvoiceExtractionRecord[],
+      }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تحميل نتائج استخراج الفاتورة.");
+    } finally {
+      setInvoiceExtractionLoading("");
+    }
   }
 
   async function downloadSourceDocument(sourceDocument: SourceDocument) {
@@ -970,6 +993,8 @@ export default function Dashboard({ email }: { email: string }) {
                 <small>{document.status === "pending_upload" ? "بانتظار التحقق" : document.status === "uploaded" ? "تم التحقق من الملف" : document.status === "quarantined" ? "معزول" : document.status === "rejected" ? "مرفوض" : document.status === "processing" ? "قيد المعالجة" : document.status === "processed" ? "تمت المعالجة" : "مؤرشف"}
                   {document.status === "pending_upload" && document.uploaded_by === currentUserId && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void retryDocumentVerification(document.id)}>إعادة التحقق</button>}
                   {["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void downloadSourceDocument(document)}>تنزيل</button>}
+                  {document.category === "invoice" && ["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void loadInvoiceExtractions(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ تحميل النتائج..." : "نتائج استخراج الفاتورة"}</button>}
+                  {invoiceExtractions[document.id]?.map(extraction => <span className="field-hint" key={extraction.id}>محاولة {extraction.attempt_number} · {extraction.extraction_payload.status === "needs_review" ? "تحتاج مراجعة بشرية" : "حالة غير معروفة"} · رقم الفاتورة: {extraction.extraction_payload.invoice_number || "غير محدد"} · الإجمالي: {extraction.extraction_payload.grand_total ?? "غير محدد"} {extraction.extraction_payload.currency || ""}</span>)}
                 </small>
               </div>)}
             </div> : <div className="mini-empty">لا توجد مستندات مسجلة لهذه الشركة بعد.</div>}

@@ -174,3 +174,61 @@ def test_document_metadata_rejects_unsupported_file_type_before_rpc(monkeypatch)
         teardown_user()
     assert response.status_code == 422
     assert called is False
+
+
+def test_list_invoice_extractions_uses_user_token_and_requires_review(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: [{
+                "id": "extraction-1",
+                "source_document_id": "30000000-0000-4000-8000-000000000001",
+                "attempt_number": 1,
+                "confidence": "0.950",
+                "extraction_payload": {"status": "needs_review", "invoice_number": "INV-1"},
+            }],
+        )
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(
+            "/v1/source-documents/30000000-0000-4000-8000-000000000001/invoice-extractions"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["human_review_required"] is True
+    assert response.json()["invoice_extractions"][0]["extraction_payload"]["status"] == "needs_review"
+    assert captured["url"].endswith("/rest/v1/source_document_extractions")
+    assert captured["params"]["source_document_id"] == "eq.30000000-0000-4000-8000-000000000001"
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+    assert "service_role" not in captured["headers"]["apikey"]
+
+
+def test_list_invoice_extractions_requires_authentication():
+    app.dependency_overrides.clear()
+    response = client.get(
+        "/v1/source-documents/30000000-0000-4000-8000-000000000001/invoice-extractions"
+    )
+    assert response.status_code == 401
+
+
+def test_list_invoice_extractions_maps_database_failure(monkeypatch):
+    setup_user(monkeypatch)
+    monkeypatch.setattr(
+        "app.main.httpx.get",
+        lambda *args, **kwargs: SimpleNamespace(status_code=500),
+    )
+    try:
+        response = client.get(
+            "/v1/source-documents/30000000-0000-4000-8000-000000000001/invoice-extractions"
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 502
