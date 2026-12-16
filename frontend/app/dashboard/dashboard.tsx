@@ -1037,6 +1037,7 @@ export default function Dashboard({ email }: { email: string }) {
       <div className="sidebar-brand"><span className="brand-icon">A</span><div><strong>ACCOUNTANT AI</strong><small>FINANCE WORKSPACE</small></div></div>
       <div className="nav-label">مساحة العمل</div><a className="nav-item selected" href="/dashboard">▦ <span>نظرة عامة</span></a>
       <div className="nav-label">المحاسبة</div>
+      <a className="nav-item" href="/dashboard/business-partners">♧ <span>العملاء والموردون</span></a>
       <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
       <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
