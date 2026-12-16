@@ -100,6 +100,29 @@ Deno.serve(async (req: Request) => {
   }
 
   if (document.uploaded_by !== user.id) return json({ error: "Document uploader mismatch" }, 403);
+
+  // Re-check current membership and accounting role; an old upload intent must
+  // not remain usable after the uploader loses organization access.
+  try {
+    const membershipQuery = new URLSearchParams({
+      select: "role",
+      organization_id: `eq.${document.organization_id}`,
+      user_id: `eq.${user.id}`,
+      limit: "1",
+    });
+    const membershipResponse = await fetch(`${baseUrl}/rest/v1/organization_members?${membershipQuery}`, {
+      headers: { apikey: publishableKey, Authorization: authorization },
+    });
+    if (!membershipResponse.ok) return json({ error: "Document permission check failed" }, 502);
+    const memberships = await membershipResponse.json();
+    const role = Array.isArray(memberships) && memberships.length === 1 ? memberships[0].role : null;
+    if (!["owner", "admin", "accountant"].includes(role)) {
+      return json({ error: "Current accounting membership is required" }, 403);
+    }
+  } catch {
+    return json({ error: "Document permission service unavailable" }, 503);
+  }
+
   if (document.status === "uploaded" || document.status === "processing" ||
       document.status === "processed" || document.status === "archived") {
     return json({ document_id: document.id, status: document.status, already_verified: true });
