@@ -1,4 +1,5 @@
 -- Credit/debit notes: audited draft-first workflow linked to a posted source invoice.
+-- Database CI validates the full migration chain and tenant-security assertions.
 -- Notes only affect receivables/payables after their linked journal is posted.
 create table public.commercial_credit_debit_notes (
   id uuid primary key default gen_random_uuid(),
