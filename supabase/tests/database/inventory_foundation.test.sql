@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(26);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -75,6 +75,14 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
 select set_config('test.journal_id',(select journal_entry_id::text from public.create_inventory_adjustment_journal(
  '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),true);
+select is((select sum(debit) from public.journal_entry_lines
+ where journal_entry_id=current_setting('test.journal_id')::uuid
+ and account_id='30000000-0000-4000-8000-000000000071'),42.5::numeric,
+ 'receipt journal debits the mapped inventory asset account');
+select is((select sum(credit) from public.journal_entry_lines
+ where journal_entry_id=current_setting('test.journal_id')::uuid
+ and account_id='30000000-0000-4000-8000-000000000073'),42.5::numeric,
+ 'receipt journal credits the mapped receipt clearing account');
 select throws_ok(
  $$select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)$$,
  '22023','Linked inventory journal must be posted before stock posting',
@@ -100,11 +108,83 @@ select is((select inventory_value from public.inventory_valuation
  and item_id=current_setting('test.item_id')::uuid),42.5::numeric,
  'inventory valuation records receipt cost using moving weighted average');
 
+select set_config('test.receipt2_adjustment_id',(select adjustment_id::text from public.create_inventory_adjustment(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ current_setting('test.warehouse_id')::uuid,'ADJ-AVG','2026-06-02','Second receipt for weighted average test',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','10','unit_cost','5.75')))),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select * from public.approve_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.receipt2_adjustment_id')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select set_config('test.receipt2_journal_id',(select journal_entry_id::text from public.create_inventory_adjustment_journal(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.receipt2_adjustment_id')::uuid)),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.receipt2_journal_id')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select * from public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.receipt2_journal_id')::uuid);
+select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.receipt2_adjustment_id')::uuid);
+select is((select weighted_average_unit_cost from public.inventory_valuation
+ where company_id='20000000-0000-4000-8000-000000000071'
+ and warehouse_id=current_setting('test.warehouse_id')::uuid
+ and item_id=current_setting('test.item_id')::uuid),5::numeric,
+ 'moving weighted average recalculates to 5.00 after a second receipt at a different cost');
+
+select set_config('test.valid_issue_adjustment_id',(select adjustment_id::text from public.create_inventory_adjustment(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ current_setting('test.warehouse_id')::uuid,'ADJ-ISSUE','2026-06-03','Valid issue at moving average cost',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+  'item_id',current_setting('test.item_id'),'movement_type','issue','quantity','5')))),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select * from public.approve_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.valid_issue_adjustment_id')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select set_config('test.valid_issue_journal_id',(select journal_entry_id::text from public.create_inventory_adjustment_journal(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.valid_issue_adjustment_id')::uuid)),true);
+select is((select sum(debit) from public.journal_entry_lines
+ where journal_entry_id=current_setting('test.valid_issue_journal_id')::uuid
+ and account_id='30000000-0000-4000-8000-000000000072'),25::numeric,
+ 'issue journal debits COGS at the moving weighted average');
+select is((select sum(credit) from public.journal_entry_lines
+ where journal_entry_id=current_setting('test.valid_issue_journal_id')::uuid
+ and account_id='30000000-0000-4000-8000-000000000071'),25::numeric,
+ 'issue journal credits inventory at the moving weighted average');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.valid_issue_journal_id')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select * from public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.valid_issue_journal_id')::uuid);
+select is((select status from public.post_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.valid_issue_adjustment_id')::uuid)),'posted',
+ 'valid issue posts after its linked GL journal is posted');
+select is((select quantity_on_hand from public.inventory_on_hand
+ where company_id='20000000-0000-4000-8000-000000000071'
+ and warehouse_id=current_setting('test.warehouse_id')::uuid
+ and item_id=current_setting('test.item_id')::uuid),15::numeric,
+ 'valid issue reduces on-hand quantity from 20 to 15');
+select is((select inventory_value from public.inventory_valuation
+ where company_id='20000000-0000-4000-8000-000000000071'
+ and warehouse_id=current_setting('test.warehouse_id')::uuid
+ and item_id=current_setting('test.item_id')::uuid),75::numeric,
+ 'valid issue reduces inventory value by its moving-average cost');
+select is((select weighted_average_unit_cost from public.inventory_valuation
+ where company_id='20000000-0000-4000-8000-000000000071'
+ and warehouse_id=current_setting('test.warehouse_id')::uuid
+ and item_id=current_setting('test.item_id')::uuid),5::numeric,
+ 'moving weighted average remains stable after an issue');
+
 select set_config('test.issue_adjustment_id',(select adjustment_id::text from public.create_inventory_adjustment(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  current_setting('test.warehouse_id')::uuid,'ADJ-002','2026-06-02','Attempt to issue more stock than available',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-  'item_id',current_setting('test.item_id'),'movement_type','issue','quantity','11')))),true);
+  'item_id',current_setting('test.item_id'),'movement_type','issue','quantity','16')))),true);
 select is((select status from public.inventory_adjustments where id=current_setting('test.issue_adjustment_id')::uuid),'draft',
  'outbound quantity is captured in a draft before stock validation at posting');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
