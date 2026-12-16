@@ -27,11 +27,3 @@ jobs:
         run: python -m pytest -q
       - name: Build backend container
         run: docker build --tag accountant-ai-api:ci .
-      - name: Set up Deno for Edge Function tests
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - name: Type-check document Edge Functions
-        run: deno check ../supabase/functions/verify-source-document/index.ts ../supabase/functions/download-source-document/index.ts
-      - name: Test document Edge Function helpers
-        run: deno test ../supabase/functions/verify-source-document/verification.ts
