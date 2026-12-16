@@ -3,7 +3,7 @@
 ## Current deployment state
 
 - Repository: `justfish1/Accountant-AI` (development source).
-- Supabase development project: provisioned; database schema, policies, and three document Edge Functions are deployed (verification, audited download, and review-first invoice extraction).
+- Supabase development project: provisioned; document verification/download/extraction Edge Functions are deployed. Invoice extraction and human-review migrations 011–016 are applied; review RLS, invoker-secured RPC, audit, and append-only controls were verified against the hosted schema.
 - Frontend: not deployed.
 - Backend API: Docker image definition is present, but no backend service is deployed.
 - External AI and OCR providers: disabled/unconfigured; no provider credentials or data-processing approval are configured. Invoice extraction remains safely unavailable until an approved HTTPS adapter, exact allowed hostname, credentials, and explicit data-processing approval are configured.
@@ -52,7 +52,7 @@ Before the first hosted login:
 
 ## Database migration note
 
-The hosted development database was provisioned iteratively through reviewed SQL operations. The repository now has a clean, ordered migration chain and clean-room CI, but the hosted project's migration-history table has not been bootstrapped/reconciled against that chain. Do not run `supabase db push` against the existing hosted project until its schema and migration history are deliberately reconciled. The local clean-room migration test is not a substitute for that reconciliation.
+The hosted development database was provisioned iteratively through reviewed SQL operations. Its migration history currently records the invoice extraction/review migrations 011–016, but the earlier core schema and migrations 001–010 have not been reconciled into the hosted history. Do not run `supabase db push` against the existing hosted project until its schema and migration history are deliberately reconciled. The local clean-room migration test is not a substitute for that reconciliation.
 
 ## Pre-production security gates
 
