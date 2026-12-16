@@ -9,7 +9,7 @@ type Item = { id: string; sku: string; name: string; unit_of_measure: string; is
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type Warehouse = { id: string; code: string; name: string; is_active: boolean };
 type AdjustmentLine = { id: string; item_id: string; movement_type: "receipt" | "issue"; quantity: string; line_number: number };
-type Adjustment = { id: string; warehouse_id: string; adjustment_number: string; adjustment_date: string; reason: string; status: string; journal_entry_id: string | null; inventory_adjustment_lines: AdjustmentLine[] };
+type Adjustment = { id: string; warehouse_id: string; adjustment_number: string; adjustment_date: string; reason: string; status: string; journal_entry_id: string | null; journal_entries?: { status: string } | null; inventory_adjustment_lines: AdjustmentLine[] };
 type OnHand = { warehouse_id: string; item_id: string; quantity_on_hand: string; inventory_value: string; weighted_average_unit_cost: string };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const quantity = (value: string) => new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 4 }).format(Number(value || 0));
@@ -242,7 +242,7 @@ export default function InventoryPage() {
           <td>{a.adjustment_number}<small>{a.reason}</small></td><td>{a.adjustment_date}</td><td>{warehouseById(a.warehouse_id)?.name || a.warehouse_id}</td>
           <td>{(a.inventory_adjustment_lines || []).map(l => <div key={l.id}>{itemById(l.item_id)?.name || l.item_id}: {l.movement_type === "receipt" ? "+" : "−"}{quantity(l.quantity)}</div>)}</td>
           <td>{a.status === "draft" ? "مسودة" : a.status === "approved" ? "معتمدة" : "مُرحّلة"}</td>
-          <td>{a.status === "draft" && <button disabled={saving} onClick={() => void transition(a.id, "approve")}>اعتماد</button>}{a.status === "approved" && !a.journal_entry_id && <button disabled={saving} onClick={() => void transition(a.id, "journal")}>إنشاء قيد</button>}{a.status === "approved" && a.journal_entry_id && <><small>قيد اليومية: {a.journal_entry_id}</small><button disabled={saving} onClick={() => void transition(a.id, "post")}>ترحيل المخزون بعد ترحيل القيد</button></>}</td>
+          <td>{a.status === "draft" && <button disabled={saving} onClick={() => void transition(a.id, "approve")}>اعتماد</button>}{a.status === "approved" && !a.journal_entry_id && <button disabled={saving} onClick={() => void transition(a.id, "journal")}>إنشاء قيد</button>}{a.status === "approved" && a.journal_entry_id && <><small>قيد اليومية: {a.journal_entry_id} — {a.journal_entries?.status === "posted" ? "مُرحّل" : "غير مُرحّل"}</small><button disabled={saving || a.journal_entries?.status !== "posted"} onClick={() => void transition(a.id, "post")}>ترحيل المخزون</button>{a.journal_entries?.status !== "posted" && <small>يجب اعتماد قيد اليومية وترحيله أولاً.</small>}</>}</td>
         </tr>)}
         {!adjustments.length && <tr><td colSpan={6}>لا توجد تسويات مسجلة.</td></tr>}
       </tbody></table></div>
