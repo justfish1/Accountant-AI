@@ -9,12 +9,15 @@ values
   ('00000000-0000-4000-8000-000000000013', 'authenticated', 'authenticated', 'storage-outsider@example.invalid', '', now(), now(), now());
 
 insert into public.organizations (id, name, default_locale)
-values ('10000000-0000-4000-8000-000000000011', 'Synthetic Storage Tenant', 'ar-EG');
+values
+  ('10000000-0000-4000-8000-000000000011', 'Synthetic Storage Tenant', 'ar-EG'),
+  ('10000000-0000-4000-8000-000000000012', 'Separate Synthetic Tenant', 'ar-EG');
 
 insert into public.organization_members (organization_id, user_id, role)
 values
   ('10000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000011', 'accountant'),
-  ('10000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000012', 'auditor');
+  ('10000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000012', 'auditor'),
+  ('10000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000013', 'owner');
 
 insert into public.companies (id, organization_id, legal_name, country_code, base_currency, fiscal_year_start_month)
 values ('20000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000011', 'Synthetic Storage Company', 'EG', 'EGP', 1);
@@ -72,7 +75,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 select is(
   (select count(*)::integer from storage.objects where bucket_id = 'accounting-documents'),
   0,
-  'users outside the organization cannot read its documents'
+  'members of a different organization cannot read these documents'
 );
 
 reset role;
