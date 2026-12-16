@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(14);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -212,6 +212,13 @@ select throws_ok(
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000072', true);
 
+select is(
+ (select count(*)::integer from public.source_document_extraction_reviews
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  3,
+ 'accounting members can read immutable invoice review history'
+);
+
 select throws_ok(
  $sql$select * from public.submit_invoice_extraction_review(
   (select id from public.source_document_extractions
@@ -225,6 +232,13 @@ select throws_ok(
  'P0002',
  'Invoice extraction not found for this source document',
  'non-members cannot read or submit invoice reviews for another organization'
+);
+
+select is(
+ (select count(*)::integer from public.source_document_extraction_reviews
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+  0,
+ 'non-members cannot read another organization invoice review history'
 );
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
