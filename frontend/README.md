@@ -1,5 +1,7 @@
 # ACCOUNTANT AI Web
 
+The frontend pins Next.js `16.5.2`; CI runs `npm audit --audit-level=high` before type-checking and building.
+
 Next.js 16 App Router frontend with Arabic RTL layout, Supabase Auth, and a protected accounting workspace.
 
 ## Local setup
