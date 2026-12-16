@@ -27,5 +27,7 @@ jobs:
           deno-version: v2.x
       - name: Run document verification tests
         run: deno test supabase/functions/verify-source-document/verification_test.ts
-      - name: Type-check Edge Function
-        run: deno check supabase/functions/verify-source-document/index.ts
+      - name: Type-check Edge Functions
+        run: |
+          deno check supabase/functions/verify-source-document/index.ts
+          deno check supabase/functions/download-source-document/index.ts
