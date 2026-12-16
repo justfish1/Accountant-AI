@@ -32,6 +32,8 @@ jobs:
         run: supabase start
       - name: Apply all migrations to a clean database
         run: supabase db reset
+      - name: Run database security assertions
+        run: supabase test db
       - name: Stop local Supabase stack
         if: always() && steps.setup-cli.outcome == 'success'
         run: supabase stop --no-backup
