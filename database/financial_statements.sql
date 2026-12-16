@@ -55,9 +55,25 @@ begin
     where a.company_id=p_company_id
     group by a.id,a.code,a.name,a.account_type
   ), current_earnings as (
-    select coalesce(sum(case when balances.account_type='revenue' then balances.amount
-      when balances.account_type='expense' then -balances.amount else 0 end),0)::numeric as amount
-    from balances
+    select coalesce(sum(
+      case when a.account_type='revenue' then l.credit-l.debit
+        when a.account_type='expense' then l.debit-l.credit else 0 end
+    ),0)::numeric as amount
+    from public.accounts a
+    join public.journal_entry_lines l
+      on l.account_id=a.id and l.company_id=a.company_id
+    join public.journal_entries je
+      on je.id=l.journal_entry_id and je.company_id=l.company_id
+    join public.companies c on c.id=a.company_id
+    where a.company_id=p_company_id
+      and a.account_type in ('revenue','expense')
+      and je.status='posted'
+      and je.entry_date between pg_catalog.make_date(
+        extract(year from p_as_of_date)::integer
+          - case when extract(month from p_as_of_date)::integer < c.fiscal_year_start_month then 1 else 0 end,
+        c.fiscal_year_start_month,
+        1
+      ) and p_as_of_date
   )
   select b.id,b.code,b.name,b.account_type,b.amount
     from balances b
