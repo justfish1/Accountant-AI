@@ -82,14 +82,14 @@ declare
   v_partner public.business_partners%rowtype; v_note_id uuid; v_line jsonb;
   v_account uuid; v_account_type text; v_expected_type text; v_expected_partner text;
   v_qty numeric; v_price numeric; v_total_line numeric; v_total numeric:=0; v_count integer:=0;
-  v_receivable uuid; v_payable uuid; v_existing_credit numeric;
+  v_receivable uuid; v_payable uuid; v_existing_credit numeric; v_allocated_payments numeric;
 begin
   if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
   select m.role into v_role from public.organization_members m where m.organization_id=p_organization_id and m.user_id=v_actor;
   if v_role is null or v_role not in ('owner','admin','accountant') then
     raise exception using errcode='42501',message='Accounting member access required';
   end if;
-  if p_note_type not in ('sales_credit_note','sales_debit_note','purchase_credit_note','purchase_debit_note') then
+  if p_note_type is null or p_note_type not in ('sales_credit_note','sales_debit_note','purchase_credit_note','purchase_debit_note') then
     raise exception using errcode='22023',message='Unsupported credit/debit note type';
   end if;
   v_expected_type:=case when p_note_type like 'sales_%' then 'sales_invoice' else 'purchase_bill' end;
@@ -150,8 +150,12 @@ begin
       where n.source_invoice_id=p_source_invoice_id and n.company_id=p_company_id
         and n.note_type in ('sales_credit_note','purchase_credit_note')
         and n.status<>'voided';
-    if v_existing_credit+v_total>v_invoice.total_amount then
-      raise exception using errcode='22023',message='Total credit notes cannot exceed the source invoice amount';
+    select coalesce(sum(a.amount),0) into v_allocated_payments
+      from public.commercial_payment_allocations a
+      join public.commercial_payments p on p.id=a.payment_id and p.company_id=a.company_id
+      where a.invoice_id=p_source_invoice_id and a.company_id=p_company_id and p.status<>'voided';
+    if v_existing_credit+v_total+v_allocated_payments>v_invoice.total_amount then
+      raise exception using errcode='22023',message='Credit note plus payment allocations cannot exceed the source invoice amount';
     end if;
   end if;
   v_receivable:=v_partner.receivable_account_id; v_payable:=v_partner.payable_account_id;
@@ -291,11 +295,11 @@ begin
       into v_lines from public.commercial_credit_debit_note_lines l where l.note_id=p_note_id and l.company_id=p_company_id;
   elsif v_type='sales_debit_note' then
     select pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id',v_receivable,'description','Receivable debit - '||v_number,'debit',v_total,'credit',0))
-      || pg_catalog.coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('account_id',l.account_id,'description',l.description,'debit',0,'credit',l.line_total) order by l.line_number),'[]'::jsonb)
+      || coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('account_id',l.account_id,'description',l.description,'debit',0,'credit',l.line_total) order by l.line_number),'[]'::jsonb)
       into v_lines from public.commercial_credit_debit_note_lines l where l.note_id=p_note_id and l.company_id=p_company_id;
   elsif v_type='purchase_credit_note' then
     select pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('account_id',v_payable,'description','Payable debit - '||v_number,'debit',v_total,'credit',0))
-      || pg_catalog.coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('account_id',l.account_id,'description',l.description,'debit',0,'credit',l.line_total) order by l.line_number),'[]'::jsonb)
+      || coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('account_id',l.account_id,'description',l.description,'debit',0,'credit',l.line_total) order by l.line_number),'[]'::jsonb)
       into v_lines from public.commercial_credit_debit_note_lines l where l.note_id=p_note_id and l.company_id=p_company_id;
   else
     select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('account_id',l.account_id,'description',l.description,'debit',l.line_total,'credit',0) order by l.line_number)
