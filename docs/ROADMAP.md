@@ -88,7 +88,7 @@
 - [x] pgTAP security baseline tests for RLS, grants, document storage, and service-role-only finalization.
 - [x] Hosted synthetic-identity tests for tenant isolation, reserved-path Storage upload, verified-only reads, payroll restrictions, and cross-tenant denial; full browser/API matrix remains pending.
 - [ ] Synthetic-data end-to-end tests and independent security review.
-- [ ] Backup/restore, monitoring, and operational runbooks.
+- [ ] Configure and rehearse backup/restore, monitoring, and operational controls (runbook documented in docs/OPERATIONS_RUNBOOK.md; controls not yet verified).
 - [ ] Pilot with professional accounting review.
 
 ## Current status and limitations
