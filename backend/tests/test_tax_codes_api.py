@@ -30,8 +30,8 @@ def tax_payload():
         "tax_type": "both",
         "tax_category": "standard",
         "rate_percent": "14.000000",
-        "output_tax_account_id": "output-tax-account",
-        "input_tax_account_id": "input-tax-account",
+        "output_tax_account_id": "30000000-0000-4000-8000-000000000201",
+        "input_tax_account_id": "30000000-0000-4000-8000-000000000202",
         "effective_from": "2026-01-01",
         "effective_to": None,
         "is_active": True,
@@ -69,7 +69,7 @@ def test_set_company_tax_code_calls_audited_rpc_and_normalizes_code(monkeypatch)
     assert captured["url"].endswith("/rpc/set_company_tax_code")
     assert captured["json"]["p_code"] == "VAT_STD"
     assert captured["json"]["p_rate_percent"] == "14.000000"
-    assert captured["json"]["p_output_tax_account_id"] == "output-tax-account"
+    assert captured["json"]["p_output_tax_account_id"] == "30000000-0000-4000-8000-000000000201"
     assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
 
 
