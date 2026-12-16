@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { createClient } from "@/lib/supabase/client";
+
+type Organization = { organization_id: string; role: string; organizations?: { name?: string } };
+type Company = { id: string; legal_name: string; base_currency: string };
+type Partner = {
+  id: string; partner_code: string; partner_type: "customer" | "supplier" | "both";
+  legal_name: string; display_name: string | null; tax_registration_number: string | null;
+  email: string | null; phone: string | null; currency: string; payment_terms_days: number;
+  credit_limit: string; is_active: boolean;
+};
+
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+
+export default function BusinessPartnersPage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [partners, setPartners] = useState<Partner[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [companyId, setCompanyId] = useState("");
+  const [token, setToken] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [form, setForm] = useState({
+    partner_code: "", partner_type: "customer", legal_name: "", display_name: "",
+    tax_registration_number: "", email: "", phone: "", currency: "EGP",
+    payment_terms_days: "0", credit_limit: "0",
+  });
+
+  const request = useCallback(async (path: string, init: RequestInit = {}) => {
+    const response = await fetch(API + path, {
+      ...init,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "تعذر تنفيذ الطلب");
+    return body;
+  }, [token]);
+
+  const loadPartners = useCallback(async () => {
+    if (!companyId || !token) return;
+    const suffix = filter === "all" ? "" : "?partner_type=" + filter;
+    const result = await request("/v1/companies/" + companyId + "/business-partners" + suffix);
+    setPartners(result.business_partners || []);
+  }, [companyId, filter, request, token]);
+
+  useEffect(() => {
+    let active = true;
+    async function initialize() {
+      try {
+        const { data } = await createClient().auth.getSession();
+        if (!data.session) { window.location.href = "/login"; return; }
+        if (!active) return;
+        setToken(data.session.access_token);
+        const response = await fetch(API + "/v1/organizations", {
+          headers: { Authorization: "Bearer " + data.session.access_token },
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error("تعذر تحميل المؤسسات");
+        const rows: Organization[] = body.organizations || [];
+        if (!active) return;
+        setOrganizations(rows);
+        if (rows[0]) setOrganizationId(rows[0].organization_id);
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "حدث خطأ أثناء التحميل");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void initialize();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!organizationId || !token) return;
+    let active = true;
+    async function loadCompanies() {
+      try {
+        const result = await request("/v1/organizations/" + organizationId + "/companies");
+        if (!active) return;
+        const rows: Company[] = result.companies || [];
+        setCompanies(rows);
+        setCompanyId(rows[0]?.id || "");
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "تعذر تحميل الشركات");
+      }
+    }
+    void loadCompanies();
+    return () => { active = false; };
+  }, [organizationId, request, token]);
+
+  useEffect(() => {
+    if (!companyId || !token) { setPartners([]); return; }
+    let active = true;
+    void loadPartners().catch(e => { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل الأطراف"); });
+    return () => { active = false; };
+  }, [companyId, filter, loadPartners, token]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!organizationId || !companyId) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await request("/v1/organizations/" + organizationId + "/companies/" + companyId + "/business-partners", {
+        method: "POST",
+        body: JSON.stringify({
+          ...form,
+          payment_terms_days: Number(form.payment_terms_days),
+          credit_limit: form.credit_limit,
+        }),
+      });
+      setForm({ partner_code: "", partner_type: "customer", legal_name: "", display_name: "",
+        tax_registration_number: "", email: "", phone: "", currency: "EGP", payment_terms_days: "0", credit_limit: "0" });
+      setNotice("تم حفظ الطرف التجاري وتسجيل العملية في سجل التدقيق.");
+      await loadPartners();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر حفظ الطرف التجاري");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <main className="bp-shell" dir="rtl">
+    <header className="bp-header">
+      <div><a href="/dashboard" className="bp-back">← العودة للوحة التحكم</a><p className="bp-eyebrow">ACCOUNTANT AI · MASTER DATA</p><h1>العملاء والموردون</h1><p>سجل موحد للأطراف التجارية مع فصل بيانات كل شركة وسجل تدقيق.</p></div>
+      <span className="bp-dev">بيئة تطوير</span>
+    </header>
+    <div className="bp-warning">استخدم بيانات تجريبية فقط. هذه الوحدة لا تنشئ فواتير أو أرصدة أو تحصيلات ومدفوعات بعد.</div>
+    {error && <div className="bp-error" role="alert">{error}</div>}
+    {notice && <div className="bp-notice" role="status">{notice}</div>}
+    {loading ? <p>جارٍ تحميل المؤسسات...</p> : <>
+      <section className="bp-panel bp-selectors">
+        <label>المؤسسة<select value={organizationId} onChange={e => setOrganizationId(e.target.value)}>{organizations.map(o => <option key={o.organization_id} value={o.organization_id}>{o.organizations?.name || o.organization_id}</option>)}</select></label>
+        <label>الشركة<select value={companyId} onChange={e => setCompanyId(e.target.value)}>{companies.map(c => <option key={c.id} value={c.id}>{c.legal_name} · {c.base_currency}</option>)}</select></label>
+      </section>
+      <section className="bp-panel">
+        <h2>إضافة عميل أو مورد</h2>
+        <form className="bp-form" onSubmit={submit}>
+          <label>الكود<input required minLength={1} maxLength={40} pattern="[A-Za-z0-9._/-]+" value={form.partner_code} onChange={e => setForm({...form,partner_code:e.target.value})} /></label>
+          <label>النوع<select value={form.partner_type} onChange={e => setForm({...form,partner_type:e.target.value})}><option value="customer">عميل</option><option value="supplier">مورد</option><option value="both">عميل ومورد</option></select></label>
+          <label className="bp-wide">الاسم القانوني<input required minLength={2} maxLength={200} value={form.legal_name} onChange={e => setForm({...form,legal_name:e.target.value})} /></label>
+          <label>الاسم التجاري<input maxLength={200} value={form.display_name} onChange={e => setForm({...form,display_name:e.target.value})} /></label>
+          <label>الرقم الضريبي<input maxLength={80} value={form.tax_registration_number} onChange={e => setForm({...form,tax_registration_number:e.target.value})} /></label>
+          <label>البريد الإلكتروني<input type="email" maxLength={254} value={form.email} onChange={e => setForm({...form,email:e.target.value})} /></label>
+          <label>الهاتف<input maxLength={40} value={form.phone} onChange={e => setForm({...form,phone:e.target.value})} /></label>
+          <label>العملة<input required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={form.currency} onChange={e => setForm({...form,currency:e.target.value})} /></label>
+          <label>مدة السداد بالأيام<input type="number" min="0" max="365" value={form.payment_terms_days} onChange={e => setForm({...form,payment_terms_days:e.target.value})} /></label>
+          <label>حد الائتمان<input type="number" min="0" step="0.0001" value={form.credit_limit} onChange={e => setForm({...form,credit_limit:e.target.value})} /></label>
+          <button className="bp-submit" disabled={saving || !companyId}>{saving ? "جارٍ الحفظ..." : "حفظ الطرف التجاري"}</button>
+        </form>
+      </section>
+      <section className="bp-panel">
+        <div className="bp-list-head"><div><h2>سجل الأطراف التجارية</h2><p>{partners.length} سجل معروض</p></div><select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">الكل</option><option value="customer">العملاء</option><option value="supplier">الموردون</option><option value="both">مشترك</option></select></div>
+        {!partners.length ? <p className="bp-empty">لا توجد سجلات مطابقة حتى الآن.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>العملة</th><th>شروط السداد</th><th>حد الائتمان</th></tr></thead><tbody>{partners.map(p => <tr key={p.id}><td>{p.partner_code}</td><td><strong>{p.legal_name}</strong><small>{p.email || p.phone || ""}</small></td><td>{p.partner_type === "customer" ? "عميل" : p.partner_type === "supplier" ? "مورد" : "عميل ومورد"}</td><td>{p.currency}</td><td>{p.payment_terms_days} يوم</td><td>{p.credit_limit}</td></tr>)}</tbody></table></div>}
+      </section>
+    </>}
+  </main>;
+}
