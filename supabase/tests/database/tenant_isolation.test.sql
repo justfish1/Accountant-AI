@@ -66,6 +66,7 @@ select throws_ok(
     'EG', 'EGP', 1
   )$$,
   '42501',
+  'Organization administrator access required',
   'tenant B cannot create a company inside tenant A'
 );
 
@@ -74,6 +75,7 @@ select throws_ok(
     (organization_id, legal_name, country_code, base_currency, fiscal_year_start_month)
     values ('10000000-0000-4000-8000-000000000001', 'Direct Write Attempt', 'EG', 'EGP', 1)$$,
   '42501',
+  'permission denied for table companies',
   'authenticated users cannot bypass company creation RPCs with direct table writes'
 );
 
