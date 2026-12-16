@@ -380,7 +380,7 @@ export default function Dashboard({ email }: { email: string }) {
   useEffect(() => { void load(); }, []);
 
   async function selectOrganization(orgId: string) {
-    setSelectedOrg(orgId); setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setError("");
+    setSelectedOrg(orgId); setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
@@ -439,7 +439,7 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function selectCompany(companyId: string) {
-    setSelectedCompany(companyId); setError("");
+    setSelectedCompany(companyId); setAiSourceText(""); setAiProposal(null); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
