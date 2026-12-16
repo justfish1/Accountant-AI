@@ -154,3 +154,52 @@ def test_tax_code_maps_permission_denial_to_403(monkeypatch):
     finally:
         teardown_user()
     assert response.status_code == 403
+
+
+def test_apply_invoice_tax_calls_audited_rpc_with_line_mappings(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "invoice_id": "invoice-1",
+            "subtotal_amount": "100.0000",
+            "tax_total_amount": "14.0000",
+            "total_amount": "114.0000",
+            "line_count": 1,
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-invoices/invoice-1/tax",
+            json={"lines": [{
+                "line_id": "30000000-0000-4000-8000-000000000301",
+                "tax_code_id": "30000000-0000-4000-8000-000000000302",
+            }]},
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["tax_calculation"]["total_amount"] == "114.0000"
+    assert captured["url"].endswith("/rpc/apply_commercial_invoice_tax")
+    assert captured["json"]["p_company_id"] == "company-1"
+    assert captured["json"]["p_line_tax"] == [{
+        "line_id": "30000000-0000-4000-8000-000000000301",
+        "tax_code_id": "30000000-0000-4000-8000-000000000302",
+    }]
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+
+
+def test_apply_invoice_tax_rejects_duplicate_line_mappings():
+    response = client.post(
+        "/v1/companies/company-1/commercial-invoices/invoice-1/tax",
+        json={"lines": [
+            {"line_id": "30000000-0000-4000-8000-000000000301", "tax_code_id": "30000000-0000-4000-8000-000000000302"},
+            {"line_id": "30000000-0000-4000-8000-000000000301", "tax_code_id": "30000000-0000-4000-8000-000000000303"},
+        ]},
+    )
+    assert response.status_code == 422
