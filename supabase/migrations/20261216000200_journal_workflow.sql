@@ -122,8 +122,9 @@ begin
     raise exception using errcode='42501',message='Approval permission required';
   end if;
   if v_creator=v_user then raise exception using errcode='42501',message='Entry creator cannot approve their own entry'; end if;
-  update public.journal_entries set status='approved',approved_by=v_user,approved_at=pg_catalog.now()
-    where id=p_entry_id and company_id=p_company_id and status='draft';
+  update public.journal_entries as je
+    set status='approved', approved_by=v_user, approved_at=pg_catalog.now()
+    where je.id=p_entry_id and je.company_id=p_company_id and je.status='draft';
   if not found then raise exception using errcode='22023',message='Only draft entries can be approved'; end if;
   insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id)
     values(v_org,p_company_id,v_user,'journal_entry.approved','journal_entry',p_entry_id);
@@ -161,8 +162,9 @@ begin
     on a.id=l.account_id and a.company_id=l.company_id where l.journal_entry_id=p_entry_id and not a.is_active) then
     raise exception using errcode='22023',message='Journal entry contains inactive accounts';
   end if;
-  update public.journal_entries set status='posted',posted_by=v_user,posted_at=pg_catalog.now()
-    where id=p_entry_id and company_id=p_company_id and status='approved';
+  update public.journal_entries as je
+    set status='posted', posted_by=v_user, posted_at=pg_catalog.now()
+    where je.id=p_entry_id and je.company_id=p_company_id and je.status='approved';
   if not found then raise exception using errcode='22023',message='Only approved entries can be posted'; end if;
   v_number := (select je.entry_number from public.journal_entries je where je.id=p_entry_id);
   insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
