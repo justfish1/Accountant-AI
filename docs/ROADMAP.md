@@ -70,7 +70,8 @@
 - [x] Add tenant-scoped customer/supplier master-data schema, role-gated creation RPC, company-scoped partner codes, and audit events (migration 017; API/UI exists on the current development branch).
 - [x] Add tenant-scoped sales-invoice and purchase-bill draft tables, partner/account-type validation, server-calculated line totals, audit events, and read-only member access (migration 018; draft records only).
 - [x] Add authenticated sales-invoice/purchase-bill draft list/create API; request validation and server-side line-total calculation are covered by API tests.
-- [ ] Add commercial invoice draft UI, draft editing/void controls, and end-to-end tenant/role tests.
+- [x] Add Arabic RTL commercial invoice draft workspace for sales invoices and purchase bills, with partner/account filtering, line entry, and draft listing.
+- [ ] Add draft editing/void controls and end-to-end browser/API tenant/role tests.
 - [ ] Add reviewed invoice approval and controlled journal-draft generation through the existing accounting workflow; no direct balance mutation.
 - [x] Initial Arabic RTL Next.js app shell, Supabase email/password sign-in/signup/password recovery, protected dashboard, organization/company management.
 - [x] Chart-of-accounts list/create with same-type parent-account hierarchy and posted-only trial-balance screen.
