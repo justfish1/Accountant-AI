@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(16);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -49,6 +49,16 @@ select is((select status from public.inventory_adjustments where id=current_sett
  'inventory adjustment is created as a draft with its lines');
 select is((select count(*)::integer from public.inventory_adjustment_lines where adjustment_id=current_setting('test.adjustment_id')::uuid),1,
  'adjustment line is persisted atomically');
+
+select throws_ok(
+ $select * from public.create_inventory_adjustment(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ current_setting('test.warehouse_id')::uuid,'ADJ-DUP','2026-06-01','Duplicate item lines must be rejected',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','1','unit_cost','4.25'),
+  pg_catalog.jsonb_build_object('item_id',current_setting('test.item_id'),'movement_type','issue','quantity','1')))$,
+ '22023','An inventory adjustment may contain each item only once',
+ 'database rejects duplicate item lines within one adjustment');
 
 select throws_ok(
  $$select * from public.approve_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)$$,
