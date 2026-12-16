@@ -145,4 +145,4 @@ def build_eta_invoice_v1_document(source: dict) -> dict:
     verified ETA master-data codes and monetary calculations first.
     """
     document = EtaInvoiceV1Document.model_validate(source)
-    return document.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return document.model_dump(mode="python", by_alias=True, exclude_none=True)
