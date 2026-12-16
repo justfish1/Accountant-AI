@@ -17,7 +17,7 @@ The signup form redirects to `/auth/confirm`. Configure the Supabase **Confirm s
 
 For password recovery, configure the Supabase **Reset password** email template to use:
 
-    {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password
+    {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery
 
 Add the local and production frontend callback URLs to the Supabase Auth redirect URL allowlist. The reset flow verifies the recovery token on the server, permits only the fixed `/reset-password` destination, then updates the password through the authenticated Supabase client. Configure the deployed frontend origin in the API's `FRONTEND_ORIGINS` setting.
 
