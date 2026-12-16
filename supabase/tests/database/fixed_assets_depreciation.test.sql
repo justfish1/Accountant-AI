@@ -48,9 +48,9 @@ select set_config('test.asset_id',(select asset_id::text from public.create_fixe
 select is((select status from public.fixed_assets where id=current_setting('test.asset_id')::uuid),'active','asset is registered');
 select is((select net_book_value from public.fixed_asset_balances where asset_id=current_setting('test.asset_id')::uuid),1000::numeric,'initial net book value equals acquisition cost');
 select throws_ok(
- $select * from public.create_journal_reversal(
+ $$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000091',current_setting('test.acquisition_journal_id')::uuid,
- '25000000-0000-4000-8000-000000000091','2026-02-01','Attempt to reverse fixed asset acquisition')$,
+ '25000000-0000-4000-8000-000000000091','2026-02-01','Attempt to reverse fixed asset acquisition')$$,
  '55000','Journal is linked to the fixed-asset subledger; use a controlled disposal or correction workflow',
  'fixed asset acquisition journal cannot be reversed behind the asset register');
 
@@ -91,9 +91,9 @@ select is((select accumulated_depreciation from public.fixed_asset_balances wher
 select is((select net_book_value from public.fixed_asset_balances where asset_id=current_setting('test.asset_id')::uuid),910::numeric,'posted depreciation reduces net book value');
 select is((select remaining_depreciable_base from public.fixed_asset_balances where asset_id=current_setting('test.asset_id')::uuid),810::numeric,'depreciation preserves residual value floor');
 select throws_ok(
- $select * from public.create_journal_reversal(
+ $$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000091',current_setting('test.depreciation_journal_id')::uuid,
- '25000000-0000-4000-8000-000000000091','2026-03-01','Attempt to reverse depreciation')$,
+ '25000000-0000-4000-8000-000000000091','2026-03-01','Attempt to reverse depreciation')$$,
  '55000','Journal is linked to the fixed-asset subledger; use a controlled disposal or correction workflow',
  'posted depreciation journal cannot be reversed without a subledger correction');
 
