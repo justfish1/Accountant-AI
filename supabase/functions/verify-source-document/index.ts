@@ -137,6 +137,7 @@ Deno.serve(async (req: Request) => {
   try {
     fileResponse = await fetch(storageObjectUrl(baseUrl, document.storage_path), {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(30_000),
     });
   } catch {
     return json({ error: "Stored file could not be checked" }, 503);
