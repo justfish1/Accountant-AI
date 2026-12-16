@@ -4,6 +4,7 @@ import {
   sha256Hex,
   signatureMatches,
   validateDocumentBytes,
+  readLimitedDocumentBytes,
 } from "./verification.ts";
 
 Deno.test("accepts a PDF signature and EOF marker", () => {
@@ -71,4 +72,35 @@ Deno.test("rejects missing, non-accounting, or ambiguous memberships", () => {
   for (const rows of [[], [{ role: "auditor" }], [{ role: "approver" }], [{ role: "accountant" }, { role: "owner" }], null]) {
     if (hasAccountingMembership(rows)) throw new Error("Non-accounting membership must be rejected");
   }
+});
+
+
+Deno.test("bounded verification reader accepts a body exactly at the byte ceiling", async () => {
+  const bytes = new Uint8Array(32);
+  const result = await readLimitedDocumentBytes(new Response(bytes), 32);
+  if (result.byteLength !== 32) throw new Error("exact-limit document was not preserved");
+});
+
+Deno.test("bounded verification reader rejects invalid Content-Length", async () => {
+  const response = new Response("x", { headers: { "content-length": "-1" } });
+  let rejected = false;
+  try { await readLimitedDocumentBytes(response, 32); } catch { rejected = true; }
+  if (!rejected) throw new Error("invalid Content-Length was accepted");
+});
+
+Deno.test("bounded verification reader rejects a missing body", async () => {
+  let rejected = false;
+  try { await readLimitedDocumentBytes(new Response(null), 32); } catch { rejected = true; }
+  if (!rejected) throw new Error("empty source body was accepted");
+});
+
+Deno.test("bounded verification reader cancels a stream after crossing the limit", async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new Uint8Array(33)); },
+    cancel() { cancelled = true; },
+  });
+  let rejected = false;
+  try { await readLimitedDocumentBytes(new Response(body), 32); } catch { rejected = true; }
+  if (!rejected || !cancelled) throw new Error("oversized stream was not rejected and cancelled");
 });
