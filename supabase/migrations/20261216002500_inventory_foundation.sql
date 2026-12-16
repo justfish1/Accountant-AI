@@ -195,8 +195,8 @@ begin
    if v_current<v_item.quantity then raise exception using errcode='22023',message='Insufficient on-hand quantity for inventory issue'; end if;
   end if;
  end loop;
- update public.inventory_adjustments set status='posted',posted_by=v_actor,posted_at=pg_catalog.now()
- where id=p_adjustment_id and company_id=p_company_id and status='approved';
+ update public.inventory_adjustments as ia set status='posted',posted_by=v_actor,posted_at=pg_catalog.now()
+ where ia.id=p_adjustment_id and ia.company_id=p_company_id and ia.status='approved';
  if not found then raise exception using errcode='40001',message='Adjustment state changed before posting'; end if;
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
  values(v_org,p_company_id,v_actor,'inventory.adjustment_posted','inventory_adjustment',p_adjustment_id,
