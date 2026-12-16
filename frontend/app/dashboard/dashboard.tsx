@@ -649,7 +649,7 @@ export default function Dashboard({ email }: { email: string }) {
         }),
       });
       setAiProposal(result as AIJournalProposal);
-      document.getElementById("ai-accounting")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("ai-assistant")?.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر إعداد اقتراح القيد من الفاتورة.");
     } finally {
@@ -1044,7 +1044,7 @@ export default function Dashboard({ email }: { email: string }) {
                   {["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void downloadSourceDocument(document)}>تنزيل</button>}
                   {document.category === "invoice" && document.status === "uploaded" && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void runInvoiceExtraction(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ استخراج الفاتورة..." : "استخراج الفاتورة بالذكاء الاصطناعي"}</button>}
                   {document.category === "invoice" && ["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void loadInvoiceExtractions(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ تحميل النتائج..." : "عرض نتائج الاستخراج"}</button>}
-                  {invoiceExtractions[document.id]?.map(extraction => <span className="field-hint" key={extraction.id}>محاولة {extraction.attempt_number} · {extraction.extraction_payload.status === "needs_review" ? "تحتاج مراجعة بشرية" : "حالة غير معروفة"} · رقم الفاتورة: {extraction.extraction_payload.invoice_number || "غير محدد"} · الإجمالي: {extraction.extraction_payload.grand_total ?? "غير محدد"} {extraction.extraction_payload.currency || ""} <button type="button" className="period-action" disabled={aiProposalLoading || !canManageAccounting} onClick={() => void requestInvoiceJournalProposal(extraction)}>اقتراح قيد من الفاتورة</button></span>)}
+                  {invoiceExtractions[document.id]?.map(extraction => <span className="field-hint" key={extraction.id}>محاولة {extraction.attempt_number} · {extraction.extraction_payload.status === "needs_review" ? "تحتاج مراجعة بشرية" : "حالة غير معروفة"} · رقم الفاتورة: {extraction.extraction_payload.invoice_number || "غير محدد"} · الإجمالي: {extraction.extraction_payload.grand_total ?? "غير محدد"} {extraction.extraction_payload.currency || ""} <button type="button" className="period-action" disabled={aiProposalLoading || !canManageAccounting || !aiProposalEnabled} onClick={() => void requestInvoiceJournalProposal(extraction)}>اقتراح قيد من الفاتورة</button></span>)}
                 </small>
               </div>)}
             </div> : <div className="mini-empty">لا توجد مستندات مسجلة لهذه الشركة بعد.</div>}
