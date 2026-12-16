@@ -116,8 +116,7 @@ using (
      and m.user_id = (select auth.uid())
     where d.storage_bucket = bucket_id
       and d.storage_path = name
-      and d.status = 'pending_upload'
-      and d.uploaded_by = (select auth.uid())
+      and d.status in ('uploaded', 'processing', 'processed', 'archived')
       and (
         d.category <> 'payroll_support'
         or m.role in ('owner', 'admin', 'accountant')
