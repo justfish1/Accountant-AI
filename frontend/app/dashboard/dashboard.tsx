@@ -1212,7 +1212,7 @@ export default function Dashboard({ email }: { email: string }) {
                           (invoiceReviewDraft.tax_total.trim().length > 0 && !/^[0-9]+([.][0-9]{1,4})?$/.test(invoiceReviewDraft.tax_total.trim())) ||
                           (invoiceReviewDraft.currency.trim().length > 0 && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim())) ||
                           (invoiceReviewDraft.issue_date.length > 0 && invoiceReviewDraft.due_date.length > 0 && invoiceReviewDraft.due_date < invoiceReviewDraft.issue_date)
-                        )) onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
+                        ))} onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
                         <button type="button" className="period-action" disabled={invoiceReviewLoading} onClick={() => { setReviewingExtraction(null); setInvoiceReviewDraft(null); }}>إلغاء</button>
                       </div>
                     </div>}
