@@ -1,6 +1,6 @@
 begin;
 
-select plan(3);
+select plan(4);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values ('00000000-0000-4000-8000-000000000061', 'authenticated', 'authenticated', 'invoice-extraction@example.invalid', '', now(), now(), now());
@@ -63,6 +63,21 @@ select is(
      and entity_id = '30000000-0000-4000-8000-000000000061'),
   1,
   'persisting extraction output creates an audit event'
+);
+
+select is(
+  (
+    select attempt_number
+    from public.save_invoice_extraction_attempt(
+      '10000000-0000-4000-8000-000000000061',
+      '20000000-0000-4000-8000-000000000061',
+      '30000000-0000-4000-8000-000000000061',
+      'test-adapter', null, '1', repeat('a', 64), 0.950,
+      '{"status":"needs_review","invoice_number":"INV-1-RETRY","currency":"EGP","confidence":0.950}'::jsonb
+    )
+  ),
+  2,
+  'concurrent-safe persistence allocates the next attempt number'
 );
 
 select throws_ok(
