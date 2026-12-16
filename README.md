@@ -23,8 +23,11 @@ AI-assisted, multi-company accounting platform. Egypt is the first target market
 - `docs/ARCHITECTURE.md` — system boundaries and data flow.
 - `docs/SECURITY.md` — minimum security controls.
 - `docs/ROADMAP.md` — delivery phases.
-- `backend/` — authenticated FastAPI and accounting API foundation.
+- `docs/PRODUCTION_READINESS.md` — explicit pilot/production blockers and release gates.
+- `docs/DOCUMENT_INTAKE_DESIGN.md` — private evidence upload, verification, and audited download controls.
+- `backend/` — authenticated FastAPI and accounting API foundation, with a non-root Docker image.
 - `frontend/` — Next.js 16 Arabic RTL web application foundation.
+- `supabase/functions/` — authenticated document verification and audited signed-download Edge Functions.
 
 ## Run the API locally
 Requires Python 3.11+.
