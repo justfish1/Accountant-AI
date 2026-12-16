@@ -1,11 +1,12 @@
 begin;
-select plan(18);
+select plan(20);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000041','authenticated','authenticated','payment-admin@example.invalid','',now(),now(),now()),
  ('00000000-0000-4000-8000-000000000042','authenticated','authenticated','payment-approver@example.invalid','',now(),now(),now()),
- ('00000000-0000-4000-8000-000000000043','authenticated','authenticated','payment-accountant@example.invalid','',now(),now(),now());
+ ('00000000-0000-4000-8000-000000000043','authenticated','authenticated','payment-accountant@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000044','authenticated','authenticated','payment-outsider@example.invalid','',now(),now(),now());
 insert into public.organizations(id,name) values ('10000000-0000-4000-8000-000000000041','Payment settlement tenant');
 insert into public.organization_members(organization_id,user_id,role) values
  ('10000000-0000-4000-8000-000000000041','00000000-0000-4000-8000-000000000041','admin'),
@@ -146,6 +147,14 @@ select is((select status from public.void_commercial_payment_draft(
  (select id from public.commercial_payments where payment_number='RCT-UNALLOC'),
  'Unallocated test receipt')),
  'voided','unapproved payment draft can be voided with audit reason');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000044',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000044","role":"authenticated"}',true);
+select is((select count(*)::integer from public.commercial_payments),0,
+ 'non-member cannot read tenant payment records');
+select ok(not has_table_privilege('authenticated','public.commercial_payments','INSERT')
+  and not has_table_privilege('authenticated','public.commercial_payment_allocations','INSERT'),
+ 'authenticated clients cannot directly insert payment or allocation rows');
 
 select * from finish();
 reset role;
