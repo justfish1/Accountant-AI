@@ -2,7 +2,7 @@ const MAX_ADAPTER_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 export function validateAdapterUrl(rawUrl: string, allowedHost: string): URL {
   const host = allowedHost.trim().toLowerCase();
-  const isIpLiteral = /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(host) || host.includes(":");
+  const isIpLiteral = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
   const isLocalHostname = host === "localhost" || host.endsWith(".localhost") ||
     host.endsWith(".local") || host.endsWith(".internal");
   if (!host || host.includes("/") || host.includes(":") || host.includes("@") ||
