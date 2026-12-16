@@ -135,3 +135,40 @@ def test_optional_invoice_payment_delivery_and_discount_fields_are_supported():
     assert result["payment"]["bankName"] == "Example Bank"
     assert result["delivery"]["countryOfOrigin"] == "EG"
     assert result["invoiceLines"][0]["discount"]["rate"] == Decimal("5.00")
+
+
+def test_builder_can_validate_against_authority_schema_without_network_calls():
+    import base64
+    import json
+
+    from app.integrations.eta.invoice_v1 import build_and_validate_eta_invoice_v1_document
+
+    schema = {
+        "type": "object",
+        "required": ["documentType", "invoiceLines", "totalAmount"],
+        "properties": {
+            "documentType": {"const": "i"},
+            "invoiceLines": {"type": "array", "minItems": 1},
+            "totalAmount": {"type": "number"},
+        },
+        "additionalProperties": True,
+    }
+    encoded = base64.b64encode(json.dumps(schema).encode()).decode()
+    result = build_and_validate_eta_invoice_v1_document(source_document(), encoded)
+    assert result["totalAmount"] == Decimal("114.00000")
+
+
+def test_builder_exposes_authority_schema_errors():
+    import base64
+    import json
+
+    from app.integrations.eta.invoice_v1 import (
+        EtaInvoiceSchemaValidationError,
+        build_and_validate_eta_invoice_v1_document,
+    )
+
+    schema = {"type": "object", "required": ["nonexistentField"]}
+    encoded = base64.b64encode(json.dumps(schema).encode()).decode()
+    with pytest.raises(EtaInvoiceSchemaValidationError) as exc:
+        build_and_validate_eta_invoice_v1_document(source_document(), encoded)
+    assert exc.value.errors[0]["keyword"] == "required"
