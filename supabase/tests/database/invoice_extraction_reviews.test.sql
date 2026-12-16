@@ -1,5 +1,5 @@
 begin;
-select plan(5);
+select plan(6);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -69,6 +69,23 @@ select is(
  'reviewer identity is assigned by the database from auth.uid'
 );
 
+select * from public.submit_invoice_extraction_review(
+ (select id from public.source_document_extractions
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ 'corrected',
+ (select jsonb_set(extraction_payload, '{invoice_number}', '"REV-1-CORRECTED"')
+  from public.source_document_extractions
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ 'Corrected invoice number after comparing the source'
+);
+
+select is(
+ (select max(review_number) from public.source_document_extraction_reviews
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ 2,
+ 'review numbers are assigned sequentially by the database'
+);
+
 select throws_ok(
  $sql$select * from public.submit_invoice_extraction_review(
   (select id from public.source_document_extractions
@@ -99,6 +116,8 @@ select throws_ok(
 );
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
+
+reset role;
 
 select throws_ok(
  $sql$update public.source_document_extraction_reviews
