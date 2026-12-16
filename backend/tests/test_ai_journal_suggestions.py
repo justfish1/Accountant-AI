@@ -185,7 +185,7 @@ def test_ai_journal_proposal_returns_only_validated_draft_suggestion(monkeypatch
     try:
         response = client.post(
             "/v1/companies/company-1/ai/journal-proposal",
-            json={"source_text": "Synthetic cash sale for 125.50 EGP", "locale": "en-US"},
+            json={"source_text": "Synthetic cash received; sale amount 125.50 EGP", "locale": "en-US"},
         )
     finally:
         app.dependency_overrides.clear()
