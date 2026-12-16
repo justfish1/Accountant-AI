@@ -16,6 +16,7 @@ type BalanceSheetReport = { accounts: StatementAccount[]; total_assets: string; 
 type JournalLineDraft = { accountId: string; debit: string; credit: string };
 type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
 type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
+type AuditFinding = { type: string; severity: "medium"; entry_date: string; description: string; entries: { id: string; entry_number: number | null; line_count: number; total_debit: string }[]; explanation: string };
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
 type AIJournalProposal = { status: "proposal" | "needs_input"; summary: string; assumptions: string[]; warnings: string[]; confidence: number; lines: AIJournalProposalLine[]; total_debit: string; total_credit: string; human_review_required: boolean; execution_performed: boolean; notice?: string };
 type AIFinancialAnalysis = {
@@ -99,6 +100,11 @@ export default function Dashboard({ email }: { email: string }) {
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditOffset, setAuditOffset] = useState(0);
   const [auditHasMore, setAuditHasMore] = useState(false);
+  const [auditScanStart, setAuditScanStart] = useState("");
+  const [auditScanEnd, setAuditScanEnd] = useState("");
+  const [auditFindings, setAuditFindings] = useState<AuditFinding[]>([]);
+  const [auditScanLoading, setAuditScanLoading] = useState(false);
+  const [auditScanLimitReached, setAuditScanLimitReached] = useState(false);
   const [aiProposalEnabled, setAiProposalEnabled] = useState(false);
   const [aiSourceText, setAiSourceText] = useState("");
   const [aiProposal, setAiProposal] = useState<AIJournalProposal | null>(null);
@@ -418,7 +424,7 @@ export default function Dashboard({ email }: { email: string }) {
   useEffect(() => { void load(); }, []);
 
   async function selectOrganization(orgId: string) {
-    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setError("");
+    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
@@ -477,7 +483,7 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function selectCompany(companyId: string) {
-    selectedCompanyRef.current = companyId; setSelectedCompany(companyId); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setError("");
+    selectedCompanyRef.current = companyId; setSelectedCompany(companyId); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
@@ -498,6 +504,34 @@ export default function Dashboard({ email }: { email: string }) {
       liabilities_to_equity: "الالتزامات إلى حقوق الملكية",
     };
     return labels[key] || key;
+  }
+
+  async function runAuditScan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompany || !auditScanStart || !auditScanEnd || auditScanEnd < auditScanStart) return;
+    const requestCompanyId = selectedCompany;
+    setAuditScanLoading(true);
+    setAuditFindings([]);
+    setAuditScanLimitReached(false);
+    setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const query = new URLSearchParams({
+        start_date: auditScanStart,
+        end_date: auditScanEnd,
+        scan_limit: "2000",
+      });
+      const result = await api("/v1/companies/" + requestCompanyId + "/controls/anomalies?" + query.toString(), data.session.access_token);
+      if (selectedCompanyRef.current === requestCompanyId) {
+        setAuditFindings((result.findings || []) as AuditFinding[]);
+        setAuditScanLimitReached(Boolean(result.scan_limit_reached));
+      }
+    } catch (e) {
+      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : "تعذر فحص القيود.");
+    } finally {
+      if (selectedCompanyRef.current === requestCompanyId) setAuditScanLoading(false);
+    }
   }
 
   async function requestFinancialAnalysis(event: FormEvent<HTMLFormElement>) {
@@ -847,6 +881,23 @@ export default function Dashboard({ email }: { email: string }) {
             <small className="audit-details">{JSON.stringify(event.details || {})}</small>
           </div>) : <div className="mini-empty">لا توجد أحداث تدقيق مسجلة لهذه المؤسسة بعد.</div>}
           {auditHasMore && <button type="button" className="outline-button" disabled={auditLoading} onClick={() => void loadMoreAuditEvents()}>{auditLoading ? "جارٍ التحميل..." : "تحميل 50 حدثاً إضافياً"}</button>}
+          <div className="audit-scan-panel">
+            <h3>مراجع تكرار القيود المرحلة</h3>
+            <p className="field-hint">يفحص القيود المرحلة بحثاً عن قيود متطابقة تماماً في التاريخ والبيان والحسابات والمبالغ. النتيجة مؤشر للمراجعة وليست حكماً نهائياً بوجود تكرار.</p>
+            <form className="report-filter" onSubmit={runAuditScan}>
+              <label>من تاريخ<input type="date" value={auditScanStart} onChange={e => setAuditScanStart(e.target.value)} required /></label>
+              <label>إلى تاريخ<input type="date" value={auditScanEnd} onChange={e => setAuditScanEnd(e.target.value)} required /></label>
+              <button className="primary-button" disabled={auditScanLoading || !auditScanStart || !auditScanEnd || auditScanEnd < auditScanStart}>{auditScanLoading ? "جارٍ الفحص..." : "فحص القيود"}</button>
+            </form>
+            {auditFindings.length > 0 ? <div className="audit-findings">{auditFindings.map((finding, index) => <div className="audit-finding" key={index}>
+              <strong>احتمال تكرار قيد · {finding.entry_date}</strong>
+              <p>{finding.description}</p>
+              <small>{finding.entries.map(entry => entry.entry_number ? "قيد #" + entry.entry_number : "قيد " + entry.id.slice(0, 8)).join(" · ")}</small>
+              <small>{finding.entries.length} قيود متطابقة · قيمة القيد: {finding.entries[0]?.total_debit}</small>
+              <p className="field-hint">{finding.explanation}</p>
+            </div>)}</div> : auditFindings.length === 0 && auditScanStart && auditScanEnd && !auditScanLoading && <p className="field-hint">لم يتم العثور على قيود متطابقة تماماً ضمن نتائج الفحص. هذا لا يضمن خلو الدفاتر من كل أنواع الأخطاء.</p>}
+            {auditScanLimitReached && <p className="field-hint">وصل الفحص إلى حد السجلات المحدد؛ ضيّق الفترة لإكمال مراجعة النطاق المطلوب.</p>}
+          </div>
         </div>
       </section>}
       {!loading && selectedCompany && <section id="accounts" className="accounting-workspace">
