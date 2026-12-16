@@ -35,8 +35,7 @@ select ok(
 select ok(
   (
     select bool_and(
-      (not has_table_privilege('authenticated', c.oid, 'insert')
-        or c.relname = 'source_document_extraction_reviews')
+      not has_table_privilege('authenticated', c.oid, 'insert')
       and not has_table_privilege('authenticated', c.oid, 'update')
       and not has_table_privilege('authenticated', c.oid, 'delete')
     )
@@ -44,7 +43,7 @@ select ok(
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
   ),
-  'authenticated role can insert only immutable invoice review evidence and cannot update or delete application rows'
+  'authenticated role cannot directly mutate application tables; invoice reviews use a restricted RPC'
 );
 
 select ok(
