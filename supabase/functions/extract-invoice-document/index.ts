@@ -189,41 +189,24 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Invoice OCR provider returned an invalid extraction contract", code: "invoice_ocr_invalid_response" }, 502);
   }
 
-  let attemptNumber = 1;
   try {
-    const previousQuery = new URLSearchParams({
-      select: "attempt_number", source_document_id: `eq.${document.id}`,
-      order: "attempt_number.desc", limit: "1",
-    });
-    const previousResponse = await fetch(`${baseUrl}/rest/v1/source_document_extractions?${previousQuery}`, {
-      headers: adminHeaders,
-    });
-    if (!previousResponse.ok) return json({ error: "Extraction history could not be checked" }, 502);
-    const previous = await previousResponse.json();
-    if (Array.isArray(previous) && previous.length) attemptNumber = Number(previous[0].attempt_number) + 1;
-  } catch {
-    return json({ error: "Extraction history service unavailable" }, 503);
-  }
-
-  try {
-    const insertResponse = await fetch(`${baseUrl}/rest/v1/source_document_extractions`, {
+    const saveResponse = await fetch(`${baseUrl}/rest/v1/rpc/save_invoice_extraction_attempt`, {
       method: "POST",
-      headers: { ...adminHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
+      headers: { ...adminHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({
-        organization_id: document.organization_id,
-        company_id: document.company_id,
-        source_document_id: document.id,
-        attempt_number: attemptNumber,
-        provider_name: providerName.slice(0, 80),
-        provider_model: providerModel?.slice(0, 120) ?? null,
-        schema_version: "1",
-        source_sha256: digest,
-        confidence: extraction.confidence,
-        extraction_payload: extraction,
+        p_organization_id: document.organization_id,
+        p_company_id: document.company_id,
+        p_source_document_id: document.id,
+        p_provider_name: providerName.trim().slice(0, 80) || "configured-adapter",
+        p_provider_model: providerModel?.trim().slice(0, 120) || null,
+        p_schema_version: "1",
+        p_source_sha256: digest,
+        p_confidence: extraction.confidence,
+        p_extraction_payload: extraction,
       }),
     });
-    if (!insertResponse.ok) return json({ error: "Invoice extraction could not be safely saved", code: "invoice_ocr_persistence_error" }, 502);
-    const saved = await insertResponse.json();
+    if (!saveResponse.ok) return json({ error: "Invoice extraction could not be safely saved", code: "invoice_ocr_persistence_error" }, 502);
+    const saved = await saveResponse.json();
     if (!Array.isArray(saved) || saved.length !== 1) return json({ error: "Invoice extraction save could not be confirmed" }, 502);
     return json({ document_id: document.id, extraction: saved[0], human_review_required: true }, 201);
   } catch {
