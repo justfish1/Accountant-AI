@@ -175,7 +175,7 @@ export default function CommercialInvoicesPage() {
           <label>رقم المستند<input required maxLength={80} value={documentNumber} onChange={e => setDocumentNumber(e.target.value)} /></label>
           <label>تاريخ المستند<input required type="date" value={documentDate} onChange={e => setDocumentDate(e.target.value)} /></label>
           <label>تاريخ الاستحقاق<input type="date" min={documentDate} value={dueDate} onChange={e => setDueDate(e.target.value)} /></label>
-          <label>العملة<input required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} /></label>
+          <label>العملة<input required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} readOnly aria-readonly="true" /><small className="ci-hint">تُحدد تلقائيًا من عملة العميل أو المورد.</small></label>
           <div className="ci-lines-head"><h3>بنود المستند</h3><button type="button" className="ci-secondary" disabled={lines.length >= 20} onClick={() => setLines([...lines, { account_id: "", description: "", quantity: "1", unit_price: "0" }])}>إضافة بند</button></div>
           {lines.map((line, index) => <div className="ci-line" key={index}>
             <strong>البند {index + 1}</strong>
