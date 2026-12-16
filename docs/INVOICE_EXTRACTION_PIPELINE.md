@@ -25,4 +25,4 @@ The invoice extraction path extends the existing private document-intake flow; i
 
 ## Remaining integration work
 
-A trusted worker/Edge Function still needs to retrieve the private object, invoke a configured provider, persist the extraction result with tenant-scoped access and audit events, and expose a reviewer UI. Those deployment steps require provider credentials and runtime configuration and are intentionally not faked in this code-only layer.
+A trusted worker/Edge Function still needs to retrieve the private object and invoke a configured provider. The database migration `20261216001100_invoice_extraction_records.sql` now provides immutable, tenant-scoped extraction records, verifies that the source is an uploaded invoice with the matching verified digest, restricts writes to the service role, and records an audit event on insert. A worker must use this persistence boundary; the API endpoint and reviewer UI remain to be connected. Provider credentials and runtime configuration are also still required.
