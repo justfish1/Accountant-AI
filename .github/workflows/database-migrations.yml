@@ -35,10 +35,6 @@ jobs:
         uses: supabase/setup-cli@v3
         with:
           version: v2.stable
-      - name: Assign isolated local database ports
-        run: |
-          sed -i '/^\[db\]/a port = 55432\nshadow_port = 55430' supabase/config.toml
-          grep -A3 '^\[db\]' supabase/config.toml
       - name: Clean up any stale local Supabase stack
         run: supabase stop --no-backup || true
       - name: Start local Supabase stack
