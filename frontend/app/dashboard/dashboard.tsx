@@ -425,7 +425,7 @@ export default function Dashboard({ email }: { email: string }) {
   useEffect(() => { void load(); }, []);
 
   async function selectOrganization(orgId: string) {
-    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
+    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanLimitReached(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
