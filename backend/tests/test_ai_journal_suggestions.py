@@ -154,6 +154,45 @@ def test_ai_journal_proposal_route_stays_disabled_without_operator_approval(monk
     assert response.status_code == 503
     assert "disabled" in response.json()["detail"].lower()
 
+
+def test_ai_status_does_not_expose_provider_secrets_and_is_disabled_by_default(monkeypatch):
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id", "access_token": "verified-access-token"
+    }
+    monkeypatch.setattr("app.main.get_settings", lambda: Settings(ai_enabled=False))
+    try:
+        response = client.get("/v1/ai/status")
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    assert response.json() == {
+        "journal_proposal_enabled": False,
+        "external_model_used": False,
+        "execution_performed": False,
+    }
+
+
+def test_ai_status_requires_explicit_provider_and_data_approval(monkeypatch):
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id", "access_token": "verified-access-token"
+    }
+    settings = Settings(
+        ai_enabled=True,
+        ai_data_processing_approved=True,
+        ai_base_url="https://provider.example/v1",
+        ai_api_key=SecretStr("test-secret"),
+        ai_model="test-model",
+    )
+    monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    try:
+        response = client.get("/v1/ai/status")
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    assert response.json()["journal_proposal_enabled"] is True
+    assert "test-secret" not in response.text
+    assert "test-model" not in response.text
+
 def test_ai_journal_proposal_returns_only_validated_draft_suggestion(monkeypatch):
     from types import SimpleNamespace
 
