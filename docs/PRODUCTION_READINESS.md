@@ -33,6 +33,8 @@ The repository contains a working development foundation, not a finished product
 
 The backend Dockerfile is a packaging artifact; it is not a running API service. The Next.js app is not deployed and has no live preview URL. Do not put real company books, payroll files, identity documents, tax submissions, or payment credentials into this development environment.
 
+The GitHub repository is currently public for development and must be made private before production. A tracked-file review found only `.env.example` files and no secret-like files; repeat secret scans before every release.
+
 ## Release decision
 
 **Not production-ready.** The current milestone is suitable for continued development and synthetic-data testing only. Do not use it as the sole accounting system, file statutory returns, or remove professional accounting review based on this build.
