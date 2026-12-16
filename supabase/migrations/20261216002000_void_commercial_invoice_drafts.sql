@@ -1,4 +1,5 @@
 -- Preserve draft history while allowing authorized cancellation before approval.
+-- Approved invoices and invoices with linked journals cannot be voided; use reviewed reversal workflows after posting.
 alter table public.commercial_invoices
   add column if not exists voided_by uuid references auth.users(id) on delete set null,
   add column if not exists voided_at timestamptz,
