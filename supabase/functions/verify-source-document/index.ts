@@ -30,10 +30,9 @@ type SourceDocument = {
   storage_path: string;
 };
 
-function storageObjectUrl(baseUrl: string, path: string, authenticatedDownload = false): string {
+function storageObjectUrl(baseUrl: string, path: string): string {
   const encodedPath = path.split("/").map(encodeURIComponent).join("/");
-  const accessPath = authenticatedDownload ? "authenticated/" : "";
-  return `${baseUrl}/storage/v1/object/${accessPath}${BUCKET}/${encodedPath}`;
+  return `${baseUrl}/storage/v1/object/${BUCKET}/${encodedPath}`;
 }
 
 Deno.serve(async (req: Request) => {
@@ -114,8 +113,8 @@ Deno.serve(async (req: Request) => {
 
   let fileResponse: Response;
   try {
-    fileResponse = await fetch(storageObjectUrl(baseUrl, document.storage_path, true), {
-      headers: { apikey: publishableKey, Authorization: authorization },
+    fileResponse = await fetch(storageObjectUrl(baseUrl, document.storage_path), {
+      headers: adminHeaders,
     });
   } catch {
     return json({ error: "Stored file could not be checked" }, 503);
