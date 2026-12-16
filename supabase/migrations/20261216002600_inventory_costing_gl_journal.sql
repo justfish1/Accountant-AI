@@ -14,6 +14,7 @@ alter table public.inventory_items
     foreign key (company_id,receipt_clearing_account_id) references public.accounts(company_id,id) on delete restrict;
 
 alter table public.inventory_adjustments add column journal_entry_id uuid;
+alter table public.inventory_adjustment_lines add column unit_cost numeric(20,4) check (unit_cost is null or unit_cost>0);
 alter table public.inventory_adjustments
   add constraint inventory_adjustments_journal_fk
   foreign key (company_id,journal_entry_id) references public.journal_entries(company_id,id) on delete restrict;
@@ -151,21 +152,157 @@ begin
    or (v_type='issue' and v_cost is not null) then
    raise exception using errcode='22023',message='Receipt lines require a positive unit cost; issue lines use the moving average cost';
   end if;
-  insert into public.inventory_adjustment_lines(organization_id,company_id,adjustment_id,item_id,line_number,movement_type,quantity)
-  values(p_organization_id,p_company_id,v_id,v_item,v_n+1,v_type,v_qty);
-  if v_type='receipt' then
-   insert into public.inventory_cost_allocations(organization_id,company_id,adjustment_id,adjustment_line_id,item_id,warehouse_id,movement_type,quantity,unit_cost,extended_cost,journal_entry_id)
-   values(p_organization_id,p_company_id,v_id,
-     (select l.id from public.inventory_adjustment_lines l where l.adjustment_id=v_id and l.item_id=v_item),
-     v_item,p_warehouse_id,'receipt',v_qty,v_cost,round(v_qty*v_cost,4),'00000000-0000-4000-8000-000000000000');
-  end if;
+  insert into public.inventory_adjustment_lines(organization_id,company_id,adjustment_id,item_id,line_number,movement_type,quantity,unit_cost)
+  values(p_organization_id,p_company_id,v_id,v_item,v_n+1,v_type,v_qty,v_cost);
   v_n:=v_n+1;
  end loop;
- -- Receipt allocations are staged with a null journal until journal creation.
- delete from public.inventory_cost_allocations where adjustment_id=v_id;
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
  values(p_organization_id,p_company_id,v_actor,'inventory.adjustment_draft_created','inventory_adjustment',v_id,
    pg_catalog.jsonb_build_object('adjustment_number',btrim(p_adjustment_number),'line_count',v_n));
  return query select v_id,'draft'::text,v_n;
 end;
 $function$;
+
+
+create or replace function private.create_inventory_adjustment_journal(p_company_id uuid,p_adjustment_id uuid)
+returns table(adjustment_id uuid,journal_entry_id uuid,journal_status text,total_cost numeric)
+language plpgsql security definer set search_path=''
+as $function$
+declare
+ v_actor uuid:=auth.uid(); v_org uuid; v_date date; v_number text; v_warehouse uuid;
+ v_period uuid; v_line record; v_qty numeric; v_value numeric; v_avg numeric; v_cost numeric; v_amount numeric;
+ v_asset uuid; v_cogs uuid; v_clearing uuid; v_lines jsonb:='[]'::jsonb; v_journal uuid; v_total numeric:=0; v_n integer:=0;
+begin
+ select a.organization_id,a.adjustment_date,a.adjustment_number,a.warehouse_id
+ into v_org,v_date,v_number,v_warehouse
+ from public.inventory_adjustments a
+ where a.id=p_adjustment_id and a.company_id=p_company_id and a.status='approved'
+   and a.journal_entry_id is null for update;
+ if v_org is null then raise exception using errcode='22023',message='Approved unlinked inventory adjustment not found'; end if;
+ if not exists(select 1 from public.organization_members m where m.organization_id=v_org
+   and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
+  raise exception using errcode='42501',message='Inventory costing permission required';
+ end if;
+ perform 1 from public.companies c where c.id=p_company_id and c.organization_id=v_org for update;
+ if exists(select 1 from public.inventory_adjustments a
+   join public.journal_entries je on je.id=a.journal_entry_id and je.company_id=a.company_id
+   where a.company_id=p_company_id and a.status<>'posted' and a.id<>p_adjustment_id) then
+  raise exception using errcode='55000',message='Post the existing costed inventory adjustment before costing another adjustment';
+ end if;
+ select ap.id into v_period from public.accounting_periods ap
+ where ap.company_id=p_company_id and ap.organization_id=v_org and ap.status='open'
+   and v_date between ap.starts_on and ap.ends_on
+ order by ap.starts_on desc limit 1;
+ if v_period is null then raise exception using errcode='22023',message='Inventory adjustment date must be inside an open accounting period'; end if;
+
+ for v_line in
+  select l.id,l.item_id,l.movement_type,l.quantity,l.unit_cost,
+    i.inventory_asset_account_id,i.cogs_account_id,i.receipt_clearing_account_id
+  from public.inventory_adjustment_lines l
+  join public.inventory_items i on i.id=l.item_id and i.company_id=l.company_id
+  where l.adjustment_id=p_adjustment_id and l.company_id=p_company_id
+  order by l.item_id,l.line_number
+ loop
+  if v_line.inventory_asset_account_id is null or v_line.cogs_account_id is null or v_line.receipt_clearing_account_id is null then
+   raise exception using errcode='22023',message='Inventory item account mapping is incomplete';
+  end if;
+  if v_line.movement_type='receipt' then
+   v_cost:=v_line.unit_cost;
+   v_amount:=round(v_line.quantity*v_cost,4);
+   v_lines:=v_lines || pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('account_id',v_line.inventory_asset_account_id,'debit',v_amount,'credit',0,'description','Inventory receipt'),
+    pg_catalog.jsonb_build_object('account_id',v_line.receipt_clearing_account_id,'debit',0,'credit',v_amount,'description','Inventory receipt clearing'));
+  else
+   select coalesce(sum(case when ca.movement_type='receipt' then ca.quantity else -ca.quantity end),0),
+          coalesce(sum(case when ca.movement_type='receipt' then ca.extended_cost else -ca.extended_cost end),0)
+   into v_qty,v_value
+   from public.inventory_cost_allocations ca
+   join public.inventory_adjustments h on h.id=ca.adjustment_id and h.company_id=ca.company_id
+   where ca.company_id=p_company_id and ca.warehouse_id=v_warehouse and ca.item_id=v_line.item_id and h.status='posted';
+   if v_qty<v_line.quantity or v_qty<=0 or v_value<=0 then
+    raise exception using errcode='22023',message='Insufficient valued on-hand stock for inventory issue';
+   end if;
+   v_avg:=round(v_value/v_qty,4);
+   v_cost:=v_avg;
+   v_amount:=round(v_line.quantity*v_cost,4);
+   v_lines:=v_lines || pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('account_id',v_line.cogs_account_id,'debit',v_amount,'credit',0,'description','Cost of goods sold'),
+    pg_catalog.jsonb_build_object('account_id',v_line.inventory_asset_account_id,'debit',0,'credit',v_amount,'description','Inventory issue'));
+  end if;
+  insert into public.inventory_cost_allocations(organization_id,company_id,adjustment_id,adjustment_line_id,
+   item_id,warehouse_id,movement_type,quantity,unit_cost,extended_cost,journal_entry_id)
+  values(v_org,p_company_id,p_adjustment_id,v_line.id,v_line.item_id,v_warehouse,v_line.movement_type,
+   v_line.quantity,v_cost,v_amount,'00000000-0000-4000-8000-000000000000');
+  v_total:=v_total+v_amount; v_n:=v_n+1;
+ end loop;
+ if v_n=0 then raise exception using errcode='22023',message='Inventory adjustment has no lines'; end if;
+ select j.entry_id into v_journal from private.create_journal_draft(
+  v_org,p_company_id,v_period,v_date,'Inventory adjustment '||v_number,v_lines) j;
+ update public.inventory_cost_allocations set journal_entry_id=v_journal where adjustment_id=p_adjustment_id;
+ update public.inventory_adjustments set journal_entry_id=v_journal where id=p_adjustment_id and company_id=p_company_id;
+ insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
+ values(v_org,p_company_id,v_actor,'inventory.adjustment_journal_created','inventory_adjustment',p_adjustment_id,
+  pg_catalog.jsonb_build_object('journal_entry_id',v_journal,'line_count',v_n,'total_cost',v_total));
+ return query select p_adjustment_id,v_journal,'draft'::text,v_total;
+end;
+$function$;
+
+create or replace function private.post_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
+returns table(adjustment_id uuid,status text,posted_line_count integer,journal_entry_id uuid)
+language plpgsql security definer set search_path=''
+as $function$
+declare v_actor uuid:=auth.uid(); v_org uuid; v_warehouse uuid; v_journal uuid; v_journal_status text; v_item record; v_current numeric; v_count integer;
+begin
+ select a.organization_id,a.warehouse_id,a.journal_entry_id into v_org,v_warehouse,v_journal
+ from public.inventory_adjustments a where a.id=p_adjustment_id and a.company_id=p_company_id and a.status='approved' for update;
+ if v_org is null then raise exception using errcode='22023',message='Approved inventory adjustment not found'; end if;
+ if not exists(select 1 from public.organization_members m where m.organization_id=v_org and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
+  raise exception using errcode='42501',message='Inventory posting permission required';
+ end if;
+ if v_journal is null then raise exception using errcode='22023',message='Create and post the linked inventory journal before posting stock'; end if;
+ perform 1 from public.companies c where c.id=p_company_id and c.organization_id=v_org for update;
+ select je.status into v_journal_status from public.journal_entries je where je.id=v_journal and je.company_id=p_company_id;
+ if v_journal_status<>'posted' then raise exception using errcode='22023',message='Linked inventory journal must be posted before stock posting'; end if;
+ if exists(select 1 from public.inventory_adjustments a where a.company_id=p_company_id and a.status<>'posted'
+   and a.journal_entry_id is not null and a.id<>p_adjustment_id) then
+  raise exception using errcode='55000',message='Resolve the other costed inventory adjustment before posting stock';
+ end if;
+ select count(*) into v_count from public.inventory_adjustment_lines l where l.adjustment_id=p_adjustment_id and l.company_id=p_company_id;
+ for v_item in select l.item_id,l.movement_type,l.quantity from public.inventory_adjustment_lines l
+  where l.adjustment_id=p_adjustment_id and l.company_id=p_company_id order by l.item_id
+ loop
+  if v_item.movement_type='issue' then
+   select coalesce(sum(case when l.movement_type='receipt' then l.quantity else -l.quantity end),0)
+   into v_current from public.inventory_adjustment_lines l
+   join public.inventory_adjustments a on a.id=l.adjustment_id and a.company_id=l.company_id
+   where a.company_id=p_company_id and a.warehouse_id=v_warehouse and a.status='posted' and l.item_id=v_item.item_id;
+   if v_current<v_item.quantity then raise exception using errcode='22023',message='Insufficient on-hand quantity for inventory issue'; end if;
+  end if;
+ end loop;
+ update public.inventory_adjustments as ia set status='posted',posted_by=v_actor,posted_at=pg_catalog.now()
+ where ia.id=p_adjustment_id and ia.company_id=p_company_id and ia.status='approved';
+ if not found then raise exception using errcode='40001',message='Adjustment state changed before posting'; end if;
+ insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
+ values(v_org,p_company_id,v_actor,'inventory.adjustment_posted','inventory_adjustment',p_adjustment_id,
+  pg_catalog.jsonb_build_object('line_count',v_count,'warehouse_id',v_warehouse,'journal_entry_id',v_journal));
+ return query select p_adjustment_id,'posted'::text,v_count,v_journal;
+end;
+$function$;
+
+create or replace function public.create_inventory_adjustment_journal(p_company_id uuid,p_adjustment_id uuid)
+returns table(adjustment_id uuid,journal_entry_id uuid,journal_status text,total_cost numeric)
+language sql security invoker set search_path=''
+as $function$ select * from private.create_inventory_adjustment_journal($1,$2); $function$;
+revoke all on function private.create_inventory_adjustment_journal(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.create_inventory_adjustment_journal(uuid,uuid) from public,anon,authenticated;
+grant execute on function private.create_inventory_adjustment_journal(uuid,uuid) to authenticated;
+grant execute on function public.create_inventory_adjustment_journal(uuid,uuid) to authenticated;
+revoke all on function private.post_inventory_adjustment(uuid,uuid) from public,anon,authenticated;
+grant execute on function private.post_inventory_adjustment(uuid,uuid) to authenticated;
+drop function public.post_inventory_adjustment(uuid,uuid);
+create or replace function public.post_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
+returns table(adjustment_id uuid,status text,posted_line_count integer,journal_entry_id uuid)
+language sql security invoker set search_path=''
+as $function$ select * from private.post_inventory_adjustment($1,$2); $function$;
+revoke all on function public.post_inventory_adjustment(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.post_inventory_adjustment(uuid,uuid) to authenticated;
