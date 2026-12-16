@@ -537,8 +537,7 @@ def read_accounting_anomalies(
                 params={
                     "select": "journal_entry_id,entry_number,entry_date,entry_description,line_number,account_id,line_description,debit,credit",
                     "company_id": f"eq.{company_id}",
-                    "entry_date": f"gte.{start_date.isoformat()}",
-                    "and": f"(entry_date.lte.{end_date.isoformat()})",
+                    "and": f"(entry_date.gte.{start_date.isoformat()},entry_date.lte.{end_date.isoformat()})",
                     "order": "entry_date.asc,journal_entry_id.asc,line_number.asc",
                     "limit": str(current_limit),
                     "offset": str(offset),
