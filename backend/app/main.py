@@ -70,10 +70,14 @@ class InvoiceExtractionReviewRequest(BaseModel):
             }
             if (
                 not isinstance(review_metadata, dict)
+                or set(review_metadata) != {"method", "corrected_fields"}
                 or review_metadata.get("method") != "human_correction"
                 or not isinstance(review_metadata.get("corrected_fields"), list)
                 or not review_metadata["corrected_fields"]
-                or any(field not in allowed_fields for field in review_metadata["corrected_fields"])
+                or any(
+                    not isinstance(field, str) or field not in allowed_fields
+                    for field in review_metadata["corrected_fields"]
+                )
                 or len(set(review_metadata["corrected_fields"])) != len(review_metadata["corrected_fields"])
             ):
                 raise ValueError("Corrected invoice must include valid field-level review provenance")
