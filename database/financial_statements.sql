@@ -44,9 +44,9 @@ begin
   return query
   with balances as (
     select a.id,a.code,a.name,a.account_type,
-      coalesce(sum(case when je.id is not null and a.account_type='asset'
+      coalesce(sum(case when je.id is not null and a.account_type in ('asset','expense')
         then l.debit-l.credit
-        when je.id is not null and a.account_type in ('liability','equity')
+        when je.id is not null and a.account_type in ('liability','equity','revenue')
         then l.credit-l.debit else 0 end),0)::numeric as amount
     from public.accounts a
     left join public.journal_entry_lines l on l.account_id=a.id and l.company_id=a.company_id
