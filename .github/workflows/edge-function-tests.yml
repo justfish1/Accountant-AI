@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/**"
+      - "frontend/lib/journal-csv.ts"
+      - "frontend/tests/journal-csv.test.ts"
       - ".github/workflows/edge-function-tests.yml"
   pull_request:
     branches: [main]
@@ -31,3 +33,7 @@ jobs:
         run: |
           deno check supabase/functions/verify-source-document/index.ts
           deno check supabase/functions/download-source-document/index.ts
+      - name: Test journal CSV import parser
+        run: deno test frontend/tests/journal-csv.test.ts
+      - name: Type-check journal CSV import parser
+        run: deno check frontend/lib/journal-csv.ts frontend/tests/journal-csv.test.ts

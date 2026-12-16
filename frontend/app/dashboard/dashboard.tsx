@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { csvAmountUnits, parseJournalImportCsv, type ImportedJournalDraft } from "@/lib/journal-csv";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string; default_locale?: string } };
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
@@ -18,117 +19,6 @@ type AuditEvent = { id: number; organization_id: string; company_id: string | nu
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
 type AIJournalProposal = { status: "proposal" | "needs_input"; summary: string; assumptions: string[]; warnings: string[]; confidence: number; lines: AIJournalProposalLine[]; total_debit: string; total_credit: string; human_review_required: boolean; execution_performed: boolean; notice?: string };
 type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; fileName: string; byteSize: number; lastModified: number; uploaded: boolean };
-type ImportedJournalDraft = { reference: string; entryDate: string; description: string; periodId: string; lines: JournalLineDraft[]; total: string };
-
-function parseCsvRows(input: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let index = 0; index < input.length; index += 1) {
-    const char = input[index];
-    if (quoted) {
-      if (char === '"' && input[index + 1] === '"') {
-        cell += '"';
-        index += 1;
-      } else if (char === '"') {
-        quoted = false;
-      } else {
-        cell += char;
-      }
-    } else if (char === '"' && cell.trim().length === 0) {
-      cell = "";
-      quoted = true;
-    } else if (char === ",") {
-      row.push(cell.trim());
-      cell = "";
-    } else if (char === "\n") {
-      row.push(cell.trim().replace(/\r$/, ""));
-      if (row.some(value => value.length > 0)) rows.push(row);
-      row = [];
-      cell = "";
-    } else if (char !== "\r") {
-      cell += char;
-    }
-  }
-  if (quoted) throw new Error("ملف CSV يحتوي على علامة اقتباس غير مكتملة.");
-  row.push(cell.trim());
-  if (row.some(value => value.length > 0)) rows.push(row);
-  return rows;
-}
-
-function csvAmountUnits(value: string): bigint | null {
-  if (!/^\d+(?:\.\d{1,4})?$/.test(value)) return null;
-  const [whole, fraction = ""] = value.split(".");
-  try { return BigInt(whole) * BigInt(10000) + BigInt(fraction.padEnd(4, "0")); }
-  catch { return null; }
-}
-
-function formatCsvUnits(units: bigint): string {
-  return `${units / BigInt(10000)}.${(units % BigInt(10000)).toString().padStart(4, "0")}`;
-}
-
-function parseJournalImportCsv(
-  content: string,
-  availableAccounts: Account[],
-  period: Period,
-): ImportedJournalDraft[] {
-  const rows = parseCsvRows(content);
-  if (rows.length < 2) throw new Error("ملف CSV فارغ أو لا يحتوي على قيود.");
-  const headers = rows[0].map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "").toLowerCase() : value.toLowerCase());
-  const required = ["reference", "entry_date", "description", "account_code", "debit", "credit"];
-  if (headers.length !== required.length || required.some((value, index) => headers[index] !== value)) {
-    throw new Error("ترتيب الأعمدة المطلوب: reference, entry_date, description, account_code, debit, credit.");
-  }
-
-  const accountByCode = new Map(availableAccounts.filter(account => account.is_active).map(account => [account.code, account]));
-  const grouped = new Map<string, ImportedJournalDraft & { debitUnits: bigint; creditUnits: bigint }>();
-  for (let rowIndex = 1; rowIndex < rows.length; rowIndex += 1) {
-    const row = rows[rowIndex];
-    const lineNumber = rowIndex + 1;
-    if (row.length !== required.length) throw new Error(`عدد الأعمدة غير صحيح في السطر ${lineNumber}.`);
-    const [reference, entryDate, description, accountCode, debitText, creditText] = row;
-    if (!reference || reference.length > 80) throw new Error(`مرجع القيد مفقود أو طويل في السطر ${lineNumber}.`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) throw new Error(`التاريخ يجب أن يكون YYYY-MM-DD في السطر ${lineNumber}.`);
-    const dateValue = new Date(`${entryDate}T00:00:00.000Z`);
-    if (Number.isNaN(dateValue.getTime()) || dateValue.toISOString().slice(0, 10) !== entryDate) throw new Error(`تاريخ غير صحيح في السطر ${lineNumber}.`);
-    if (entryDate < period.starts_on || entryDate > period.ends_on) throw new Error(`تاريخ القيد خارج الفترة المفتوحة في السطر ${lineNumber}.`);
-    if (!description || description.length > 500) throw new Error(`بيان القيد مفقود أو طويل في السطر ${lineNumber}.`);
-    const account = accountByCode.get(accountCode);
-    if (!account) throw new Error(`كود الحساب ${accountCode || "(فارغ)"} غير موجود أو غير نشط في السطر ${lineNumber}.`);
-    const debit = csvAmountUnits(debitText);
-    const credit = csvAmountUnits(creditText);
-    if (debit === null || credit === null || ((debit > BigInt(0)) === (credit > BigInt(0)))) {
-      throw new Error(`أدخل مديناً أو دائناً موجباً واحداً فقط وبحد أقصى 4 منازل عشرية في السطر ${lineNumber}.`);
-    }
-
-    let draft = grouped.get(reference);
-    if (!draft) {
-      if (grouped.size >= 100) throw new Error("الحد الأقصى للاستيراد 100 قيد في الملف الواحد.");
-      draft = { reference, entryDate, description, periodId: period.id, lines: [], total: "", debitUnits: BigInt(0), creditUnits: BigInt(0) };
-      grouped.set(reference, draft);
-    } else if (draft.entryDate !== entryDate || draft.description !== description) {
-      throw new Error(`تاريخ وبيان القيد يجب أن يظلا ثابتين لكل مرجع؛ راجع السطر ${lineNumber}.`);
-    }
-    if (draft.lines.length >= 500) throw new Error(`القيد ${reference} تجاوز 500 سطر.`);
-    draft.lines.push({ accountId: account.id, debit: debitText, credit: creditText });
-    draft.debitUnits += debit;
-    draft.creditUnits += credit;
-  }
-
-  const result: ImportedJournalDraft[] = [];
-  for (const draft of grouped.values()) {
-    if (draft.lines.length < 2) throw new Error(`القيد ${draft.reference} يجب أن يحتوي على سطرين على الأقل.`);
-    if (draft.debitUnits <= BigInt(0) || draft.debitUnits !== draft.creditUnits) {
-      throw new Error(`القيد ${draft.reference} غير متوازن: إجمالي المدين والدائن يجب أن يتساويا.`);
-    }
-    const { debitUnits, creditUnits, ...cleanDraft } = draft;
-    result.push({ ...cleanDraft, total: formatCsvUnits(debitUnits) });
-  }
-  return result;
-}
-
-
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
