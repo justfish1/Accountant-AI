@@ -1,0 +1,199 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { createClient } from "@/lib/supabase/client";
+
+type Organization = { organization_id: string; organizations?: { name?: string } };
+type Company = { id: string; legal_name: string; base_currency: string };
+type Partner = { id: string; partner_code: string; partner_type: "customer" | "supplier" | "both"; legal_name: string; currency: string };
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
+type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; status: string; total_amount: string };
+
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+type Line = { account_id: string; description: string; quantity: string; unit_price: string };
+
+export default function CommercialInvoicesPage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [partners, setPartners] = useState<Partner[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [companyId, setCompanyId] = useState("");
+  const [token, setToken] = useState("");
+  const [documentType, setDocumentType] = useState<"sales_invoice" | "purchase_bill">("sales_invoice");
+  const [partnerId, setPartnerId] = useState("");
+  const [documentNumber, setDocumentNumber] = useState("");
+  const [documentDate, setDocumentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState("");
+  const [currency, setCurrency] = useState("EGP");
+  const [notes, setNotes] = useState("");
+  const [lines, setLines] = useState<Line[]>([{ account_id: "", description: "", quantity: "1", unit_price: "0" }]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const request = useCallback(async (path: string, init: RequestInit = {}) => {
+    const response = await fetch(API + path, {
+      ...init,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) },
+      cache: "no-store",
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "تعذر تنفيذ الطلب");
+    return body;
+  }, [token]);
+
+  const loadInvoices = useCallback(async () => {
+    if (!companyId || !token) return;
+    const result = await request("/v1/companies/" + companyId + "/commercial-invoices");
+    setInvoices(result.commercial_invoices || []);
+  }, [companyId, request, token]);
+
+  useEffect(() => {
+    let active = true;
+    async function initialize() {
+      try {
+        const { data } = await createClient().auth.getSession();
+        if (!data.session) { window.location.href = "/login"; return; }
+        if (!active) return;
+        setToken(data.session.access_token);
+        const response = await fetch(API + "/v1/organizations", {
+          headers: { Authorization: "Bearer " + data.session.access_token },
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error("تعذر تحميل المؤسسات");
+        const rows: Organization[] = body.organizations || [];
+        if (active) { setOrganizations(rows); setOrganizationId(rows[0]?.organization_id || ""); }
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "تعذر تحميل البيانات");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void initialize();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!organizationId || !token) return;
+    let active = true;
+    void request("/v1/organizations/" + organizationId + "/companies").then(result => {
+      if (!active) return;
+      const rows: Company[] = result.companies || [];
+      setCompanies(rows);
+      setCompanyId(rows[0]?.id || "");
+    }).catch(e => { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل الشركات"); });
+    return () => { active = false; };
+  }, [organizationId, request, token]);
+
+  useEffect(() => {
+    if (!companyId || !token) { setPartners([]); setAccounts([]); setInvoices([]); return; }
+    let active = true;
+    async function load() {
+      try {
+        const [partnerResult, accountResult] = await Promise.all([
+          request("/v1/companies/" + companyId + "/business-partners?partner_type=" + (documentType === "sales_invoice" ? "customer" : "supplier") + "&active_only=true"),
+          request("/v1/companies/" + companyId + "/accounts"),
+        ]);
+        if (!active) return;
+        setPartners(partnerResult.business_partners || []);
+        setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active));
+        setPartnerId("");
+        setInvoices((await request("/v1/companies/" + companyId + "/commercial-invoices")).commercial_invoices || []);
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "تعذر تحميل بيانات الشركة");
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [companyId, documentType, request, token]);
+
+  useEffect(() => {
+    const partner = partners.find(p => p.id === partnerId);
+    if (partner) setCurrency(partner.currency);
+  }, [partnerId, partners]);
+
+  const eligibleAccounts = accounts.filter(a =>
+    documentType === "sales_invoice" ? a.account_type === "revenue" : ["expense", "asset"].includes(a.account_type)
+  );
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!organizationId || !companyId || !partnerId) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const result = await request("/v1/organizations/" + organizationId + "/companies/" + companyId + "/commercial-invoices", {
+        method: "POST",
+        body: JSON.stringify({
+          partner_id: partnerId,
+          document_type: documentType,
+          document_number: documentNumber,
+          document_date: documentDate,
+          due_date: dueDate || null,
+          currency,
+          notes: notes || null,
+          lines: lines.map(line => ({ ...line, quantity: line.quantity, unit_price: line.unit_price })),
+        }),
+      });
+      setNotice("تم إنشاء المسودة بنجاح. لم يتم إنشاء قيد أو ترحيل أي مبلغ.");
+      setDocumentNumber(""); setNotes("");
+      setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0" }]);
+      await loadInvoices();
+      if (result.journal_posted !== false) setNotice("تحقق من حالة المستند قبل أي إجراء لاحق.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر إنشاء المسودة");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const formatAmount = (value: string, code: string) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? new Intl.NumberFormat("ar-EG", { style: "currency", currency: code, maximumFractionDigits: 4 }).format(n) : value;
+  };
+
+  return <main className="ci-shell" dir="rtl">
+    <header className="ci-header">
+      <div><a href="/dashboard" className="ci-back">← العودة للوحة التحكم</a><p className="ci-eyebrow">ACCOUNTANT AI · SALES & PURCHASES</p><h1>فواتير المبيعات والمشتريات</h1><p>إنشاء ومراجعة المسودات قبل اعتمادها محاسبيًا.</p></div>
+      <span className="ci-dev">بيئة تطوير</span>
+    </header>
+    <div className="ci-warning"><strong>مسودات فقط:</strong> هذه الشاشة لا تحسب الضرائب ولا تنشئ قيودًا يومية ولا تسجل تحصيلات أو مدفوعات. استخدم بيانات تجريبية فقط.</div>
+    {error && <div className="ci-error" role="alert">{error}</div>}
+    {notice && <div className="ci-notice" role="status">{notice}</div>}
+    {loading ? <p>جارٍ تحميل البيانات...</p> : <>
+      <section className="ci-panel ci-selectors">
+        <label>المؤسسة<select value={organizationId} onChange={e => setOrganizationId(e.target.value)}>{organizations.map(o => <option key={o.organization_id} value={o.organization_id}>{o.organizations?.name || o.organization_id}</option>)}</select></label>
+        <label>الشركة<select value={companyId} onChange={e => setCompanyId(e.target.value)}>{companies.map(c => <option key={c.id} value={c.id}>{c.legal_name} · {c.base_currency}</option>)}</select></label>
+      </section>
+      <section className="ci-panel">
+        <h2>إنشاء مسودة جديدة</h2>
+        <form className="ci-form" onSubmit={submit}>
+          <label>نوع المستند<select value={documentType} onChange={e => { setDocumentType(e.target.value as typeof documentType); setPartnerId(""); setLines([{ account_id: "", description: "", quantity: "1", unit_price: "0" }]); }}><option value="sales_invoice">فاتورة مبيعات</option><option value="purchase_bill">فاتورة مشتريات</option></select></label>
+          <label>العميل / المورد<select required value={partnerId} onChange={e => setPartnerId(e.target.value)}><option value="">اختر الطرف التجاري</option>{partners.map(p => <option key={p.id} value={p.id}>{p.partner_code} · {p.legal_name} ({p.currency})</option>)}</select></label>
+          <label>رقم المستند<input required maxLength={80} value={documentNumber} onChange={e => setDocumentNumber(e.target.value)} /></label>
+          <label>تاريخ المستند<input required type="date" value={documentDate} onChange={e => setDocumentDate(e.target.value)} /></label>
+          <label>تاريخ الاستحقاق<input type="date" min={documentDate} value={dueDate} onChange={e => setDueDate(e.target.value)} /></label>
+          <label>العملة<input required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} /></label>
+          <div className="ci-lines-head"><h3>بنود المستند</h3><button type="button" className="ci-secondary" disabled={lines.length >= 20} onClick={() => setLines([...lines, { account_id: "", description: "", quantity: "1", unit_price: "0" }])}>إضافة بند</button></div>
+          {lines.map((line, index) => <div className="ci-line" key={index}>
+            <strong>البند {index + 1}</strong>
+            <label className="ci-wide">الحساب<select required value={line.account_id} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,account_id:e.target.value} : v))}><option value="">اختر الحساب</option>{eligibleAccounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
+            <label className="ci-wide">البيان<input required maxLength={500} value={line.description} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,description:e.target.value} : v))} /></label>
+            <label>الكمية<input required type="number" min="0.0001" step="0.0001" value={line.quantity} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,quantity:e.target.value} : v))} /></label>
+            <label>سعر الوحدة<input required type="number" min="0" step="0.0001" value={line.unit_price} onChange={e => setLines(lines.map((v,i) => i === index ? {...v,unit_price:e.target.value} : v))} /></label>
+            <button type="button" className="ci-remove" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_,i) => i !== index))}>حذف البند</button>
+          </div>)}
+          <label className="ci-wide">ملاحظات<textarea maxLength={2000} rows={3} value={notes} onChange={e => setNotes(e.target.value)} /></label>
+          <button className="ci-submit" disabled={saving || !companyId || !partnerId || !eligibleAccounts.length}>{saving ? "جارٍ حفظ المسودة..." : "حفظ مسودة الفاتورة"}</button>
+          {!eligibleAccounts.length && <p className="ci-hint">لا يوجد حساب نشط مناسب لهذا النوع. أضف حساب إيرادات للمبيعات أو مصروفات/أصول للمشتريات أولًا.</p>}
+        </form>
+      </section>
+      <section className="ci-panel">
+        <div className="ci-list-head"><div><h2>المسودات المسجلة</h2><p>{invoices.length} مستند</p></div><button type="button" className="ci-secondary" onClick={() => void loadInvoices()}>تحديث</button></div>
+        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>الإجمالي</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">مسودة</span></td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td></tr>)}</tbody></table></div>}
+      </section>
+    </>}
+  </main>;
+}
