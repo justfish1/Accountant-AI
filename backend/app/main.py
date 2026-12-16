@@ -1,6 +1,6 @@
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 import httpx
@@ -49,6 +49,14 @@ class JournalProposalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     source_text: str = Field(min_length=20, max_length=8000)
     locale: str = Field(default="ar-EG", pattern="^(ar-EG|en-US)$")
+
+class InvoiceExtractionReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["accepted", "corrected", "rejected"]
+    reviewed_payload: dict[str, Any]
+    reviewer_notes: str | None = Field(default=None, max_length=2000)
+
 
 class FinancialAnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -1280,6 +1288,49 @@ def create_source_document_metadata(
         "file_uploaded": False,
     }
 
+
+
+@app.post(
+    "/v1/source-documents/{document_id}/invoice-extractions/{extraction_id}/reviews",
+    tags=["documents"],
+)
+def submit_invoice_extraction_review(
+    document_id: UUID,
+    extraction_id: UUID,
+    payload: InvoiceExtractionReviewRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Append an immutable human review decision; never posts a journal."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/submit_invoice_extraction_review",
+            headers=_supabase_headers(user),
+            json={
+                "p_extraction_id": str(extraction_id),
+                "p_source_document_id": str(document_id),
+                "p_outcome": payload.outcome,
+                "p_reviewed_payload": payload.reviewed_payload,
+                "p_reviewer_notes": payload.reviewer_notes,
+            },
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice review service temporarily unavailable") from exc
+
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="An accounting reviewer role is required")
+    if response.status_code == 404:
+        raise HTTPException(status_code=404, detail="Invoice extraction not found for this source document")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to save the invoice review decision")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice review response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invoice review save could not be confirmed")
+    return {"review": rows[0], "immutable": True, "journal_posted": False}
 
 
 @app.get("/v1/source-documents/{document_id}/invoice-extractions", tags=["documents"])
