@@ -128,6 +128,8 @@ def test_list_documents_uses_company_filter_and_user_token(monkeypatch):
     assert captured["url"].endswith("/rest/v1/source_documents")
     assert captured["params"]["company_id"] == f"eq.{COMPANY_ID}"
     assert "uploaded_by" in captured["params"]["select"]
+    assert "storage_bucket" in captured["params"]["select"]
+    assert "storage_path" in captured["params"]["select"]
     assert captured["params"]["limit"] == "25"
     assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
 
