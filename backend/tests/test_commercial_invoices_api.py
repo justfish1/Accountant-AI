@@ -126,3 +126,21 @@ def test_list_commercial_invoices_filters_document_type(monkeypatch):
     assert captured["params"]["document_type"] == "eq.purchase_bill"
     assert captured["params"]["limit"] == "25"
     assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+
+
+def test_create_commercial_invoice_maps_rpc_permission_denial_to_403(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=403, json=lambda: {"message": "permission denied"})
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/organizations/org-1/companies/company-1/commercial-invoices",
+            json=invoice_payload(),
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 403
