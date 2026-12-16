@@ -1,0 +1,95 @@
+begin;
+select plan(4);
+
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+values
+ ('00000000-0000-4000-8000-000000000071', 'authenticated', 'authenticated', 'reviewer@example.invalid', '', now(), now(), now()),
+ ('00000000-0000-4000-8000-000000000072', 'authenticated', 'authenticated', 'review-outsider@example.invalid', '', now(), now(), now());
+
+insert into public.organizations (id, name, default_locale)
+values ('10000000-0000-4000-8000-000000000071', 'Synthetic Review Tenant', 'ar-EG');
+insert into public.organization_members (organization_id, user_id, role)
+values ('10000000-0000-4000-8000-000000000071', '00000000-0000-4000-8000-000000000071', 'accountant');
+insert into public.companies (id, organization_id, legal_name, country_code, base_currency, fiscal_year_start_month)
+values ('20000000-0000-4000-8000-000000000071', '10000000-0000-4000-8000-000000000071', 'Synthetic Review Company', 'EG', 'EGP', 1);
+insert into public.source_documents (
+ id, organization_id, company_id, uploaded_by, original_filename, declared_media_type,
+ byte_size, category, status, storage_bucket, storage_path, sha256
+) values (
+ '30000000-0000-4000-8000-000000000071',
+ '10000000-0000-4000-8000-000000000071',
+ '20000000-0000-4000-8000-000000000071',
+ '00000000-0000-4000-8000-000000000071',
+ 'review-invoice.pdf', 'application/pdf', 100, 'invoice', 'uploaded',
+ 'accounting-documents',
+ '10000000-0000-4000-8000-000000000071/20000000-0000-4000-8000-000000000071/30000000-0000-4000-8000-000000000071/original',
+ repeat('b', 64)
+);
+
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+insert into public.source_document_extractions (
+ organization_id, company_id, source_document_id, provider_name,
+ source_sha256, confidence, extraction_payload
+) values (
+ '10000000-0000-4000-8000-000000000071',
+ '20000000-0000-4000-8000-000000000071',
+ '30000000-0000-4000-8000-000000000071',
+ 'test-adapter', repeat('b', 64), 0.950,
+ '{"status":"needs_review","invoice_number":"REV-1","currency":"EGP","confidence":0.950}'::jsonb
+);
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
+
+insert into public.source_document_extraction_reviews (
+ organization_id, company_id, source_document_id, extraction_id,
+ outcome, reviewed_payload, reviewer_notes
+)
+select e.organization_id, e.company_id, e.source_document_id, e.id,
+ 'accepted', e.extraction_payload, 'Checked against source invoice'
+from public.source_document_extractions e
+where e.source_document_id = '30000000-0000-4000-8000-000000000071';
+
+select is(
+ (select count(*)::integer from public.audit_events
+  where event_type = 'source_document.invoice_extraction_reviewed'
+    and actor_user_id = '00000000-0000-4000-8000-000000000071'),
+ 1,
+ 'human review writes an audit event with the authenticated reviewer'
+);
+
+select is(
+ (select reviewer_user_id from public.source_document_extraction_reviews
+  where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ '00000000-0000-4000-8000-000000000071'::uuid,
+ 'reviewer identity is assigned by the database from auth.uid'
+);
+
+select throws_ok(
+ $sql$insert into public.source_document_extraction_reviews (
+  organization_id, company_id, source_document_id, extraction_id,
+  outcome, reviewed_payload
+ ) select organization_id, company_id, source_document_id, id,
+  'accepted', '{"status":"needs_review","tampered":true}'::jsonb
+ from public.source_document_extractions
+ where source_document_id = '30000000-0000-4000-8000-000000000071'$sql$,
+ '23514',
+ 'Accepted review must preserve the original extraction payload',
+ 'accepted review cannot silently change the original OCR result'
+);
+
+select throws_ok(
+ $sql$update public.source_document_extraction_reviews
+ set reviewer_notes = 'changed'
+ where source_document_id = '30000000-0000-4000-8000-000000000071'$sql$,
+ '42501',
+ 'Invoice extraction review evidence is immutable',
+ 'review decisions are append-only'
+);
+
+reset role;
+select * from finish();
+rollback;
