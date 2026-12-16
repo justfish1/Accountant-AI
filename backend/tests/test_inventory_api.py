@@ -196,3 +196,24 @@ def test_create_inventory_journal_is_a_separate_action(monkeypatch):
     assert response.json()["journal_posted"] is False
     assert response.json()["stock_updated"] is False
     assert captured["url"].endswith("/rpc/create_inventory_adjustment_journal")
+
+
+def test_inventory_adjustment_list_includes_linked_journal_status(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [{"id": "adjustment-1", "journal_entries": {"status": "draft"}}])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/inventory-adjustments")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["inventory_adjustments"][0]["journal_entries"]["status"] == "draft"
+    assert captured["url"].endswith("/rest/v1/inventory_adjustments")
+    assert "journal_entries(status)" in captured["params"]["select"]
