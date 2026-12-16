@@ -86,8 +86,8 @@ $$select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000
 
 set local role service_role;
 select throws_ok(
- $update public.inventory_adjustments set reason='tampered posted record'
- where id=current_setting('test.adjustment_id')::uuid$,
+ $$update public.inventory_adjustments set reason='tampered posted record'
+ where id=current_setting('test.adjustment_id')::uuid$$$,
  '55000','Posted inventory adjustments are immutable',
  'posted adjustment records cannot be edited');
 reset role;
