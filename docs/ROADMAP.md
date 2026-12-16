@@ -67,6 +67,7 @@
 - [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
 
 ## Phase 4 — Product experience and pilot readiness
+- [x] Add tenant-scoped customer/supplier master-data schema, role-gated creation RPC, company-scoped partner codes, and audit events (migration 017; pending CI/review and API/UI integration).
 - [x] Initial Arabic RTL Next.js app shell, Supabase email/password sign-in/signup/password recovery, protected dashboard, organization/company management.
 - [x] Chart-of-accounts list/create with same-type parent-account hierarchy and posted-only trial-balance screen.
 - [x] Accounting-period list/create and dynamic journal draft form (2–500 lines) with exact four-decimal debit/credit validation; draft only, with approval and posting kept separate.
