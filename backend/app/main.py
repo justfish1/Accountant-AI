@@ -767,6 +767,24 @@ def route_ai_request(
 
 
 
+@app.get("/v1/ai/status", tags=["ai"])
+def read_ai_status(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Expose only whether the opt-in journal proposal feature is ready."""
+    settings = get_settings()
+    enabled = bool(
+        settings.ai_enabled
+        and settings.ai_data_processing_approved
+        and settings.ai_base_url
+        and settings.ai_api_key
+        and settings.ai_model
+    )
+    return {
+        "journal_proposal_enabled": enabled,
+        "external_model_used": False,
+        "execution_performed": False,
+    }
+
+
 @app.post("/v1/companies/{company_id}/ai/journal-proposal", tags=["ai"])
 async def suggest_journal_proposal(
     company_id: str,
