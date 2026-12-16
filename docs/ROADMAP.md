@@ -67,12 +67,13 @@
 
 ## Phase 4 — Product experience and pilot readiness
 - [x] Initial Arabic RTL Next.js app shell, Supabase email/password sign-in/signup/password recovery, protected dashboard, organization/company management.
-- [x] Chart-of-accounts list/create and posted-only trial-balance screen.
+- [x] Chart-of-accounts list/create with same-type parent-account hierarchy and posted-only trial-balance screen.
 - [x] Accounting-period list/create and dynamic journal draft form (2–500 lines) with exact four-decimal debit/credit validation; draft only, with approval and posting kept separate.
 - [x] Exact four-decimal journal totals use integer arithmetic in the browser to avoid floating-point rounding.
 - [x] Hosted synthetic RPC checks reject unbalanced, over-precision, and over-500-line journal drafts; all fixtures rolled back.
 - [x] Income statement and balance sheet report filters, account-level detail, and totals.
 - [x] CSV exports for trial balance, loaded general-ledger rows, and financial statement summaries, with spreadsheet-formula injection protection.
+- [x] Validated journal CSV batch import: 1–100 balanced draft entries, 2–500 lines each, active account-code mapping, exact four-decimal arithmetic, open-period date checks, preview, and partial-failure reporting; imported entries remain drafts.
 - [x] Journal entry list, separate approval/posting actions, and linked reversal-draft form.
 - [x] Accounting-period close and reason-required reopen controls in the UI.
 - [ ] English LTR locale and company switcher polish.
