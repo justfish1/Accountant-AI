@@ -521,7 +521,7 @@ def list_commercial_invoices(
     """List draft sales invoices and purchase bills visible through caller RLS."""
     settings = get_settings()
     params = {
-        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,approved_by,approved_at,journal_entry_id,created_at",
+        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,approved_by,approved_at,journal_entry_id,created_at,commercial_invoice_lines(id,account_id,description,quantity,unit_price,line_total)",
         "company_id": f"eq.{company_id}",
         "order": "document_date.desc,created_at.desc",
         "limit": str(limit),
