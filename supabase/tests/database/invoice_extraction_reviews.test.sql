@@ -212,14 +212,14 @@ select throws_ok(
  'correction provenance cannot claim fields that were not changed'
 );
 
-select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000072', true);
-
 select is(
  (select count(*)::integer from public.source_document_extraction_reviews
   where source_document_id = '30000000-0000-4000-8000-000000000071'),
   3,
  'accounting members can read immutable invoice review history'
 );
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000072', true);
 
 select throws_ok(
  $sql$select * from public.submit_invoice_extraction_review(
