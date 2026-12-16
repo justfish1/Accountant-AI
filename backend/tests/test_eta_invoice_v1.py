@@ -54,7 +54,7 @@ def source_document():
 def test_builds_eta_camel_case_document_without_none_fields():
     result = build_eta_invoice_v1_document(source_document())
     assert result["documentType"] == "i"
-    assert result["invoiceLines"][0]["unitValue"]["amountEGP"] == "50.00000"
+    assert result["invoiceLines"][0]["unitValue"]["amountEGP"] == Decimal("50.00000")
     assert "signatures" not in result
     assert "amountSold" not in result["invoiceLines"][0]["unitValue"]
 
