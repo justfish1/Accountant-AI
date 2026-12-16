@@ -1,7 +1,7 @@
 # Document Intake and Evidence Storage Design
 
 ## Status
-Development implementation: metadata table/API, private Storage bucket, tenant-aware Storage policies, and local byte-signature verifier are present. The upload-completion pipeline, malware scanning/quarantine, OCR, and external providers are not implemented.
+Development implementation: metadata table/API, private Storage bucket, tenant-aware policies, browser upload UI, and an authenticated Edge Function for server-side size/signature/SHA-256 verification and atomic status/audit transition are present. Malware scanning, full parser validation, OCR, and external providers are not implemented.
 
 ## Goals
 - Accept accounting source documents for a specific organization and company.
@@ -15,8 +15,8 @@ Development implementation: metadata table/API, private Storage bucket, tenant-a
 2. The backend verifies the user's active organization membership and verifies that the company belongs to that organization. Never trust organization/company IDs embedded only in a filename or document text.
 3. The backend creates a document metadata record with a generated UUID, a pending-upload status, the uploader ID, tenant IDs, a sanitized display filename, and an allowlisted declared content type.
 4. The server derives an opaque storage key from trusted IDs, for example organization_id/company_id/document_id/original. Never use the raw user filename as the object key.
-5. The browser uploads to a private Storage bucket using a short-lived, narrowly scoped upload authorization. Storage RLS must independently verify the user's membership and the exact metadata record/path relationship.
-6. The backend verifies that the object exists, checks actual file signature/content type and size, calculates SHA-256, and transitions the metadata record to uploaded or rejected. A client-provided MIME type or checksum is not trusted.
+5. The browser uploads to a private Storage bucket using the authenticated user token. Storage RLS independently verifies the user's membership and exact pending metadata/path relationship; overwrite is not permitted.
+6. The authenticated Edge Function verifies the user and uploader identity, fetches the object from the reserved path, checks actual size and PDF/JPEG/PNG signatures, calculates SHA-256, and calls a service-role-only RPC that atomically transitions the metadata record and writes an audit event. Invalid files are deleted or quarantined; the client-provided MIME type and checksum are not trusted.
 7. A separate extraction worker reads only verified uploaded objects, extracts text/tables, and stores a versioned extraction result with page/region references and warnings.
 8. The accounting agent may prepare a draft proposal from extracted evidence. It cannot post, approve, or pay. The draft links to the source document and extraction version.
 9. A human reviews the original document, extracted values, and proposed accounting treatment before any journal is approved or posted.
@@ -67,7 +67,7 @@ Extraction output should be stored separately and versioned. It should retain ex
 4. [x] Add a private bucket with strict content-type and size limits.
 5. [x] Add tenant-aware Storage INSERT/SELECT policies; no update, delete, or upsert policy.
 6. Add two-identity Storage integration tests for upload, read, listing, cross-tenant denial, and overwrite denial.
-7. Add server-side file signature verification, malware scanning, and upload-completion state transition.
+7. [x] Add server-side file size/signature/SHA-256 verification and an atomic upload-completion/audit transition. Malware scanning and full parser validation remain outstanding.
 8. Add extraction workers only after file safety and operational limits are in place.
 9. Add OCR/LLM providers only after explicit provider, privacy, retention, region, and budget approval.
 
@@ -76,6 +76,6 @@ A backend Pydantic preflight contract validates company ID shape, supported decl
 
 The hosted development database has a source_documents metadata table with RLS, read-only authenticated table access, no anon access, an authenticated create RPC that derives the organization from the company and caller membership, role restrictions for creation, extra payroll metadata read restrictions, and a composite tenant/company foreign key for journal source-document links.
 
-A private `accounting-documents` Storage bucket is now provisioned with a 15 MiB limit and PDF/JPEG/PNG allowlist. Storage RLS is enabled. INSERT is restricted to the exact pending path reserved by a metadata row created by the authenticated uploader, and SELECT requires organization membership; payroll-support documents are limited to owner/admin/accountant. No update, delete, or upsert policy exists. Security advisors returned no issues after these changes.
+A private `accounting-documents` Storage bucket is provisioned with a 15 MiB limit and PDF/JPEG/PNG allowlist. Storage RLS is enabled. INSERT is restricted to the exact pending path reserved by a metadata row created by the authenticated uploader, and SELECT requires organization membership plus a verified/processed status; payroll-support documents are limited to owner/admin/accountant. No client update, delete, or upsert policy exists. A service-role-only private database function and public invoker wrapper atomically finalize status and audit events; authenticated users cannot execute that RPC. The `verify-source-document` Edge Function is deployed with JWT verification enabled. Security advisors returned no issues after these changes.
 
-**Important limitation:** this milestone establishes bucket and access policies, not a complete upload pipeline. No file has been uploaded. A reusable backend byte-signature verifier now checks PDF/JPEG/PNG magic bytes and the 15 MiB limit, with unit tests for spoofed and truncated content. It is not yet wired to an upload-completion endpoint. Server-side retrieval of uploaded objects, malware scanning, quarantine, upload-completion state transitions, and OCR are not implemented. A hosted negative-policy check using an unauthenticated database role confirmed that an upload to a guessed path is rejected when there is no authenticated uploader metadata record. Two-identity end-to-end Storage policy tests are still required. The API metadata response currently returns `file_uploaded=false`.
+**Important limitation:** The upload pipeline is implemented in development, but it has not yet passed a real two-user end-to-end upload test. No customer files have been uploaded. The Edge Function verifies size, declared-type signature, and SHA-256 only; it does not perform antivirus scanning, deep PDF/image parsing, OCR, or accounting extraction. Pending, rejected, and quarantined objects are not readable through the user Storage policy. If object deletion fails for an invalid file, the record is quarantined and remains hidden. Two-identity end-to-end tests for upload, read, listing, cross-tenant denial, and overwrite denial are still required. The local Python verifier remains unit-tested, but production acceptance of documents must wait for those integration tests and a malware-scanning decision.
