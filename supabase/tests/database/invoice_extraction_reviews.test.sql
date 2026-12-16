@@ -72,6 +72,7 @@ select is(
 select * from public.submit_invoice_extraction_review(
  (select id from public.source_document_extractions
   where source_document_id = '30000000-0000-4000-8000-000000000071'),
+ '30000000-0000-4000-8000-000000000071',
  'corrected',
  (select jsonb_set(extraction_payload, '{invoice_number}', '"REV-1-CORRECTED"')
   from public.source_document_extractions
