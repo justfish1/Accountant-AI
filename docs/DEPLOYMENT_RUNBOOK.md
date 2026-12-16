@@ -50,6 +50,10 @@ Before the first hosted login:
 4. Configure a production email delivery provider and test signup, confirmation, password reset, and expired-link behavior.
 5. Confirm Edge Functions `verify-source-document` and `download-source-document` remain JWT-protected.
 
+## Database migration note
+
+The hosted development database was provisioned iteratively through reviewed SQL operations. The repository now has a clean, ordered migration chain and clean-room CI, but the hosted project's migration-history table has not been bootstrapped/reconciled against that chain. Do not run `supabase db push` against the existing hosted project until its schema and migration history are deliberately reconciled. The local clean-room migration test is not a substitute for that reconciliation.
+
 ## Pre-production security gates
 
 - Change the repository to private before any sensitive configuration or customer data is introduced.
