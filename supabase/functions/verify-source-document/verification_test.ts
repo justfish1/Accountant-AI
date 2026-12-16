@@ -72,3 +72,32 @@ Deno.test("rejects missing, non-accounting, or ambiguous memberships", () => {
     if (hasAccountingMembership(rows)) throw new Error("Non-accounting membership must be rejected");
   }
 });
+
+
+Deno.test("bounded document reader accepts content within the limit", async () => {
+  const bytes = new TextEncoder().encode("small document");
+  const result = await readLimitedDocumentBytes(new Response(bytes), 32);
+  if (new TextDecoder().decode(result) !== "small document") {
+    throw new Error("Document bytes were not preserved");
+  }
+});
+
+Deno.test("bounded document reader rejects oversized declared length", async () => {
+  const response = new Response("x", { headers: { "content-length": String(MAX_BYTES + 1) } });
+  let rejected = false;
+  try { await readLimitedDocumentBytes(response); } catch { rejected = true; }
+  if (!rejected) throw new Error("Oversized declared document was accepted");
+});
+
+Deno.test("bounded document reader rejects streamed bodies that exceed the limit", async () => {
+  const response = new Response(new Uint8Array(33));
+  let rejected = false;
+  try { await readLimitedDocumentBytes(response, 32); } catch { rejected = true; }
+  if (!rejected) throw new Error("Oversized streamed document was accepted");
+});
+
+Deno.test("bounded document reader rejects invalid limits", async () => {
+  let rejected = false;
+  try { await readLimitedDocumentBytes(new Response("x"), MAX_BYTES + 1); } catch { rejected = true; }
+  if (!rejected) throw new Error("Invalid maximum was accepted");
+});
