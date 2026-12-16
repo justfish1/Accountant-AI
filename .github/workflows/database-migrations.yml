@@ -38,7 +38,7 @@ jobs:
       - name: Clean up any stale local Supabase stack
         run: supabase stop --no-backup || true
       - name: Start local Supabase stack
-        run: supabase start --exclude postgrest,realtime,edge-runtime,studio,mailpit,logflare,supavisor
+        run: supabase start --exclude postgrest,realtime,edge-runtime,studio,mailpit,logflare,supavisor,vector
       - name: Apply all migrations to a clean database
         run: supabase db reset
       - name: Run database security assertions
