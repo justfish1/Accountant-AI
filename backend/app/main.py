@@ -944,7 +944,7 @@ async def analyze_company_financials(
     try:
         company_response = httpx.get(
             f"{base_url}/companies",
-            params={"select": "organization_id", "id": f"eq.{company_id}", "limit": "1"},
+            params={"select": "organization_id,base_currency", "id": f"eq.{company_id}", "limit": "1"},
             headers=headers,
             timeout=8.0,
         )
@@ -1048,6 +1048,7 @@ async def analyze_company_financials(
             user_payload={
                 "locale": payload.locale,
                 "question": payload.question,
+                "currency": company_rows[0].get("base_currency", "EGP"),
                 "period": {
                     "start_date": payload.start_date.isoformat(),
                     "end_date": payload.end_date.isoformat(),
@@ -1079,6 +1080,7 @@ async def analyze_company_financials(
             "end_date": payload.end_date.isoformat(),
             "balance_as_of": payload.end_date.isoformat(),
         },
+        "currency": company_rows[0].get("base_currency", "EGP"),
         "metrics": metrics,
         "analysis": analysis,
         "human_review_required": True,
