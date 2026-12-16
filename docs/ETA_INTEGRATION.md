@@ -40,7 +40,7 @@ This implementation intentionally does not infer statutory tax rates, classifica
 
 ## Offline JSON Schema validation
 
-The backend now validates an in-memory ETA document against the Base64 JSON Schema returned by the selected document-type version. It uses the maintained `jsonschema` library, checks the schema itself before use, supports local fragment references, and rejects remote `$ref`, `$dynamicRef`, and `$recursiveRef` values so validation cannot trigger outbound resource retrieval. Validation errors are returned in deterministic order with document paths, schema paths, keywords, and messages.
+The backend now validates an in-memory ETA document against the Base64 JSON Schema returned by the selected document-type version. It uses the maintained `jsonschema` library, checks the schema itself before use, supports local fragment references, enforces standard JSON Schema formats, and rejects remote `$ref`, `$dynamicRef`, and `$recursiveRef` values so validation cannot trigger outbound resource retrieval. Validation errors are returned in deterministic order with document paths, schema paths, keywords, and messages.
 
 This is a reusable validation primitive, not yet an end-to-end ETA document pipeline: it is not wired to invoice serialization or submission, does not persist the schema/version used, and does not replace ETA sandbox acceptance or qualified tax review.
 
