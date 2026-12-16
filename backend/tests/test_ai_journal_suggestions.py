@@ -42,6 +42,19 @@ def test_journal_proposal_requires_balanced_active_company_accounts():
     assert result["execution_performed"] is False
 
 
+def test_journal_proposal_returns_needs_input_when_evidence_is_insufficient():
+    result = validate_journal_proposal({
+        "summary": "Insufficient evidence",
+        "assumptions": [],
+        "warnings": ["Invoice total is not visible"],
+        "confidence": 0.2,
+        "lines": [],
+    }, ACCOUNTS)
+    assert result["status"] == "needs_input"
+    assert result["lines"] == []
+    assert result["execution_performed"] is False
+
+
 def test_journal_proposal_rejects_unbalanced_amounts():
     proposal = {**BALANCED_PROPOSAL, "lines": [
         BALANCED_PROPOSAL["lines"][0],
