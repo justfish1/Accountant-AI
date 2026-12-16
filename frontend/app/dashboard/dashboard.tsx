@@ -315,7 +315,14 @@ export default function Dashboard({ email }: { email: string }) {
       const { data, error: extractionError } = await createClient().functions
         .invoke("extract-invoice-document", { body: { document_id: documentId } });
       if (extractionError) {
-        const message = typeof data?.error === "string" ? data.error : extractionError.message;
+        let message = typeof data?.error === "string" ? data.error : extractionError.message;
+        const response = (extractionError as { context?: Response }).context;
+        if (response) {
+          try {
+            const body = await response.clone().json();
+            if (typeof body?.error === "string") message = body.error;
+          } catch { /* Keep the SDK error when the response is not JSON. */ }
+        }
         throw new Error(message || "تعذر تشغيل استخراج الفاتورة.");
       }
       if (data?.human_review_required !== true || !data?.extraction) {
