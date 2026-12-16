@@ -50,7 +50,7 @@
 - [x] Tenant-scoped source_documents table, RLS, role-gated metadata creation RPC, audit event, and journal source-document tenant foreign key applied to development Supabase.
 - [x] Authenticated metadata create/list API; server-reserved bucket/path returned to the uploader.
 - [x] Private `accounting-documents` Storage bucket with 15 MiB and PDF/JPEG/PNG restrictions.
-- [x] Tenant-aware Storage INSERT/SELECT policies bound to the exact pending path; reads require a verified status; no client update/delete/upsert policy.
+- [x] Tenant-aware Storage INSERT policy bound to the exact pending path and SELECT policy restricted to verified document statuses; no client update/delete/upsert policy.
 - [x] Authenticated browser upload UI with retry and a private Storage object upload.
 - [x] Server-side Edge Function verifies uploader identity, reserved object path, 15 MiB size, PDF/JPEG/PNG signatures, and SHA-256; atomically finalizes status and audit event through a service-role-only RPC.
 - [x] Invalid uploads are deleted or quarantined; pending/rejected/quarantined objects are hidden by Storage read policy.
@@ -58,7 +58,7 @@
 - [ ] Two-identity hosted Storage integration tests (upload/read/list/cross-tenant/overwrite denial).
 - [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
 - [ ] OCR and extraction pipeline.
-- [ ] AI journal suggestions with evidence, confidence, and human review.
+- [x] Text-based AI journal proposal endpoint with evidence, confidence, account allowlisting, exact balancing, and mandatory human review; external provider remains disabled until explicitly configured and approved.
 - [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
 
 ## Phase 4 — Product experience and pilot readiness
@@ -88,10 +88,10 @@
 
 ## Current status and limitations
 
-The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and two deployed Edge Functions: `verify-source-document` and `download-source-document`. The latest Supabase security, performance, and health advisor checks returned no findings.
+The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and two deployed Edge Functions: `verify-source-document` and `download-source-document`. The latest Supabase security advisor check returned no findings; performance and health checks are tracked separately.
 
 The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, dynamic journal draft creation (2–500 lines with exact four-decimal arithmetic), role-aware journal approval/posting, reversal drafts, paginated general ledger, income statement/balance sheet reports, member management, and document upload/status/retry/download controls. The frontend CI, backend tests, Docker image build, and Deno Edge Function tests/type-check passed on the latest verified application commit. The clean-room migration workflow has just been added and its first run is being validated. No frontend or backend deployment has been performed.
 
-The document upload path creates tenant-checked metadata, uploads bytes directly to a private bucket using the authenticated user's token, and verifies the stored object in an Edge Function with JWT verification enabled. The function checks uploader identity, exact server-reserved path, actual byte size, PDF/JPEG/PNG signatures, and SHA-256. A private database function, callable only by service_role through an invoker wrapper, updates status and audit events atomically. Invalid files are deleted or quarantined; pending objects are readable only by their uploader for verification. Verified downloads use audited 60-second signed URLs. Rejected/quarantined objects are hidden. This is not antivirus scanning, deep file parsing, OCR, or accounting extraction. A real two-identity end-to-end Storage test is still required.
+The document upload path creates tenant-checked metadata, uploads bytes directly to a private bucket using the authenticated user's token, and verifies the stored object in an Edge Function with JWT verification enabled. The function checks uploader identity, exact server-reserved path, actual byte size, PDF/JPEG/PNG signatures, and SHA-256. A private database function, callable only by service_role through an invoker wrapper, updates status and audit events atomically. Invalid files are deleted or quarantined; pending objects are not readable through authenticated Storage policies; the verification Edge Function inspects them server-side with the secret key. Verified downloads use audited 60-second signed URLs. Rejected/quarantined objects are hidden. This is not antivirus scanning, deep file parsing, OCR, or accounting extraction. A real two-identity end-to-end Storage test is still required.
 
 The repository now contains an ordered, timestamped Supabase migration chain mirroring the database source files, plus a GitHub Actions clean-room migration workflow. The hosted development database was provisioned iteratively; the new workflow must pass on a fresh local Supabase stack before reproducibility can be claimed. Hosted two-identity tenant-isolation tests, backup/restore rehearsal, monitoring, operational runbooks, and independent security/accounting review remain required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
