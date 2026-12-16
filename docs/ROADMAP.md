@@ -85,6 +85,7 @@
 - [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
 - [x] Live RLS policy inventory and security-advisor review.
 - [x] GitHub CodeQL analysis for Python and TypeScript plus weekly Dependabot updates configured; initial CodeQL runs succeeded, and dependency PRs require human review before merging.
+- [x] Frontend npm audit and backend pip-audit pass with no high/critical findings; Next.js upgraded to patched 16.5.2.
 - [x] Ordered Supabase CLI migrations and clean-room database reset workflow.
 - [x] pgTAP security baseline tests for RLS, grants, document storage, and service-role-only finalization.
 - [x] Hosted synthetic-identity tests for tenant isolation, reserved-path Storage upload, verified-only reads, payroll restrictions, and cross-tenant denial; full browser/API matrix remains pending.
