@@ -71,7 +71,8 @@
 - [x] Add tenant-scoped sales-invoice and purchase-bill draft tables, partner/account-type validation, server-calculated line totals, audit events, and read-only member access (migration 018; draft records only).
 - [x] Add authenticated sales-invoice/purchase-bill draft list/create API; request validation and server-side line-total calculation are covered by API tests.
 - [x] Add Arabic RTL commercial invoice draft workspace for sales invoices and purchase bills, with partner/account filtering, line entry, and draft listing.
-- [ ] Add draft editing/void controls and end-to-end browser/API tenant/role tests.
+- [x] Add reason-required, one-way voiding for unapproved invoice drafts with immutable audit evidence (migration 020; API/UI and pgTAP/API tests on PR #23).
+- [ ] Add draft editing controls and end-to-end browser/API tenant/role tests.
 - [x] Add independently approved sales/purchase invoices and controlled linked journal-draft generation through the existing accounting workflow; self-approval is rejected, customer/supplier control accounts are validated, invoice date must fall in an open period, and the generated journal remains a draft (migration 019; API/UI and pgTAP coverage on PR #23).
 - [x] Initial Arabic RTL Next.js app shell, Supabase email/password sign-in/signup/password recovery, protected dashboard, organization/company management.
 - [x] Chart-of-accounts list/create with same-type parent-account hierarchy and posted-only trial-balance screen.
