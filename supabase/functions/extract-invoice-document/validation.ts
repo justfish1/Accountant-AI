@@ -54,7 +54,8 @@ export function validateInvoiceExtraction(input: unknown): Record<string, unknow
     const value = input[field];
     if (value !== undefined && value !== null &&
         (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-         Number.isNaN(Date.parse(value)))) {
+         Number.isNaN(Date.parse(value)) ||
+         new Date(value).toISOString().slice(0, 10) !== value)) {
       throw new Error(`Invalid date: ${field}`);
     }
   }
