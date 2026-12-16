@@ -403,7 +403,7 @@ def list_business_partners(
     """List company-scoped customer/supplier records through caller RLS."""
     settings = get_settings()
     params: dict[str, str] = {
-        "select": "id,organization_id,company_id,partner_code,partner_type,legal_name,display_name,tax_registration_number,email,phone,address,currency,payment_terms_days,credit_limit,is_active,created_at,updated_at",
+        "select": "id,organization_id,company_id,partner_code,partner_type,legal_name,display_name,tax_registration_number,email,phone,address,currency,payment_terms_days,credit_limit,receivable_account_id,payable_account_id,is_active,created_at,updated_at",
         "company_id": f"eq.{company_id}",
         "order": "legal_name.asc",
         "limit": str(limit),
@@ -497,7 +497,7 @@ def list_commercial_invoices(
     """List draft sales invoices and purchase bills visible through caller RLS."""
     settings = get_settings()
     params = {
-        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,created_at",
+        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,approved_by,approved_at,journal_entry_id,created_at",
         "company_id": f"eq.{company_id}",
         "order": "document_date.desc,created_at.desc",
         "limit": str(limit),
