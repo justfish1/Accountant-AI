@@ -122,3 +122,23 @@ create trigger audit_invoice_extraction_insert
 
 -- Extraction rows are evidence records: correction means a new attempt, never
 -- mutating or deleting the prior provider output.
+
+ 
+-- Even the privileged extraction worker must append a new attempt rather
+-- than rewriting or deleting evidence from a previous provider response.
+create or replace function private.reject_invoice_extraction_mutation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  raise exception using
+    errcode = '42501',
+    message = 'Invoice extraction evidence is immutable';
+end;
+$function$;
+
+revoke all on function private.reject_invoice_extraction_mutation() from public, anon, authenticated, service_role;
+create trigger reject_invoice_extraction_mutation
+  before update or delete on public.source_document_extractions
+  for each row execute function private.reject_invoice_extraction_mutation();
