@@ -267,6 +267,8 @@ class CreateFixedAssetRequest(BaseModel):
     acquisition_cost: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
     salvage_value: Decimal = Field(ge=0, max_digits=20, decimal_places=4)
     useful_life_months: int = Field(ge=1, le=600)
+    depreciation_expense_account_id: UUID
+    accumulated_depreciation_account_id: UUID
 
     @model_validator(mode="after")
     def validate_asset_values(self):
@@ -2935,7 +2937,7 @@ def list_fixed_asset_depreciation_runs(company_id: str, user: dict = Depends(get
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/fixed_asset_depreciation_runs",
-            params={"select": "id,period_id,run_number,depreciation_date,status,created_at,approved_at,posted_at,fixed_asset_depreciation_run_lines(id,asset_id,line_number,opening_accumulated_depreciation,depreciation_amount,closing_accumulated_depreciation)", "company_id": f"eq.{company_id}", "order": "depreciation_date.desc,created_at.desc", "limit": "100"},
+            params={"select": "id,period_id,run_number,depreciation_date,status,journal_entry_id,created_at,approved_at,posted_at,fixed_asset_depreciation_run_lines(id,asset_id,line_number,opening_accumulated_depreciation,depreciation_amount,closing_accumulated_depreciation)", "company_id": f"eq.{company_id}", "order": "depreciation_date.desc,created_at.desc", "limit": "100"},
             headers=_supabase_headers(user), timeout=10.0,
         )
     except httpx.RequestError as exc:
@@ -2979,6 +2981,8 @@ def create_fixed_asset(organization_id: str, company_id: str, payload: CreateFix
         "p_name": payload.name.strip(), "p_acquisition_date": payload.acquisition_date.isoformat(),
         "p_in_service_date": payload.in_service_date.isoformat(), "p_acquisition_cost": str(payload.acquisition_cost),
         "p_salvage_value": str(payload.salvage_value), "p_useful_life_months": payload.useful_life_months,
+        "p_depreciation_expense_account_id": str(payload.depreciation_expense_account_id),
+        "p_accumulated_depreciation_account_id": str(payload.accumulated_depreciation_account_id),
     }, "Unable to create fixed asset")
     return {"fixed_asset": rows[0], "draft_only": True, "journal_created": False}
 
@@ -2996,6 +3000,12 @@ def create_fixed_asset_depreciation_run(organization_id: str, company_id: str, p
         "p_run_number": payload.run_number.strip(), "p_depreciation_date": payload.depreciation_date.isoformat(),
     }, "Unable to create depreciation run")
     return {"depreciation_run": rows[0], "draft_only": True, "asset_balances_updated": False, "journal_created": False}
+
+
+@app.post("/v1/companies/{company_id}/fixed-asset-depreciation-runs/{run_id}/journal", tags=["fixed assets"], status_code=201)
+def create_fixed_asset_depreciation_journal(company_id: str, run_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "create_fixed_asset_depreciation_journal", {"p_company_id": company_id, "p_run_id": str(run_id)}, "Unable to create depreciation journal")
+    return {"journal": rows[0], "journal_created": True, "journal_posted": False, "asset_balances_updated": False}
 
 
 @app.post("/v1/companies/{company_id}/fixed-asset-depreciation-runs/{run_id}/approve", tags=["fixed assets"])
