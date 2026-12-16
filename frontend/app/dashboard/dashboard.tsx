@@ -389,6 +389,19 @@ export default function Dashboard({ email }: { email: string }) {
     }
   }
 
+  function getInvoiceCorrectionFields(extraction: InvoiceExtractionRecord, draft: InvoiceReviewDraft): string[] {
+    const original = extraction.extraction_payload;
+    return [
+      ...(draft.supplier_name.trim() !== (original.supplier_name || "") ? ["supplier_name"] : []),
+      ...(draft.invoice_number.trim() !== (original.invoice_number || "") ? ["invoice_number"] : []),
+      ...(draft.issue_date !== (original.issue_date || "") ? ["issue_date"] : []),
+      ...(draft.due_date !== (original.due_date || "") ? ["due_date"] : []),
+      ...(draft.grand_total.trim() !== String(original.grand_total ?? "") ? ["grand_total"] : []),
+      ...(draft.currency.trim().toUpperCase() !== (original.currency || "") ? ["currency"] : []),
+      ...(draft.tax_total.trim() !== String(original.tax_total ?? "") ? ["tax_total"] : []),
+    ];
+  }
+
   function startInvoiceReview(extraction: InvoiceExtractionRecord) {
     const payload = extraction.extraction_payload;
     setReviewingExtraction(extraction);
@@ -414,23 +427,20 @@ export default function Dashboard({ email }: { email: string }) {
       const original = reviewingExtraction.extraction_payload;
       let reviewedPayload: Record<string, unknown> = { ...original };
       if (invoiceReviewDraft.outcome === "corrected") {
-        const correctedFields: string[] = [];
-        const setCorrection = (field: string, value: string, originalValue: string) => {
-          if (value !== originalValue) {
-            reviewedPayload[field] = value || null;
-            correctedFields.push(field);
-          }
-        };
-        setCorrection("supplier_name", invoiceReviewDraft.supplier_name.trim(), original.supplier_name || "");
-        setCorrection("invoice_number", invoiceReviewDraft.invoice_number.trim(), original.invoice_number || "");
-        setCorrection("issue_date", invoiceReviewDraft.issue_date, original.issue_date || "");
-        setCorrection("due_date", invoiceReviewDraft.due_date, original.due_date || "");
-        setCorrection("grand_total", invoiceReviewDraft.grand_total.trim(), String(original.grand_total ?? ""));
-        setCorrection("currency", invoiceReviewDraft.currency.trim().toUpperCase(), original.currency || "");
-        setCorrection("tax_total", invoiceReviewDraft.tax_total.trim(), String(original.tax_total ?? ""));
+        const correctedFields = getInvoiceCorrectionFields(reviewingExtraction, invoiceReviewDraft);
         if (correctedFields.length === 0) {
           throw new Error("لم يتم تعديل أي حقل. اختر المطابقة أو أدخل تصحيحاً فعلياً.");
         }
+        const correctedValues: Record<string, unknown> = {
+          supplier_name: invoiceReviewDraft.supplier_name.trim() || null,
+          invoice_number: invoiceReviewDraft.invoice_number.trim() || null,
+          issue_date: invoiceReviewDraft.issue_date || null,
+          due_date: invoiceReviewDraft.due_date || null,
+          grand_total: invoiceReviewDraft.grand_total.trim() || null,
+          currency: invoiceReviewDraft.currency.trim().toUpperCase() || null,
+          tax_total: invoiceReviewDraft.tax_total.trim() || null,
+        };
+        for (const field of correctedFields) reviewedPayload[field] = correctedValues[field];
         reviewedPayload.review_metadata = { method: "human_correction", corrected_fields: correctedFields };
       }
       const result = await api(
@@ -1196,7 +1206,13 @@ export default function Dashboard({ email }: { email: string }) {
                       </>}
                       <label>ملاحظات المراجع<textarea value={invoiceReviewDraft.reviewer_notes} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, reviewer_notes: event.target.value } : current)} maxLength={2000} rows={2} /></label>
                       <div className="form-actions">
-                        <button type="button" className="primary-button" disabled={invoiceReviewLoading || (invoiceReviewDraft.outcome !== "accepted" && invoiceReviewDraft.reviewer_notes.trim().length < 5) || (invoiceReviewDraft.outcome === "corrected" && (!invoiceReviewDraft.grand_total.trim() || !/^\d+(\.\d{1,4})?$/.test(invoiceReviewDraft.grand_total.trim()) || (invoiceReviewDraft.currency.trim().length > 0 && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim()))))} onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
+                        <button type="button" className="primary-button" disabled={invoiceReviewLoading || (invoiceReviewDraft.outcome !== "accepted" && invoiceReviewDraft.reviewer_notes.trim().length < 5) || (invoiceReviewDraft.outcome === "corrected" && (
+                          getInvoiceCorrectionFields(extraction, invoiceReviewDraft).length === 0 ||
+                          (invoiceReviewDraft.grand_total.trim().length > 0 && !/^\\d+(\\.\\d{1,4})?$/.test(invoiceReviewDraft.grand_total.trim())) ||
+                          (invoiceReviewDraft.tax_total.trim().length > 0 && !/^\\d+(\\.\\d{1,4})?$/.test(invoiceReviewDraft.tax_total.trim())) ||
+                          (invoiceReviewDraft.currency.trim().length > 0 && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim())) ||
+                          (invoiceReviewDraft.issue_date.length > 0 && invoiceReviewDraft.due_date.length > 0 && invoiceReviewDraft.due_date < invoiceReviewDraft.issue_date)
+                        )) onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
                         <button type="button" className="period-action" disabled={invoiceReviewLoading} onClick={() => { setReviewingExtraction(null); setInvoiceReviewDraft(null); }}>إلغاء</button>
                       </div>
                     </div>}
