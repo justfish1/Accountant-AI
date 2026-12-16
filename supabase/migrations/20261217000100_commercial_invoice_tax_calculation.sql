@@ -38,14 +38,16 @@ as $function$
 declare v_invoice_id uuid;
 begin
   v_invoice_id:=case when tg_op='DELETE' then old.invoice_id else new.invoice_id end;
-  update public.commercial_invoices i
-   set subtotal_amount=coalesce((select sum(l.line_total) from public.commercial_invoice_lines l
-       where l.company_id=i.company_id and l.invoice_id=i.id),0),
-       tax_total_amount=coalesce((select sum(l.tax_amount) from public.commercial_invoice_lines l
-       where l.company_id=i.company_id and l.invoice_id=i.id),0),
-       total_amount=coalesce((select sum(l.line_total+l.tax_amount) from public.commercial_invoice_lines l
-       where l.company_id=i.company_id and l.invoice_id=i.id),0)
-   where i.id=v_invoice_id;
+  if exists(select 1 from public.commercial_invoice_lines l where l.invoice_id=v_invoice_id) then
+   update public.commercial_invoices i
+    set subtotal_amount=coalesce((select sum(l.line_total) from public.commercial_invoice_lines l
+        where l.company_id=i.company_id and l.invoice_id=i.id),0),
+        tax_total_amount=coalesce((select sum(l.tax_amount) from public.commercial_invoice_lines l
+        where l.company_id=i.company_id and l.invoice_id=i.id),0),
+        total_amount=coalesce((select sum(l.line_total+l.tax_amount) from public.commercial_invoice_lines l
+        where l.company_id=i.company_id and l.invoice_id=i.id),0)
+    where i.id=v_invoice_id;
+  end if;
   return case when tg_op='DELETE' then old else new end;
 end;
 $function$;
@@ -293,3 +295,28 @@ language sql security invoker set search_path=''
 as $function$ select * from private.create_commercial_invoice_journal_draft(p_company_id,p_invoice_id); $function$;
 revoke all on function public.create_commercial_invoice_journal_draft(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.create_commercial_invoice_journal_draft(uuid,uuid) to authenticated;
+
+
+-- Serialize overlapping effective-date checks for the same company/code, including direct writes.
+create or replace function private.guard_company_tax_code_overlap()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $function$
+begin
+ perform pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(new.company_id::text||':'||new.code,0));
+ if exists(select 1 from public.company_tax_codes tc
+  where tc.company_id=new.company_id and tc.code=new.code and tc.id<>coalesce(new.id,'00000000-0000-0000-0000-000000000000'::uuid)
+   and tc.effective_from<=coalesce(new.effective_to,'infinity'::date)
+   and coalesce(tc.effective_to,'infinity'::date)>=new.effective_from) then
+  raise exception using errcode='23505',message='Tax code effective dates cannot overlap';
+ end if;
+ return new;
+end;
+$function$;
+revoke all on function private.guard_company_tax_code_overlap() from public,anon,authenticated;
+create trigger company_tax_codes_prevent_overlapping_periods
+ before insert or update on public.company_tax_codes
+ for each row execute function private.guard_company_tax_code_overlap();
