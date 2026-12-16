@@ -178,30 +178,29 @@ def test_document_metadata_rejects_unsupported_file_type_before_rpc(monkeypatch)
 
 def test_list_invoice_extractions_uses_user_token_and_requires_review(monkeypatch):
     setup_user(monkeypatch)
-    captured = {}
+    calls = []
 
     def fake_get(url, **kwargs):
-        captured["url"] = url
-        captured.update(kwargs)
-        if url.endswith("/rest/v1/source_document_extraction_reviews"):
+        calls.append((url, kwargs))
+        if url.endswith("/source_document_extractions"):
             return SimpleNamespace(
                 status_code=200,
                 json=lambda: [{
-                    "id": "review-1",
-                    "extraction_id": "extraction-1",
-                    "outcome": "accepted",
-                    "review_number": 1,
-                    "reviewed_payload": {"status": "needs_review"},
+                    "id": "extraction-1",
+                    "source_document_id": "30000000-0000-4000-8000-000000000001",
+                    "attempt_number": 1,
+                    "confidence": "0.950",
+                    "extraction_payload": {"status": "needs_review", "invoice_number": "INV-1"},
                 }],
             )
         return SimpleNamespace(
             status_code=200,
             json=lambda: [{
-                "id": "extraction-1",
-                "source_document_id": "30000000-0000-4000-8000-000000000001",
-                "attempt_number": 1,
-                "confidence": "0.950",
-                "extraction_payload": {"status": "needs_review", "invoice_number": "INV-1"},
+                "id": "review-1",
+                "extraction_id": "extraction-1",
+                "outcome": "accepted",
+                "review_number": 1,
+                "reviewer_notes": None,
             }],
         )
 
@@ -217,10 +216,17 @@ def test_list_invoice_extractions_uses_user_token_and_requires_review(monkeypatc
     assert response.json()["human_review_required"] is True
     assert response.json()["invoice_extractions"][0]["extraction_payload"]["status"] == "needs_review"
     assert response.json()["invoice_reviews"][0]["outcome"] == "accepted"
-    assert captured["url"].endswith("/rest/v1/source_document_extraction_reviews")
-    assert captured["params"]["source_document_id"] == "eq.30000000-0000-4000-8000-000000000001"
-    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
-    assert "service_role" not in captured["headers"]["apikey"]
+    assert len(calls) == 2
+    extraction_url, extraction_kwargs = calls[0]
+    review_url, review_kwargs = calls[1]
+    assert extraction_url.endswith("/rest/v1/source_document_extractions")
+    assert extraction_kwargs["params"]["source_document_id"] == "eq.30000000-0000-4000-8000-000000000001"
+    assert review_url.endswith("/rest/v1/source_document_extraction_reviews")
+    assert review_kwargs["params"]["source_document_id"] == "eq.30000000-0000-4000-8000-000000000001"
+    assert extraction_kwargs["headers"]["Authorization"] == "Bearer verified-access-token"
+    assert review_kwargs["headers"]["Authorization"] == "Bearer verified-access-token"
+    assert "service_role" not in extraction_kwargs["headers"]["apikey"]
+    assert "service_role" not in review_kwargs["headers"]["apikey"]
 
 
 def test_list_invoice_extractions_requires_authentication():
