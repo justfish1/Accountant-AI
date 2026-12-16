@@ -34,7 +34,7 @@ select throws_ok(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-0','2026-06-02','EGP',40,
  '30000000-0000-4000-8000-000000000044',
- '[{"invoice_id":"50000000-0000-4000-8000-000000000041","amount":"40"}]'::jsonb
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','40'))
  )$$,
  '22023','Select an active account explicitly configured as cash or bank','unclassified asset account cannot be used as cash');
 
@@ -79,7 +79,7 @@ select is((select status from public.create_commercial_payment(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-1','2026-06-02','EGP',40,
  '30000000-0000-4000-8000-000000000044',
- '[{"invoice_id":"50000000-0000-4000-8000-000000000041","amount":"40"}]'::jsonb
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','40'))
  )), 'draft','customer receipt created as draft with allocation');
 select is((select reserved_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.invoice_id')::uuid),
@@ -128,7 +128,7 @@ select throws_ok(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-OVER','2026-06-03','EGP',61,
  '30000000-0000-4000-8000-000000000044',
- '[{"invoice_id":"50000000-0000-4000-8000-000000000041","amount":"61"}]'::jsonb
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','61'))
  )$$,
  '22023','Allocation exceeds the remaining invoice balance','over-allocation is rejected');
 
@@ -136,7 +136,7 @@ select is((select status from public.create_commercial_payment(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-UNALLOC','2026-06-04','EGP',50,
  '30000000-0000-4000-8000-000000000044',
- '[{"invoice_id":"50000000-0000-4000-8000-000000000041","amount":"10"}]'::jsonb
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','10'))
  )), 'draft','under-allocated payment can remain a draft');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
