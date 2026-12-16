@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateInvoiceExtraction } from "./validation.ts";
+import { validateAdapterUrl } from "./adapter.ts";
 
 const BUCKET = "accounting-documents";
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -156,11 +157,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const adapterUrl = Deno.env.get("INVOICE_OCR_ADAPTER_URL");
+  const adapterAllowedHost = Deno.env.get("INVOICE_OCR_ADAPTER_ALLOWED_HOST");
   const adapterKey = Deno.env.get("INVOICE_OCR_ADAPTER_KEY");
   const processingApproved = Deno.env.get("INVOICE_OCR_DATA_PROCESSING_APPROVED") === "true";
   const providerName = Deno.env.get("INVOICE_OCR_PROVIDER_NAME") ?? "configured-adapter";
   const providerModel = Deno.env.get("INVOICE_OCR_MODEL") ?? null;
-  if (!adapterUrl || !adapterKey) {
+  if (!adapterUrl || !adapterAllowedHost || !adapterKey) {
     return json({ error: "Invoice OCR provider is not configured", code: "invoice_ocr_not_configured" }, 503);
   }
   if (!processingApproved) {
@@ -168,11 +170,9 @@ Deno.serve(async (req: Request) => {
   }
   let parsedAdapterUrl: URL;
   try {
-    parsedAdapterUrl = new URL(adapterUrl);
-    if (parsedAdapterUrl.protocol !== "https:" || parsedAdapterUrl.username || parsedAdapterUrl.password ||
-        parsedAdapterUrl.hash) throw new Error("A clean HTTPS endpoint is required");
+    parsedAdapterUrl = validateAdapterUrl(adapterUrl, adapterAllowedHost);
   } catch {
-    return json({ error: "Invoice OCR provider configuration is invalid" }, 503);
+    return json({ error: "Invoice OCR provider URL must match the explicitly approved HTTPS hostname" }, 503);
   }
 
   const adminHeaders = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
