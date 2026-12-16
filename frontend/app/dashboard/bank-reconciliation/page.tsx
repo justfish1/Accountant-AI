@@ -208,7 +208,7 @@ export default function BankReconciliationPage() {
     <section className="panel">
       <h2>الكشوف المسجلة</h2>
       <div className="form-grid">
-        <label>الكشف الحالي<select value={selectedStatementId} onChange={e => setSelectedStatementId(e.target.value)}><option value="">اختر كشفاً</option>{statements.map(s => <option key={s.id} value={s.id}>{s.statement_number} — {s.status}</option>)}</select></label>
+        <label>الكشف الحالي<select value={selectedStatementId} onChange={e => { const id = e.target.value; setSelectedStatementId(id); const statement = statements.find(s => s.id === id); if (statement) setBankAccountId(statement.bank_account_id); }}><option value="">اختر كشفاً</option>{statements.map(s => <option key={s.id} value={s.id}>{s.statement_number} — {s.status}</option>)}</select></label>
       </div>
       {selectedStatement && <>
         <p>الفترة: {selectedStatement.period_start} إلى {selectedStatement.period_end} · أول المدة: {money(selectedStatement.opening_balance)} · آخر المدة: {money(selectedStatement.closing_balance)}</p>
