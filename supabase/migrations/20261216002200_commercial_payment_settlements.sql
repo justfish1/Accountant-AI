@@ -223,11 +223,13 @@ begin
   select p.organization_id,p.created_by,p.amount into v_org,v_creator,v_amount
     from public.commercial_payments p where p.id=p_payment_id and p.company_id=p_company_id for update;
   if v_org is null then raise exception using errcode='P0002',message='Payment not found'; end if;
+  if v_creator=v_actor then
+    raise exception using errcode='42501',message='Payment creator cannot approve their own payment';
+  end if;
   if not exists(select 1 from public.organization_members m where m.organization_id=v_org
     and m.user_id=v_actor and m.role in ('owner','admin','approver')) then
     raise exception using errcode='42501',message='Payment approval permission required';
   end if;
-  if v_creator=v_actor then raise exception using errcode='42501',message='Payment creator cannot approve their own payment'; end if;
   select coalesce(sum(a.amount),0) into v_allocated
     from public.commercial_payment_allocations a where a.payment_id=p_payment_id and a.company_id=p_company_id;
   if v_allocated<>v_amount then
@@ -403,7 +405,7 @@ from public.commercial_invoices i
 left join public.commercial_payment_allocations a
   on a.invoice_id=i.id and a.company_id=i.company_id
 left join public.commercial_payments p
-  on p.id=a.payment_id and p.company_id=a.company_id and p.status='journal_draft_created'
+  on p.id=a.payment_id and p.company_id=a.company_id
 left join public.journal_entries je
   on je.id=p.journal_entry_id and je.company_id=p.company_id
 where i.status='journal_draft_created'
