@@ -36,7 +36,7 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
 select is((select status from public.create_bank_reconciliation_statement(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
- '30000000-0000-4000-8000-000000000071','BANK-JUN-01','2026-06-01','2026-06-30',100,125)),
+ '30000000-0000-4000-8000-000000000071','BANK-JUN-01','2026-06-01','2026-06-30',100,130)),
  'draft','bank statement created as draft');
 select set_config('test.statement_one',(select id::text from public.bank_reconciliation_statements where statement_number='BANK-JUN-01'),true);
 select set_config('test.line_one',(select line_id::text from public.add_bank_reconciliation_line(
