@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { MAX_BYTES, sha256Hex, validateDocumentBytes } from "./verification.ts";
+import { sha256Hex, validateDocumentBytes } from "./verification.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
