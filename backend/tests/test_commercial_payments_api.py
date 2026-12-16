@@ -1,5 +1,3 @@
-from datetime import date
-from decimal import Decimal
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -38,6 +36,34 @@ def payment_payload():
         }],
     }
 
+
+
+def test_set_cash_bank_account_calls_audited_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "account_id": "30000000-0000-4000-8000-000000000010",
+            "is_cash_bank": True,
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/organizations/org-1/companies/company-1/accounts/30000000-0000-4000-8000-000000000010/cash-bank",
+            json={"enabled": True},
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["account"]["is_cash_bank"] is True
+    assert captured["url"].endswith("/rpc/set_cash_bank_account")
+    assert captured["json"]["p_enabled"] is True
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
 
 def test_create_commercial_payment_calls_rpc_and_keeps_it_draft(monkeypatch):
     setup_user(monkeypatch)
