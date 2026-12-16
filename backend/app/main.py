@@ -12,6 +12,7 @@ from app.core.security import get_current_user
 from app.domain.journal import JournalLine, validate_journal_lines
 from app.agents.contracts import AgentRouteRequest
 from app.agents.routing import route_request
+from app.agents.audit_controls import detect_possible_duplicate_journals
 from app.agents.journal_suggestions import (FinancialAnalysisValidationError, JournalProposalValidationError, validate_financial_analysis, validate_journal_proposal)
 from app.agents.provider import AIProviderError, AIProviderNotConfigured, generate_json
 from app.documents.contracts import DocumentUploadIntent
@@ -490,6 +491,93 @@ def read_general_ledger(
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid general ledger response")
     return {"general_ledger": rows, "limit": limit, "offset": offset}
+
+
+@app.get("/v1/companies/{company_id}/controls/anomalies", tags=["audit"])
+def read_accounting_anomalies(
+    company_id: str,
+    start_date: date,
+    end_date: date,
+    scan_limit: int = Query(default=2000, ge=100, le=5000),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Flag exact duplicate posted journals for human review; never changes accounting data."""
+    if end_date < start_date:
+        raise HTTPException(status_code=422, detail="End date cannot precede start date")
+
+    settings = get_settings()
+    base_url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1"
+    headers = _supabase_headers(user)
+    try:
+        company_response = httpx.get(
+            f"{base_url}/companies",
+            params={"select": "id", "id": f"eq.{company_id}", "limit": "1"},
+            headers=headers,
+            timeout=8.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Company access service temporarily unavailable") from exc
+    if company_response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to verify company access")
+    try:
+        company_rows = company_response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid company access response") from exc
+    if not isinstance(company_rows, list) or not company_rows:
+        raise HTTPException(status_code=404, detail="Company not found")
+
+    page_size = 500
+    ledger_rows: list[dict[str, Any]] = []
+    offset = 0
+    try:
+        while offset < scan_limit:
+            current_limit = min(page_size, scan_limit - offset)
+            response = httpx.get(
+                f"{base_url}/general_ledger",
+                params={
+                    "select": "journal_entry_id,entry_number,entry_date,entry_description,line_number,account_id,line_description,debit,credit",
+                    "company_id": f"eq.{company_id}",
+                    "entry_date": f"gte.{start_date.isoformat()}",
+                    "and": f"(entry_date.lte.{end_date.isoformat()})",
+                    "order": "entry_date.asc,journal_entry_id.asc,line_number.asc",
+                    "limit": str(current_limit),
+                    "offset": str(offset),
+                },
+                headers=headers,
+                timeout=12.0,
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Unable to scan posted journal lines")
+            page = response.json()
+            if not isinstance(page, list) or any(not isinstance(row, dict) for row in page):
+                raise HTTPException(status_code=502, detail="Invalid posted journal scan response")
+            ledger_rows.extend(page)
+            if len(page) < current_limit:
+                break
+            offset += len(page)
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Posted journal scan temporarily unavailable") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid posted journal scan response") from exc
+
+    try:
+        findings = detect_possible_duplicate_journals(ledger_rows)
+    except (ValueError, ArithmeticError) as exc:
+        raise HTTPException(status_code=502, detail="Posted journal data failed anomaly validation") from exc
+
+    scanned_entries = len({str(row["journal_entry_id"]) for row in ledger_rows})
+    return {
+        "period": {"start_date": start_date.isoformat(), "end_date": end_date.isoformat()},
+        "scanned_entries": scanned_entries,
+        "scanned_lines": len(ledger_rows),
+        "scan_limit": scan_limit,
+        "scan_limit_reached": len(ledger_rows) >= scan_limit,
+        "findings": findings,
+        "human_review_required": True,
+        "external_model_used": False,
+        "execution_performed": False,
+        "notice": "هذه مؤشرات مراجعة آلية وليست إثباتاً لوجود خطأ؛ افحص المستندات والسياق قبل اتخاذ أي إجراء.",
+    }
 
 
 @app.get("/v1/organizations/{organization_id}/audit-events", tags=["audit"])
