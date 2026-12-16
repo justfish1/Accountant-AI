@@ -70,6 +70,7 @@
 - [x] Chart-of-accounts list/create and posted-only trial-balance screen.
 - [x] Accounting-period list/create and dynamic journal draft form (2–500 lines) with exact four-decimal debit/credit validation; draft only, with approval and posting kept separate.
 - [x] Exact four-decimal journal totals use integer arithmetic in the browser to avoid floating-point rounding.
+- [x] Hosted synthetic RPC checks reject unbalanced, over-precision, and over-500-line journal drafts; all fixtures rolled back.
 - [x] Income statement and balance sheet report filters, account-level detail, and totals.
 - [x] CSV exports for trial balance, loaded general-ledger rows, and financial statement summaries, with spreadsheet-formula injection protection.
 - [x] Journal entry list, separate approval/posting actions, and linked reversal-draft form.
