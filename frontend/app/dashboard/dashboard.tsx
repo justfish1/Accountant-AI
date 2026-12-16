@@ -84,10 +84,10 @@ export default function Dashboard({ email }: { email: string }) {
   function exportCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
     const cell = (value: string | number | null | undefined) => {
       let text = String(value ?? "");
-      if (/^\\s*[=+\\-@]/.test(text)) text = "'" + text;
+      if (/^\s*[=+\-@]/.test(text)) text = "'" + text;
       return '"' + text.replace(/"/g, '""') + '"';
     };
-    const csv = "\\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\\r\\n");
+    const csv = "\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = window.URL.createObjectURL(blob);
     const link = window.document.createElement("a");
