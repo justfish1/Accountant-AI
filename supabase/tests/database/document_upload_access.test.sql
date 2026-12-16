@@ -1,6 +1,6 @@
 begin;
 
-select plan(5);
+select plan(6);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -118,13 +118,18 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000201', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000201","role":"authenticated"}', true);
-delete from storage.objects where id = '40000000-0000-4000-8000-000000000201';
+select throws_ok(
+  $sql$delete from storage.objects where id = '40000000-0000-4000-8000-000000000201'$sql$,
+  '42501',
+  'Direct deletion from storage tables is not allowed. Use the Storage API instead.',
+  'direct SQL deletion of stored documents is blocked'
+);
 reset role;
 
 select is(
   (select count(*) from storage.objects where id = '40000000-0000-4000-8000-000000000201'),
   1::bigint,
-  'uploader cannot delete a verified stored object'
+  'stored object remains present after a denied deletion attempt'
 );
 
 select * from finish();
