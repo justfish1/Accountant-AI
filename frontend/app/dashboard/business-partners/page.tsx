@@ -12,12 +12,16 @@ type Partner = {
   credit_limit: string; receivable_account_id: string | null; payable_account_id: string | null; is_active: boolean;
 };
 
-type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };\n\nconst API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
+
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 export default function BusinessPartnersPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [partners, setPartners] = useState<Partner[]>([]);\n  const [accounts, setAccounts] = useState<Account[]>([]);\n  const [controlDrafts, setControlDrafts] = useState<Record<string, { receivable: string; payable: string }>>({});
+  const [partners, setPartners] = useState<Partner[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [controlDrafts, setControlDrafts] = useState<Record<string, { receivable: string; payable: string }>>({});
   const [organizationId, setOrganizationId] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [token, setToken] = useState("");
@@ -46,7 +50,9 @@ export default function BusinessPartnersPage() {
     if (!companyId || !token) return;
     const suffix = filter === "all" ? "" : "?partner_type=" + filter;
     const result = await request("/v1/companies/" + companyId + "/business-partners" + suffix);
-    const rows: Partner[] = result.business_partners || [];\n    setPartners(rows);\n    setControlDrafts(Object.fromEntries(rows.map(p => [p.id, { receivable: p.receivable_account_id || "", payable: p.payable_account_id || "" }])));
+    const rows: Partner[] = result.business_partners || [];
+    setPartners(rows);
+    setControlDrafts(Object.fromEntries(rows.map(p => [p.id, { receivable: p.receivable_account_id || "", payable: p.payable_account_id || "" }])));
   }, [companyId, filter, request, token]);
 
   useEffect(() => {
