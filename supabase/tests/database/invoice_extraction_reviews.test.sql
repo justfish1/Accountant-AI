@@ -178,9 +178,9 @@ select throws_ok(
    where source_document_id = '30000000-0000-4000-8000-000000000071'),
   'unauthorized'
  )$sql$,
- '42501',
- 'Accounting reviewer role is required',
- 'non-accounting organization members cannot submit invoice reviews'
+ 'P0002',
+ 'Invoice extraction not found for this source document',
+ 'non-members cannot read or submit invoice reviews for another organization'
 );
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
