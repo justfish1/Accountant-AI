@@ -4,11 +4,13 @@ insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,c
 values
  ('00000000-0000-4000-8000-000000000071','authenticated','authenticated','bank-admin@example.invalid','',now(),now(),now()),
  ('00000000-0000-4000-8000-000000000072','authenticated','authenticated','bank-accountant@example.invalid','',now(),now(),now()),
- ('00000000-0000-4000-8000-000000000073','authenticated','authenticated','bank-outsider@example.invalid','',now(),now(),now());
+ ('00000000-0000-4000-8000-000000000073','authenticated','authenticated','bank-outsider@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000074','authenticated','authenticated','bank-approver@example.invalid','',now(),now(),now());
 insert into public.organizations(id,name) values ('10000000-0000-4000-8000-000000000071','Bank reconciliation tenant');
 insert into public.organization_members(organization_id,user_id,role) values
  ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071','admin'),
- ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000072','accountant');
+ ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000072','accountant'),
+ ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000074','approver');
 insert into public.companies(id,organization_id,legal_name) values
  ('20000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','Bank reconciliation company');
 insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status) values
@@ -16,24 +18,47 @@ insert into public.accounting_periods(id,organization_id,company_id,name,starts_
 insert into public.accounts(id,organization_id,company_id,code,name,account_type,is_cash_bank) values
  ('30000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','1000','Main bank','asset',true),
  ('30000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','4100','Sales','revenue',false);
-insert into public.journal_entries(id,organization_id,company_id,period_id,entry_number,entry_date,description,status,created_by,approved_by,posted_by,approved_at,posted_at)
-values
- ('50000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','25000000-0000-4000-8000-000000000071',701,'2026-06-02','Bank receipt 25','posted','00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071',now(),now()),
- ('50000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','25000000-0000-4000-8000-000000000071',702,'2026-06-03','Bank receipt 10','posted','00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071',now(),now()),
- ('50000000-0000-4000-8000-000000000073','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','25000000-0000-4000-8000-000000000071',703,'2026-06-04','Bank receipt 5','posted','00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071',now(),now());
-insert into public.journal_entry_lines(id,organization_id,company_id,journal_entry_id,line_number,account_id,debit,credit)
-values
- ('60000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','50000000-0000-4000-8000-000000000071',1,'30000000-0000-4000-8000-000000000071',25,0),
- ('60000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','50000000-0000-4000-8000-000000000071',2,'30000000-0000-4000-8000-000000000072',0,25),
- ('60000000-0000-4000-8000-000000000073','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','50000000-0000-4000-8000-000000000072',1,'30000000-0000-4000-8000-000000000071',10,0),
- ('60000000-0000-4000-8000-000000000074','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','50000000-0000-4000-8000-000000000072',2,'30000000-0000-4000-8000-000000000072',0,10),
- ('60000000-0000-4000-8000-000000000075','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','50000000-0000-4000-8000-000000000073',1,'30000000-0000-4000-8000-000000000071',5,0),
- ('60000000-0000-4000-8000-000000000076','10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','50000000-0000-4000-8000-000000000073',2,'30000000-0000-4000-8000-000000000072',0,5);
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+
+-- Build posted bank movements through the real journal workflow; posted journal lines are immutable.
+select set_config('test.entry_one',(select entry_id::text from public.create_journal_draft(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '25000000-0000-4000-8000-000000000071','2026-06-02','Bank receipt 25',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',25,'credit',0),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',25)
+ )),true);
+select set_config('test.entry_two',(select entry_id::text from public.create_journal_draft(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '25000000-0000-4000-8000-000000000071','2026-06-03','Bank receipt 10',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',10,'credit',0),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',10)
+ )),true);
+select set_config('test.entry_three',(select entry_id::text from public.create_journal_draft(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '25000000-0000-4000-8000-000000000071','2026-06-04','Bank receipt 5',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',5,'credit',0),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',5)
+ )),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000074',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000074","role":"authenticated"}',true);
+select public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_one')::uuid);
+select public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_two')::uuid);
+select public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_three')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_one')::uuid);
+select public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_two')::uuid);
+select public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_three')::uuid);
+select set_config('test.ledger_one',(select id::text from public.journal_entry_lines where journal_entry_id=current_setting('test.entry_one')::uuid and account_id='30000000-0000-4000-8000-000000000071'),true);
+select set_config('test.ledger_two',(select id::text from public.journal_entry_lines where journal_entry_id=current_setting('test.entry_two')::uuid and account_id='30000000-0000-4000-8000-000000000071'),true);
+select set_config('test.ledger_three',(select id::text from public.journal_entry_lines where journal_entry_id=current_setting('test.entry_three')::uuid and account_id='30000000-0000-4000-8000-000000000071'),true);
 select is((select status from public.create_bank_reconciliation_statement(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  '30000000-0000-4000-8000-000000000071','BANK-JUN-01','2026-06-01','2026-06-30',100,130)),
@@ -46,15 +71,15 @@ select set_config('test.line_one',(select line_id::text from public.add_bank_rec
  '2026-06-02','Customer receipt','BR-001',25)),true);
 select is((select status from public.match_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.line_one')::uuid,
- '60000000-0000-4000-8000-000000000071')),'matched','posted bank ledger line matched exactly');
+ current_setting('test.ledger_one')::uuid)),'matched','posted bank ledger line matched exactly');
 select throws_ok(
  $$select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
- current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000073')$$,
+ current_setting('test.line_one')::uuid,current_setting('test.ledger_two')::uuid)$$,
  '22023','Bank statement amount must exactly equal the signed posted ledger amount',
  'amount or sign mismatch is rejected');
 select throws_ok(
  $$select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
- current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000071')$$,
+ current_setting('test.line_one')::uuid,current_setting('test.ledger_one')::uuid)$$,
  '23505','Statement line or journal line is already matched','a statement line cannot be matched twice');
 select throws_ok(
  $$select * from public.finalize_bank_reconciliation_statement('20000000-0000-4000-8000-000000000071',
@@ -84,7 +109,7 @@ select set_config('test.line_two',(select line_id::text from public.add_bank_rec
  '2026-07-02','Bank deposit','BR-002',10)),true);
 select is((select status from public.match_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.line_two')::uuid,
- '60000000-0000-4000-8000-000000000073')),'matched','second posted movement matched');
+ current_setting('test.ledger_two')::uuid)),'matched','second posted movement matched');
 select is((select status from public.void_bank_reconciliation_statement(
  '20000000-0000-4000-8000-000000000071',current_setting('test.statement_two')::uuid,
  'Statement was uploaded for the wrong bank period')),
@@ -103,7 +128,7 @@ select set_config('test.line_three',(select line_id::text from public.add_bank_r
  '2026-07-02','Bank deposit','BR-002',10)),true);
 select is((select status from public.match_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.line_three')::uuid,
- '60000000-0000-4000-8000-000000000073')),'matched','voided match releases journal line for a replacement statement');
+ current_setting('test.ledger_two')::uuid)),'matched','voided match releases journal line for a replacement statement');
 select is((select status from public.finalize_bank_reconciliation_statement(
  '20000000-0000-4000-8000-000000000071',current_setting('test.statement_three')::uuid)),
  'reconciled','replacement statement reconciles successfully');
