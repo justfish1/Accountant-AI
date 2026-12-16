@@ -232,13 +232,35 @@ as $function$
 declare v_status text; v_id uuid; v_company uuid;
 begin
  if tg_table_name='fixed_assets' then
-  if tg_op='UPDATE' and old.status='active' and new.accumulated_depreciation<old.accumulated_depreciation then
+  if tg_op='DELETE' and old.status<>'draft' then
+   raise exception using errcode='55000',message='Approved fixed assets cannot be deleted';
+  end if;
+  if tg_op='UPDATE' and old.status<>'draft' and (
+   new.organization_id is distinct from old.organization_id or new.company_id is distinct from old.company_id
+   or new.asset_number is distinct from old.asset_number or new.name is distinct from old.name
+   or new.acquisition_date is distinct from old.acquisition_date or new.in_service_date is distinct from old.in_service_date
+   or new.acquisition_cost is distinct from old.acquisition_cost or new.salvage_value is distinct from old.salvage_value
+   or new.useful_life_months is distinct from old.useful_life_months
+   or new.depreciation_method is distinct from old.depreciation_method or new.status is distinct from old.status
+  ) then
+   raise exception using errcode='55000',message='Approved fixed asset master data is immutable';
+  end if;
+  if tg_op='UPDATE' and new.accumulated_depreciation<old.accumulated_depreciation then
    raise exception using errcode='55000',message='Accumulated depreciation cannot decrease';
   end if;
-  return new;
+  if tg_op='DELETE' then return old; else return new; end if;
  end if;
  if tg_table_name='fixed_asset_depreciation_runs' then
   if old.status='posted' then raise exception using errcode='55000',message='Posted depreciation runs are immutable'; end if;
+  if old.status='approved' and (
+   new.organization_id is distinct from old.organization_id or new.company_id is distinct from old.company_id
+   or new.period_id is distinct from old.period_id or new.run_number is distinct from old.run_number
+   or new.depreciation_date is distinct from old.depreciation_date or new.created_by is distinct from old.created_by
+   or new.approved_by is distinct from old.approved_by or new.approved_at is distinct from old.approved_at
+   or new.status<>'posted'
+  ) then
+   raise exception using errcode='55000',message='Approved depreciation run metadata is immutable';
+  end if;
   return new;
  end if;
  if tg_op='DELETE' then v_id:=old.run_id; v_company:=old.company_id; else v_id:=new.run_id; v_company:=new.company_id; end if;
