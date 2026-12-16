@@ -76,7 +76,7 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select set_config('test.journal_id',(select journal_entry_id::text from public.create_inventory_adjustment_journal(
  '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),true);
 select throws_ok(
- $select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)$,
+ $$select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)$$,
  '22023','Linked inventory journal must be posted before stock posting',
  'stock posting is blocked while the linked journal remains a draft');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
