@@ -1,4 +1,5 @@
 -- Accounts receivable/payable settlements: receipts, supplier payments and allocations.
+alter table public.accounts add column if not exists is_cash_bank boolean not null default false;
 -- Payments are draft-first, independently approved, and only create a journal draft.
 -- Unapplied amounts are retained as unapplied; journal creation is blocked until fully allocated.
 create table public.commercial_payments (
@@ -100,7 +101,7 @@ declare
   v_payment_id uuid; v_currency text:=pg_catalog.upper(pg_catalog.btrim(p_currency));
   v_number text:=pg_catalog.btrim(p_payment_number); v_total numeric:=0;
   v_item jsonb; v_invoice_id uuid; v_alloc numeric; v_outstanding numeric;
-  v_expected_type text; v_cash_type text; v_count integer:=0;
+  v_expected_type text; v_cash_type text; v_is_cash_bank boolean; v_count integer:=0;
 begin
   if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
   select m.role into v_role from public.organization_members m
@@ -124,11 +125,11 @@ begin
     or p_amount<>round(p_amount,4) or v_currency is null or v_currency<>v_partner.currency then
     raise exception using errcode='22023',message='Invalid payment number, date, amount or currency';
   end if;
-  select a.account_type into v_cash_type from public.accounts a
+  select a.account_type,a.is_cash_bank into v_cash_type,v_is_cash_bank from public.accounts a
     where a.id=p_cash_account_id and a.company_id=p_company_id
       and a.organization_id=p_organization_id and a.is_active;
-  if not found or v_cash_type<>'asset' then
-    raise exception using errcode='22023',message='Cash/bank account must be an active asset account in this company';
+  if not found or v_cash_type<>'asset' or v_is_cash_bank is distinct from true then
+    raise exception using errcode='22023',message='Select an active account explicitly configured as cash or bank';
   end if;
   if p_allocations is null or pg_catalog.jsonb_typeof(p_allocations)<>'array'
     or pg_catalog.jsonb_array_length(p_allocations)<1 or pg_catalog.jsonb_array_length(p_allocations)>100 then
@@ -216,10 +217,10 @@ create or replace function private.approve_commercial_payment(p_company_id uuid,
 returns table(payment_id uuid,status text,approved_by uuid,approved_at timestamptz)
 language plpgsql security definer set search_path=''
 as $function$
-declare v_actor uuid:=auth.uid(); v_org uuid; v_creator uuid;
+declare v_actor uuid:=auth.uid(); v_org uuid; v_creator uuid; v_amount numeric; v_allocated numeric;
 begin
   if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
-  select p.organization_id,p.created_by into v_org,v_creator
+  select p.organization_id,p.created_by,p.amount into v_org,v_creator,v_amount
     from public.commercial_payments p where p.id=p_payment_id and p.company_id=p_company_id for update;
   if v_org is null then raise exception using errcode='P0002',message='Payment not found'; end if;
   if not exists(select 1 from public.organization_members m where m.organization_id=v_org
@@ -227,6 +228,11 @@ begin
     raise exception using errcode='42501',message='Payment approval permission required';
   end if;
   if v_creator=v_actor then raise exception using errcode='42501',message='Payment creator cannot approve their own payment'; end if;
+  select coalesce(sum(a.amount),0) into v_allocated
+    from public.commercial_payment_allocations a where a.payment_id=p_payment_id and a.company_id=p_company_id;
+  if v_allocated<>v_amount then
+    raise exception using errcode='22023',message='Payment must be fully allocated before approval';
+  end if;
   update public.commercial_payments p set status='approved',approved_by=v_actor,approved_at=pg_catalog.now()
     where p.id=p_payment_id and p.company_id=p_company_id and p.status='draft';
   if not found then raise exception using errcode='22023',message='Only draft payments can be approved'; end if;
@@ -338,6 +344,7 @@ begin
 end;
 $function$;
 
+revoke all on function private.set_cash_bank_account(uuid,uuid,uuid,boolean) from public,anon,authenticated;
 revoke all on function private.create_commercial_payment(uuid,uuid,uuid,text,text,date,text,numeric,uuid,jsonb,text,text) from public,anon,authenticated;
 revoke all on function private.approve_commercial_payment(uuid,uuid) from public,anon,authenticated;
 revoke all on function private.void_commercial_payment_draft(uuid,uuid,text) from public,anon,authenticated;
@@ -398,6 +405,44 @@ where i.status='journal_draft_created'
 group by i.organization_id,i.company_id,i.id,i.partner_id,i.document_type,
   i.document_number,i.document_date,i.due_date,i.currency,i.total_amount;
 grant select on public.commercial_invoice_balances to authenticated;
+
+-- Explicitly mark cash/bank ledger accounts; asset classification alone is not sufficient.
+create or replace function private.set_cash_bank_account(
+  p_organization_id uuid,p_company_id uuid,p_account_id uuid,p_enabled boolean
+)
+returns table(account_id uuid,is_cash_bank boolean)
+language plpgsql security definer set search_path=''
+as $function$
+declare v_actor uuid:=auth.uid(); v_account_type text;
+begin
+  if v_actor is null then raise exception using errcode='42501',message='Authentication required'; end if;
+  if not exists(select 1 from public.organization_members m where m.organization_id=p_organization_id
+    and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
+    raise exception using errcode='42501',message='Accounting permission required';
+  end if;
+  select a.account_type into v_account_type from public.accounts a
+    where a.id=p_account_id and a.company_id=p_company_id and a.organization_id=p_organization_id
+      and a.is_active for update;
+  if not found or v_account_type<>'asset' then
+    raise exception using errcode='22023',message='Only active same-company asset accounts can be marked cash/bank';
+  end if;
+  update public.accounts a set is_cash_bank=p_enabled where a.id=p_account_id and a.company_id=p_company_id;
+  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
+    values(p_organization_id,p_company_id,v_actor,'account.cash_bank_classification_updated',
+      'account',p_account_id,pg_catalog.jsonb_build_object('is_cash_bank',p_enabled));
+  return query select a.id,a.is_cash_bank from public.accounts a where a.id=p_account_id;
+end;
+$function$;
+revoke all on function private.set_cash_bank_account(uuid,uuid,uuid,boolean) from public,anon,authenticated;
+grant execute on function private.set_cash_bank_account(uuid,uuid,uuid,boolean) to authenticated;
+create or replace function public.set_cash_bank_account(
+  p_organization_id uuid,p_company_id uuid,p_account_id uuid,p_enabled boolean
+)
+returns table(account_id uuid,is_cash_bank boolean)
+language sql security invoker set search_path=''
+as $function$ select * from private.set_cash_bank_account(p_organization_id,p_company_id,p_account_id,p_enabled); $function$;
+revoke all on function public.set_cash_bank_account(uuid,uuid,uuid,boolean) from public,anon,authenticated;
+grant execute on function public.set_cash_bank_account(uuid,uuid,uuid,boolean) to authenticated;
 
 comment on table public.commercial_payments is
   'Draft-first customer receipts and supplier payments. Unapplied amounts cannot be journaled until allocated.';
