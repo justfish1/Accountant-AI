@@ -84,11 +84,14 @@ $$select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000
  '22023','Insufficient on-hand quantity for inventory issue',
  'posting an issue beyond available stock is rejected');
 
+set local role service_role;
 select throws_ok(
- $$update public.inventory_adjustments set reason='tampered posted record'
- where id=current_setting('test.adjustment_id')::uuid$$,
+ $update public.inventory_adjustments set reason='tampered posted record'
+ where id=current_setting('test.adjustment_id')::uuid$,
  '55000','Posted inventory adjustments are immutable',
  'posted adjustment records cannot be edited');
+reset role;
+set local role authenticated;
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000073',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000073","role":"authenticated"}',true);
