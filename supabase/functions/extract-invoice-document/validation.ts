@@ -82,11 +82,14 @@ export function validateInvoiceExtraction(input: unknown): Record<string, unknow
     if (line.quantity !== undefined && line.quantity !== null && Number(line.quantity) <= 0) {
       throw new Error("Invoice line quantity must be positive");
     }
+    optionalText(line.unit, 40, "line.unit");
     if (line.tax_rate_percent !== undefined && line.tax_rate_percent !== null &&
-        (typeof line.tax_rate_percent !== "number" || line.tax_rate_percent < 0 || line.tax_rate_percent > 100)) {
+        (typeof line.tax_rate_percent !== "number" || !Number.isFinite(line.tax_rate_percent) ||
+         line.tax_rate_percent < 0 || line.tax_rate_percent > 100)) {
       throw new Error("Invalid invoice line tax rate");
     }
-    if (typeof line.confidence !== "number" || line.confidence < 0 || line.confidence > 1) {
+    if (typeof line.confidence !== "number" || !Number.isFinite(line.confidence) ||
+        line.confidence < 0 || line.confidence > 1) {
       throw new Error("Invalid invoice line confidence");
     }
   }
