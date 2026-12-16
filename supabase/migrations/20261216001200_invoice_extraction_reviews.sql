@@ -101,8 +101,19 @@ begin
     raise exception using errcode = '23514', message = 'Review source digest does not match verified invoice';
   end if;
 
+  if new.reviewed_payload ->> 'status' is distinct from 'needs_review'
+     or jsonb_typeof(new.reviewed_payload -> 'confidence') is distinct from 'number'
+     or (new.reviewed_payload ->> 'confidence')::numeric is distinct from
+        (v_extraction_payload ->> 'confidence')::numeric then
+    raise exception using errcode = '23514',
+      message = 'Reviewed invoice must preserve review-only status and original extraction confidence';
+  end if;
+
   if new.outcome = 'accepted' and new.reviewed_payload is distinct from v_extraction_payload then
     raise exception using errcode = '23514', message = 'Accepted review must preserve the original extraction payload';
+  end if;
+  if new.outcome = 'rejected' and new.reviewed_payload is distinct from v_extraction_payload then
+    raise exception using errcode = '23514', message = 'Rejected review must preserve the original extraction payload';
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
