@@ -110,6 +110,8 @@ def test_provider_returns_structured_json_when_explicitly_enabled():
         })
 
     settings = Settings(
+        supabase_url="https://project.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
         ai_enabled=True,
         ai_data_processing_approved=True,
         ai_base_url="https://provider.example/v1",
