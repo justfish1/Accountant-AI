@@ -180,6 +180,7 @@ Deno.serve(async (req: Request) => {
   try {
     const fileResponse = await fetch(`${baseUrl}/storage/v1/object/${BUCKET}/${encodePath(document.storage_path)}`, {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(30_000),
     });
     if (!fileResponse.ok) return json({ error: "Verified invoice file could not be retrieved" }, 502);
     bytes = await readLimitedBytes(fileResponse, Math.min(document.byte_size, MAX_BYTES));
