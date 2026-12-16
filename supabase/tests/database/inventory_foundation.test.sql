@@ -51,12 +51,12 @@ select is((select count(*)::integer from public.inventory_adjustment_lines where
  'adjustment line is persisted atomically');
 
 select throws_ok(
- $select * from public.create_inventory_adjustment(
+ $$select * from public.create_inventory_adjustment(
  '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
  current_setting('test.warehouse_id')::uuid,'ADJ-DUP','2026-06-01','Duplicate item lines must be rejected',
  pg_catalog.jsonb_build_array(
   pg_catalog.jsonb_build_object('item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','1','unit_cost','4.25'),
-  pg_catalog.jsonb_build_object('item_id',current_setting('test.item_id'),'movement_type','issue','quantity','1')))$,
+  pg_catalog.jsonb_build_object('item_id',current_setting('test.item_id'),'movement_type','issue','quantity','1')))$$,
  '22023','An inventory adjustment may contain each item only once',
  'database rejects duplicate item lines within one adjustment');
 
