@@ -242,7 +242,7 @@ begin
   insert into public.inventory_cost_allocations(organization_id,company_id,adjustment_id,adjustment_line_id,
    item_id,warehouse_id,movement_type,quantity,unit_cost,extended_cost,journal_entry_id)
   values(v_org,p_company_id,p_adjustment_id,(v_line.data->>'line_id')::uuid,(v_line.data->>'item_id')::uuid,
-   v_warehouse,v_line->>'movement_type',(v_line.data->>'quantity')::numeric,(v_line.data->>'unit_cost')::numeric,
+   v_warehouse,v_line.data->>'movement_type',(v_line.data->>'quantity')::numeric,(v_line.data->>'unit_cost')::numeric,
    (v_line.data->>'extended_cost')::numeric,v_journal);
  end loop;
  update public.inventory_adjustments set journal_entry_id=v_journal where id=p_adjustment_id and company_id=p_company_id;
