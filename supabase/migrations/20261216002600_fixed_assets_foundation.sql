@@ -188,8 +188,8 @@ begin
  if not exists(select 1 from public.organization_members m where m.organization_id=v_org and m.user_id=v_actor and m.role in ('owner','admin','approver')) then
   raise exception using errcode='42501',message='Depreciation approval permission required'; end if;
  if v_creator=v_actor then raise exception using errcode='42501',message='Depreciation run creator cannot approve their own run'; end if;
- update public.fixed_asset_depreciation_runs set status='approved',approved_by=v_actor,approved_at=pg_catalog.now()
- where id=p_run_id and company_id=p_company_id and status='draft';
+ update public.fixed_asset_depreciation_runs as fr set status='approved',approved_by=v_actor,approved_at=pg_catalog.now()
+ where fr.id=p_run_id and fr.company_id=p_company_id and fr.status='draft';
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id)
  values(v_org,p_company_id,v_actor,'fixed_asset.depreciation_run_approved','fixed_asset_depreciation_run',p_run_id);
  return query select p_run_id,'approved'::text;
@@ -217,8 +217,8 @@ begin
  from public.fixed_asset_depreciation_run_lines l
  where l.run_id=p_run_id and l.company_id=p_company_id and a.id=l.asset_id and a.company_id=l.company_id;
  get diagnostics v_n=row_count;
- update public.fixed_asset_depreciation_runs set status='posted',posted_by=v_actor,posted_at=pg_catalog.now()
- where id=p_run_id and company_id=p_company_id and status='approved';
+ update public.fixed_asset_depreciation_runs as fr set status='posted',posted_by=v_actor,posted_at=pg_catalog.now()
+ where fr.id=p_run_id and fr.company_id=p_company_id and fr.status='approved';
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
  values(v_org,p_company_id,v_actor,'fixed_asset.depreciation_run_posted','fixed_asset_depreciation_run',p_run_id,
   pg_catalog.jsonb_build_object('line_count',v_n));
