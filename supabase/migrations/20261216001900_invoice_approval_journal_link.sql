@@ -159,7 +159,7 @@ begin
     join public.business_partners bp on bp.id=i.partner_id and bp.company_id=i.company_id
     where i.id=p_invoice_id and i.company_id=p_company_id and i.status='approved'
       and i.journal_entry_id is null and bp.is_active
-    for update of i;
+    for update of i,bp;
   if v_org is null then raise exception using errcode='22023',message='Approved invoice without a journal draft was not found'; end if;
   select m.role into v_role from public.organization_members m
     where m.organization_id=v_org and m.user_id=v_actor;
