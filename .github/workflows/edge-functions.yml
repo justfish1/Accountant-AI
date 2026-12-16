@@ -1,0 +1,29 @@
+name: Edge function checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/edge-functions.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - ".github/workflows/edge-functions.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run extraction contract tests
+        run: deno test supabase/functions/extract-invoice-document/validation.test.ts
+      - name: Type-check extraction Edge Function
+        run: deno check supabase/functions/extract-invoice-document/index.ts
