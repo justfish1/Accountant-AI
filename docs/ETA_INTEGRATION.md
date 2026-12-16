@@ -57,3 +57,9 @@ The current commercial-invoice ledger model is not sufficient by itself to produ
 
 These values must come from verified company/partner/product master data and approved ETA code tables. They must never be guessed from descriptions or inferred from the accounting ledger. Until these mappings exist, the product must not offer a submit-to-ETA action or represent a locally generated draft as an authority-compliant invoice.
 
+
+## Typed ETA Invoice v1.0 document contract
+
+A strict, transport-independent Pydantic contract now models the published Invoice v1.0 document fields for issuer/receiver profiles, addresses, line items, unit values, taxable items, tax totals, and document totals. It rejects unknown fields, requires a registered branch code for an Egyptian business issuer, rejects an issuer branch code on the receiver address, enforces UTC issue timestamps and five-decimal monetary precision, and requires conversion details for non-EGP unit values.
+
+The builder accepts only a fully enriched source mapping and preserves Python `Decimal` values to avoid floating-point rounding before a later JSON encoding step. It does not map existing ERP invoice rows to ETA fields, does not compute statutory totals or tax classifications, does not add a signature, and does not transmit anything. The active authority-provided JSON Schema must still be used to validate every document after mapping. The type is a foundation for a future adapter, not evidence of ETA compliance or permission to submit.
