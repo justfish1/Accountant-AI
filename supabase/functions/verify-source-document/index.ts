@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Invalid JSON request" }, 400);
   }
 
-  const adminHeaders = { apikey: secretKey };
+  const adminHeaders = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
   let document: SourceDocument;
   try {
     const query = new URLSearchParams({
