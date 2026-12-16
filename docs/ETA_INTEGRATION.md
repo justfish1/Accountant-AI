@@ -44,3 +44,16 @@ The backend now validates an in-memory ETA document against the Base64 JSON Sche
 
 This is a reusable validation primitive, not yet an end-to-end ETA document pipeline: it is not wired to invoice serialization or submission, does not persist the schema/version used, and does not replace ETA sandbox acceptance or qualified tax review.
 
+## Invoice serialization prerequisites and mapping gaps
+
+The current commercial-invoice ledger model is not sufficient by itself to produce a legally complete ETA invoice. Before implementing a serializer or enabling a transmission route, the company must supply and approve these mappings:
+
+- Issuer profile: ETA registration number, legal name, registered branch code, issuer address, and the correct taxpayer activity code.
+- Receiver profile: ETA party type, tax/national/foreign identifier where applicable, legal name, and address subject to the authority's conditional rules.
+- Every invoice line: ETA item classification (GS1 or EGS), approved item code, ETA unit-of-measure code, quantity, unit value, and any required item-level pricing details.
+- Tax mapping: company tax-code snapshot to ETA tax type and subtype codes. An internal tax category or configured percentage is not, by itself, proof of a valid ETA tax code.
+- Monetary policy: currency conversion source/rate where currency is not EGP, five-decimal precision, rounding policy, discount/fee treatment, and reconciliation of line and document totals.
+- Document lifecycle: stable unique internalId, the exact active ETA document type/version/schema used, and durable mapping of each submission/document UUID to the ERP invoice.
+
+These values must come from verified company/partner/product master data and approved ETA code tables. They must never be guessed from descriptions or inferred from the accounting ledger. Until these mappings exist, the product must not offer a submit-to-ETA action or represent a locally generated draft as an authority-compliant invoice.
+
