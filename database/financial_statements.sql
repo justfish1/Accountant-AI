@@ -55,8 +55,8 @@ begin
     where a.company_id=p_company_id
     group by a.id,a.code,a.name,a.account_type
   ), current_earnings as (
-    select coalesce(sum(case when account_type='revenue' then amount
-      when account_type='expense' then -amount else 0 end),0)::numeric as amount
+    select coalesce(sum(case when balances.account_type='revenue' then balances.amount
+      when balances.account_type='expense' then -balances.amount else 0 end),0)::numeric as amount
     from balances
   )
   select b.id,b.code,b.name,b.account_type,b.amount
