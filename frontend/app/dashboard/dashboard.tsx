@@ -14,6 +14,7 @@ type IncomeStatementReport = { accounts: StatementAccount[]; total_revenue: stri
 type BalanceSheetReport = { accounts: StatementAccount[]; total_assets: string; total_liabilities: string; total_equity: string; liabilities_and_equity: string; balance_difference: string };
 type JournalLineDraft = { accountId: string; debit: string; credit: string };
 type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
+type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
 type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; uploaded: boolean };
 
 export default function Dashboard({ email }: { email: string }) {
@@ -69,6 +70,10 @@ export default function Dashboard({ email }: { email: string }) {
   const [members, setMembers] = useState<{ user_id: string; role: string; created_at: string }[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState("");
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditOffset, setAuditOffset] = useState(0);
+  const [auditHasMore, setAuditHasMore] = useState(false);
 
   async function api(path: string, token: string, init?: RequestInit) {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -292,6 +297,36 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setDocumentLoading(false); }
   }
 
+  async function loadAuditEvents(orgId: string, token: string) {
+    setAuditLoading(true);
+    try {
+      const result = await api("/v1/organizations/" + orgId + "/audit-events?limit=50&offset=0", token);
+      const rows = (result.audit_events || []) as AuditEvent[];
+      setAuditEvents(rows);
+      setAuditOffset(rows.length);
+      setAuditHasMore(rows.length === 50);
+    } catch (e) {
+      setAuditEvents([]);
+      setError(e instanceof Error ? e.message : "تعذر تحميل سجل التدقيق.");
+    } finally { setAuditLoading(false); }
+  }
+
+  async function loadMoreAuditEvents() {
+    if (!selectedOrg || !auditHasMore || auditLoading) return;
+    setAuditLoading(true);
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const result = await api("/v1/organizations/" + selectedOrg + "/audit-events?limit=50&offset=" + auditOffset, data.session.access_token);
+      const rows = (result.audit_events || []) as AuditEvent[];
+      setAuditEvents(current => [...current, ...rows]);
+      setAuditOffset(current => current + rows.length);
+      setAuditHasMore(rows.length === 50);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تحميل المزيد من سجل التدقيق.");
+    } finally { setAuditLoading(false); }
+  }
+
   async function loadMembers(orgId: string, token: string) {
     setMembersLoading(true); setMembersError("");
     try {
@@ -337,7 +372,7 @@ export default function Dashboard({ email }: { email: string }) {
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
-      await Promise.all([loadCompanies(orgId, data.session.access_token), loadMembers(orgId, data.session.access_token)]);
+      await Promise.all([loadCompanies(orgId, data.session.access_token), loadMembers(orgId, data.session.access_token), loadAuditEvents(orgId, data.session.access_token)]);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الشركات."); }
   }
 
@@ -588,6 +623,7 @@ export default function Dashboard({ email }: { email: string }) {
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
       <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
       <a className="nav-item" href="#documents">▣ <span>المستندات</span></a>
+      <a className="nav-item" href="#audit">◷ <span>سجل التدقيق</span></a>
       <a className="nav-item" href="#reports">▥ <span>التقارير المالية</span></a>
       <div className="sidebar-bottom"><div className="user-dot">{email.slice(0, 1).toUpperCase() || "U"}</div><div className="user-info"><strong>{email || "حساب المستخدم"}</strong><small>مستخدم موثّق</small></div><button onClick={signOut} className="signout">خروج</button></div>
     </aside>
@@ -620,6 +656,17 @@ export default function Dashboard({ email }: { email: string }) {
             </div>)}
           </div> : <div className="mini-empty">لا يوجد أعضاء لعرضهم، أو لا تملك صلاحية إدارة الأعضاء.</div>}
           {(organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || organizations.find(o => o.organization_id === selectedOrg)?.role === "admin") && <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>تحديث قائمة الأعضاء</button>}
+        </div>
+      </section>}
+      {!loading && selectedOrg && <section id="audit" className="accounting-workspace">
+        <div className="section-heading"><div><h2>سجل التدقيق</h2><p>تاريخ موثق لتغييرات الأعضاء والقيود والفترات والمستندات داخل المؤسسة</p></div><span className="count">{auditEvents.length} حدث</span></div>
+        <div className="company-panel journal-queue">
+          {auditLoading && !auditEvents.length ? <div className="mini-empty">جارٍ تحميل سجل التدقيق...</div> : auditEvents.length ? auditEvents.map(event => <div className="journal-entry-row" key={event.id}>
+            <div><strong>{event.event_type}</strong><small>{new Date(event.occurred_at).toLocaleString("ar-EG")} · {event.entity_type}{event.entity_id ? " · " + event.entity_id.slice(0, 8) + "…" : ""}</small></div>
+            <span>{event.actor_user_id ? "المستخدم " + event.actor_user_id.slice(0, 8) + "…" : "النظام"}</span>
+            <small className="audit-details">{JSON.stringify(event.details || {})}</small>
+          </div>) : <div className="mini-empty">لا توجد أحداث تدقيق مسجلة لهذه المؤسسة بعد.</div>}
+          {auditHasMore && <button type="button" className="outline-button" disabled={auditLoading} onClick={() => void loadMoreAuditEvents()}>{auditLoading ? "جارٍ التحميل..." : "تحميل 50 حدثاً إضافياً"}</button>}
         </div>
       </section>}
       {!loading && selectedCompany && <section id="accounts" className="accounting-workspace">
