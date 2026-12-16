@@ -10,7 +10,7 @@ type Account = { id: string; code: string; name: string; account_type: string; i
 type Warehouse = { id: string; code: string; name: string; is_active: boolean };
 type AdjustmentLine = { id: string; item_id: string; movement_type: "receipt" | "issue"; quantity: string; line_number: number };
 type Adjustment = { id: string; warehouse_id: string; adjustment_number: string; adjustment_date: string; reason: string; status: string; journal_entry_id: string | null; inventory_adjustment_lines: AdjustmentLine[] };
-type OnHand = { warehouse_id: string; item_id: string; quantity_on_hand: string };
+type OnHand = { warehouse_id: string; item_id: string; quantity_on_hand: string; inventory_value: string; weighted_average_unit_cost: string };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const quantity = (value: string) => new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 4 }).format(Number(value || 0));
 
@@ -63,7 +63,7 @@ export default function InventoryPage() {
       request("/v1/companies/" + companyId + "/inventory-items"),
       request("/v1/companies/" + companyId + "/inventory-warehouses"),
       request("/v1/companies/" + companyId + "/inventory-adjustments"),
-      request("/v1/companies/" + companyId + "/inventory-on-hand"),
+      request("/v1/companies/" + companyId + "/inventory-valuation"),
       request("/v1/companies/" + companyId + "/accounts"),
     ]);
     const itemRows: Item[] = itemResult.inventory_items || [];
@@ -76,7 +76,7 @@ export default function InventoryPage() {
     setReceiptClearingAccountId(prev => prev || accountRows.find(x => x.account_type === "liability" && x.is_active)?.id || "");
     setWarehouses(warehouseRows);
     setAdjustments(adjustmentResult.inventory_adjustments || []);
-    setOnHand(balanceResult.inventory_on_hand || []);
+    setOnHand(balanceResult.inventory_valuation || []);
     if (!itemId) setItemId(itemRows.find(x => x.is_active)?.id || "");
     if (!warehouseId) setWarehouseId(warehouseRows.find(x => x.is_active)?.id || "");
   }, [companyId, token, request, itemId, warehouseId]);
@@ -227,9 +227,9 @@ export default function InventoryPage() {
     </section>
     <section className="panel">
       <h2>أرصدة الكميات المُرحّلة</h2>
-      <div className="table-wrap"><table><thead><tr><th>المخزن</th><th>الصنف</th><th>الكمية المتاحة</th></tr></thead><tbody>
-        {onHand.map((row, i) => <tr key={row.warehouse_id + row.item_id + i}><td>{warehouseById(row.warehouse_id)?.name || row.warehouse_id}</td><td>{itemById(row.item_id)?.name || row.item_id}</td><td>{quantity(row.quantity_on_hand)}</td></tr>)}
-        {!onHand.length && <tr><td colSpan={3}>لا توجد حركات مخزون مُرحّلة بعد.</td></tr>}
+      <div className="table-wrap"><table><thead><tr><th>المخزن</th><th>الصنف</th><th>الكمية المتاحة</th><th>متوسط التكلفة</th><th>قيمة المخزون</th></tr></thead><tbody>
+        {onHand.map((row, i) => <tr key={row.warehouse_id + row.item_id + i}><td>{warehouseById(row.warehouse_id)?.name || row.warehouse_id}</td><td>{itemById(row.item_id)?.name || row.item_id}</td><td>{quantity(row.quantity_on_hand)}</td><td>{quantity(row.weighted_average_unit_cost)}</td><td>{quantity(row.inventory_value)}</td></tr>)}
+        {!onHand.length && <tr><td colSpan={5}>لا توجد حركات مخزون مُرحّلة بعد.</td></tr>}
       </tbody></table></div>
     </section>
     <section className="panel">
