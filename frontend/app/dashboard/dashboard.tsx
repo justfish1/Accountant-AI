@@ -17,6 +17,18 @@ type JournalLineDraft = { accountId: string; debit: string; credit: string };
 type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
 type InvoiceExtractionEvidence = { field_path: string; excerpt: string; page_number?: number | null };
 type InvoiceExtractionRecord = { id: string; source_document_id: string; attempt_number: number; provider_name: string; confidence: string | number; created_at: string; extraction_payload: { status?: string; document_language?: string; invoice_number?: string | null; supplier_name?: string | null; supplier_tax_id?: string | null; issue_date?: string | null; due_date?: string | null; subtotal?: string | number | null; discount_total?: string | number | null; tax_total?: string | number | null; other_charges?: string | number | null; withholding_tax?: string | number | null; grand_total?: string | number | null; currency?: string | null; warnings?: string[]; evidence?: InvoiceExtractionEvidence[] } };
+type InvoiceReviewOutcome = "accepted" | "corrected" | "rejected";
+type InvoiceReviewDraft = {
+  outcome: InvoiceReviewOutcome;
+  supplier_name: string;
+  invoice_number: string;
+  issue_date: string;
+  due_date: string;
+  grand_total: string;
+  currency: string;
+  tax_total: string;
+  reviewer_notes: string;
+};
 type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
 type AuditFinding = { type: string; severity: "medium"; entry_date: string; description: string; entries: { id: string; entry_number: number | null; line_count: number; total_debit: string }[]; explanation: string };
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
@@ -57,6 +69,9 @@ export default function Dashboard({ email }: { email: string }) {
   const [documents, setDocuments] = useState<SourceDocument[]>([]);
   const [invoiceExtractions, setInvoiceExtractions] = useState<Record<string, InvoiceExtractionRecord[]>>({});
   const [invoiceExtractionLoading, setInvoiceExtractionLoading] = useState("");
+  const [reviewingExtraction, setReviewingExtraction] = useState<InvoiceExtractionRecord | null>(null);
+  const [invoiceReviewDraft, setInvoiceReviewDraft] = useState<InvoiceReviewDraft | null>(null);
+  const [invoiceReviewLoading, setInvoiceReviewLoading] = useState(false);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentCategory, setDocumentCategory] = useState("other");
   const [documentLoading, setDocumentLoading] = useState(false);
@@ -357,6 +372,65 @@ export default function Dashboard({ email }: { email: string }) {
       setError(e instanceof Error ? e.message : "تعذر تحميل نتائج استخراج الفاتورة.");
     } finally {
       setInvoiceExtractionLoading("");
+    }
+  }
+
+  function startInvoiceReview(extraction: InvoiceExtractionRecord) {
+    const payload = extraction.extraction_payload;
+    setReviewingExtraction(extraction);
+    setInvoiceReviewDraft({
+      outcome: "accepted",
+      supplier_name: payload.supplier_name || "",
+      invoice_number: payload.invoice_number || "",
+      issue_date: payload.issue_date || "",
+      due_date: payload.due_date || "",
+      grand_total: payload.grand_total === null || payload.grand_total === undefined ? "" : String(payload.grand_total),
+      currency: payload.currency || "",
+      tax_total: payload.tax_total === null || payload.tax_total === undefined ? "" : String(payload.tax_total),
+      reviewer_notes: "",
+    });
+  }
+
+  async function submitInvoiceReview() {
+    if (!reviewingExtraction || !invoiceReviewDraft) return;
+    setInvoiceReviewLoading(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      const original = reviewingExtraction.extraction_payload;
+      const reviewedPayload = invoiceReviewDraft.outcome === "corrected" ? {
+        ...original,
+        supplier_name: invoiceReviewDraft.supplier_name.trim() || null,
+        invoice_number: invoiceReviewDraft.invoice_number.trim() || null,
+        issue_date: invoiceReviewDraft.issue_date || null,
+        due_date: invoiceReviewDraft.due_date || null,
+        grand_total: invoiceReviewDraft.grand_total.trim() || null,
+        currency: invoiceReviewDraft.currency.trim().toUpperCase() || null,
+        tax_total: invoiceReviewDraft.tax_total.trim() || null,
+      } : original;
+      const result = await api(
+        "/v1/source-documents/" + reviewingExtraction.source_document_id +
+          "/invoice-extractions/" + reviewingExtraction.id + "/reviews",
+        data.session.access_token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            outcome: invoiceReviewDraft.outcome,
+            reviewed_payload: reviewedPayload,
+            reviewer_notes: invoiceReviewDraft.reviewer_notes.trim() || null,
+          }),
+        },
+      );
+      if (!result?.review?.id || result.journal_posted !== false) {
+        throw new Error("لم يتم تأكيد حفظ قرار المراجعة.");
+      }
+      setReviewingExtraction(null);
+      setInvoiceReviewDraft(null);
+      setSuccessMessage("تم حفظ قرار مراجعة الفاتورة في سجل التدقيق. لم يتم إنشاء أو ترحيل أي قيد.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر حفظ مراجعة الفاتورة.");
+    } finally {
+      setInvoiceReviewLoading(false);
     }
   }
 
@@ -1060,6 +1134,32 @@ export default function Dashboard({ email }: { email: string }) {
                     {Boolean(extraction.extraction_payload.warnings?.length) && <small>تنبيهات المراجعة: {extraction.extraction_payload.warnings?.join(" · ")}</small>}
                     {Boolean(extraction.extraction_payload.evidence?.length) && <small>أدلة المستند: {extraction.extraction_payload.evidence?.slice(0, 3).map(item => item.field_path + ": " + item.excerpt + (item.page_number ? " (صفحة " + item.page_number + ")" : "")).join(" · ")}</small>}
                     <button type="button" className="period-action" disabled={aiProposalLoading || !canManageAccounting || !aiProposalEnabled} onClick={() => void requestInvoiceJournalProposal(extraction)}>اقتراح قيد للمراجعة</button>
+                    <button type="button" className="period-action" disabled={!canManageAccounting || invoiceReviewLoading} onClick={() => startInvoiceReview(extraction)}>مراجعة واعتماد بيانات الاستخراج</button>
+                    {reviewingExtraction?.id === extraction.id && invoiceReviewDraft && <div className="invoice-review-panel">
+                      <h4>مراجعة بيانات الفاتورة</h4>
+                      <p className="field-hint">قرار المراجعة يُحفظ في سجل تدقيق مستقل. لا يؤدي إلى إنشاء قيد أو ترحيله.</p>
+                      <label>نتيجة المراجعة
+                        <select value={invoiceReviewDraft.outcome} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, outcome: event.target.value as InvoiceReviewOutcome } : current)}>
+                          <option value="accepted">مطابقة للمستند</option>
+                          <option value="corrected">تصحيح البيانات</option>
+                          <option value="rejected">رفض نتيجة الاستخراج</option>
+                        </select>
+                      </label>
+                      {invoiceReviewDraft.outcome === "corrected" && <>
+                        <label>اسم المورد<input value={invoiceReviewDraft.supplier_name} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, supplier_name: event.target.value } : current)} maxLength={250} /></label>
+                        <label>رقم الفاتورة<input value={invoiceReviewDraft.invoice_number} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, invoice_number: event.target.value } : current)} maxLength={120} /></label>
+                        <label>تاريخ الإصدار<input type="date" value={invoiceReviewDraft.issue_date} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, issue_date: event.target.value } : current)} /></label>
+                        <label>تاريخ الاستحقاق<input type="date" value={invoiceReviewDraft.due_date} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, due_date: event.target.value } : current)} /></label>
+                        <label>الإجمالي<input inputMode="decimal" value={invoiceReviewDraft.grand_total} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, grand_total: event.target.value } : current)} maxLength={24} /></label>
+                        <label>العملة<input value={invoiceReviewDraft.currency} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, currency: event.target.value.toUpperCase() } : current)} maxLength={3} /></label>
+                        <label>قيمة الضريبة<input inputMode="decimal" value={invoiceReviewDraft.tax_total} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, tax_total: event.target.value } : current)} maxLength={24} /></label>
+                      </>}
+                      <label>ملاحظات المراجع<textarea value={invoiceReviewDraft.reviewer_notes} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, reviewer_notes: event.target.value } : current)} maxLength={2000} rows={2} /></label>
+                      <div className="form-actions">
+                        <button type="button" className="primary-button" disabled={invoiceReviewLoading || (invoiceReviewDraft.outcome === "corrected" && (!invoiceReviewDraft.grand_total.trim() || !/^\\d+(\\.\\d{1,4})?$/.test(invoiceReviewDraft.grand_total.trim()) || (invoiceReviewDraft.currency.trim() && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim()))))} onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
+                        <button type="button" className="period-action" disabled={invoiceReviewLoading} onClick={() => { setReviewingExtraction(null); setInvoiceReviewDraft(null); }}>إلغاء</button>
+                      </div>
+                    </div>}
                   </span>)}
                 </small>
               </div>)}
