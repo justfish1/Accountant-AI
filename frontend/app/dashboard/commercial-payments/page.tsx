@@ -110,7 +110,7 @@ export default function CommercialPaymentsPage() {
     return () => { active = false; };
   }, [companyId, filter, loadData, token]);
 
-  const eligibleInvoices = balances.filter(b => b.partner_id === partnerId && b.currency === (partners.find(p => p.id === partnerId)?.currency || ""));
+  const eligibleInvoices = balances.filter(b => b.partner_id === partnerId && b.currency === (partners.find(p => p.id === partnerId)?.currency || "") && Number(b.available_to_allocate) > 0);
   const allocated = allocations.reduce((sum, a) => sum + Number(a.amount || 0), 0);
   const allocatedUnits = allocations.reduce((sum, a) => sum + Math.round(Number(a.amount || 0) * 10000), 0);
   const amountUnits = Math.round(Number(amount || 0) * 10000);
@@ -217,8 +217,8 @@ export default function CommercialPaymentsPage() {
           <div className="bp-wide">
             <div className="bp-list-head"><div><h3>توزيع المبلغ على الفواتير</h3><p>المتاح فقط الفواتير ذات القيود المرحلة وبنفس العميل والعملة.</p></div><button type="button" className="bp-submit" disabled={allocations.length >= 100} onClick={() => setAllocations([...allocations, { invoice_id: "", amount: "" }])}>إضافة فاتورة</button></div>
             {allocations.map((allocation, index) => <div className="bp-form" key={index}>
-              <label>الفاتورة<select required value={allocation.invoice_id} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, invoice_id: e.target.value } : a))}><option value="">اختر فاتورة مفتوحة</option>{eligibleInvoices.map(b => <option key={b.invoice_id} value={b.invoice_id}>{b.document_number} · متاح للتوزيع {money(b.available_to_allocate,b.currency)}</option>)}</select></label>
-              <label>المبلغ المخصص<input required type="number" min="0.0001" step="0.0001" value={allocation.amount} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, amount: e.target.value } : a))} /></label>
+              <label>الفاتورة<select required value={allocation.invoice_id} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, invoice_id: e.target.value } : a))}><option value="">اختر فاتورة مفتوحة</option>{eligibleInvoices.filter(b => b.invoice_id === allocation.invoice_id || !allocations.some((other, i) => i !== index && other.invoice_id === b.invoice_id)).map(b => <option key={b.invoice_id} value={b.invoice_id}>{b.document_number} · متاح للتوزيع {money(b.available_to_allocate,b.currency)}</option>)}</select></label>
+              <label>المبلغ المخصص<input required type="number" min="0.0001" max={balances.find(b => b.invoice_id === allocation.invoice_id)?.available_to_allocate || undefined} step="0.0001" value={allocation.amount} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, amount: e.target.value } : a))} /></label>
               <button type="button" className="bp-remove" disabled={allocations.length === 1} onClick={() => setAllocations(allocations.filter((_, i) => i !== index))}>حذف التوزيع</button>
             </div>)}
             <p>إجمالي التوزيع: {allocated.toFixed(4)} · غير المخصص: {Math.max(0, Number(amount || 0) - allocated).toFixed(4)}</p><p className="bp-hint">يجب توزيع كامل قيمة الحركة على الفواتير قبل الحفظ والاعتماد. لا يمكن ترحيل المبالغ غير المخصصة حاليًا.</p>
