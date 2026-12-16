@@ -64,8 +64,10 @@ export default function FixedAssetsPage() {
     setPostedJournals(journalResult.journal_entries || []);
     setAssets(assetResult.fixed_assets || []);
     setRuns(runResult.depreciation_runs || []);
-    setAssetAccountId(current => current || accountRows.find(a => a.account_type === "asset" && a.is_active)?.id || "");
-    setAccumulatedAccountId(current => current || accountRows.find(a => a.account_type === "asset" && a.is_active && a.id !== assetAccountId)?.id || "");
+    const defaultAssetAccount = accountRows.find(a => a.account_type === "asset" && a.is_active);
+    const defaultAccumulatedAccount = accountRows.find(a => a.account_type === "asset" && a.is_active && a.id !== defaultAssetAccount?.id);
+    setAssetAccountId(current => current || defaultAssetAccount?.id || "");
+    setAccumulatedAccountId(current => current || defaultAccumulatedAccount?.id || "");
     setExpenseAccountId(current => current || accountRows.find(a => a.account_type === "expense" && a.is_active)?.id || "");
     setAcquisitionJournalId(current => current || (journalResult.journal_entries || [])[0]?.id || "");
   }, [companyId, token, request, assetAccountId]);
