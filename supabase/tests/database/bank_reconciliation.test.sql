@@ -55,7 +55,9 @@ select throws_ok(
  '22023','Opening balance plus statement movements does not equal closing balance','balance check blocks incorrect closing balance');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+reset role;
 update public.bank_reconciliation_statements set closing_balance=125 where id=current_setting('test.statement_one')::uuid;
+set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
 select is((select status from public.finalize_bank_reconciliation_statement(
