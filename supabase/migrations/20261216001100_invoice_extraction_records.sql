@@ -142,3 +142,65 @@ revoke all on function private.reject_invoice_extraction_mutation() from public,
 create trigger reject_invoice_extraction_mutation
   before update or delete on public.source_document_extractions
   for each row execute function private.reject_invoice_extraction_mutation();
+
+ 
+-- Allocate attempts under a per-document transaction lock so simultaneous
+-- workers cannot race on the unique attempt-number constraint.
+create or replace function public.save_invoice_extraction_attempt(
+  p_organization_id uuid,
+  p_company_id uuid,
+  p_source_document_id uuid,
+  p_provider_name text,
+  p_provider_model text,
+  p_schema_version text,
+  p_source_sha256 text,
+  p_confidence numeric,
+  p_extraction_payload jsonb
+)
+returns setof public.source_document_extractions
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_attempt_number integer;
+begin
+  if auth.role() is distinct from 'service_role' then
+    raise exception using errcode = '42501', message = 'Service role is required';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      p_organization_id::text || ':' || p_company_id::text || ':' || p_source_document_id::text,
+      0
+    )
+  );
+
+  select coalesce(max(e.attempt_number), 0) + 1
+    into v_attempt_number
+  from public.source_document_extractions e
+  where e.organization_id = p_organization_id
+    and e.company_id = p_company_id
+    and e.source_document_id = p_source_document_id;
+
+  return query
+    insert into public.source_document_extractions (
+      organization_id, company_id, source_document_id, attempt_number,
+      provider_name, provider_model, schema_version, source_sha256,
+      confidence, extraction_payload
+    )
+    values (
+      p_organization_id, p_company_id, p_source_document_id, v_attempt_number,
+      p_provider_name, p_provider_model, p_schema_version, p_source_sha256,
+      p_confidence, p_extraction_payload
+    )
+    returning *;
+end;
+$function$;
+
+revoke all on function public.save_invoice_extraction_attempt(
+  uuid, uuid, uuid, text, text, text, text, numeric, jsonb
+) from public, anon, authenticated;
+grant execute on function public.save_invoice_extraction_attempt(
+  uuid, uuid, uuid, text, text, text, text, numeric, jsonb
+) to service_role;
