@@ -54,6 +54,9 @@ create table public.bank_reconciliation_lines (
 );
 create index bank_reconciliation_lines_statement_idx
   on public.bank_reconciliation_lines(company_id,statement_id,line_number);
+-- Add the tenant-qualified candidate key required by the composite journal-line FK.
+alter table public.journal_entry_lines add constraint journal_entry_lines_company_id_id_key unique(company_id,id);
+
 create table public.bank_reconciliation_matches (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete restrict,
