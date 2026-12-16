@@ -1,12 +1,13 @@
 from datetime import date
 from decimal import Decimal
+from math import isfinite
 from typing import Any, Literal
 from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.config import get_settings
 from app.core.security import get_current_user
@@ -56,6 +57,20 @@ class InvoiceExtractionReviewRequest(BaseModel):
     outcome: Literal["accepted", "corrected", "rejected"]
     reviewed_payload: dict[str, Any]
     reviewer_notes: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_reviewed_invoice(self):
+        if self.reviewed_payload.get("status") != "needs_review":
+            raise ValueError("Reviewed invoice must remain pending human review")
+        confidence = self.reviewed_payload.get("confidence")
+        if (
+            isinstance(confidence, bool)
+            or not isinstance(confidence, (int, float))
+            or not isfinite(confidence)
+            or not 0 <= confidence <= 1
+        ):
+            raise ValueError("Reviewed invoice must preserve a valid extraction confidence")
+        return self
 
 
 class FinancialAnalysisRequest(BaseModel):
