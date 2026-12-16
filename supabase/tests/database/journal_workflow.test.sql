@@ -36,7 +36,7 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
 
 select throws_ok(
-  $select * from public.create_journal_draft(
+  $sql$select * from public.create_journal_draft(
     '10000000-0000-4000-8000-000000000071',
     '20000000-0000-4000-8000-000000000071',
     '50000000-0000-4000-8000-000000000071',
@@ -46,14 +46,14 @@ select throws_ok(
       jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000071', 'debit', 100, 'credit', 0),
       jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000072', 'debit', 0, 'credit', 90)
     )
-  )$,
+  )$sql$,
   '22023',
   'Journal entry must be balanced and non-zero',
   'database rejects unbalanced journal drafts'
 );
 
 select throws_ok(
-  $select * from public.create_journal_draft(
+  $sql$select * from public.create_journal_draft(
     '10000000-0000-4000-8000-000000000071',
     '20000000-0000-4000-8000-000000000071',
     '50000000-0000-4000-8000-000000000071',
@@ -63,14 +63,14 @@ select throws_ok(
       jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000071', 'debit', 1.00001, 'credit', 0),
       jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000072', 'debit', 0, 'credit', 1.00001)
     )
-  )$,
+  )$sql$,
   '22023',
   'Each journal line must have one positive debit or credit with at most 4 decimals',
   'database rejects amounts beyond four decimal places'
 );
 
 select throws_ok(
-  $select * from public.create_journal_draft(
+  $sql$select * from public.create_journal_draft(
     '10000000-0000-4000-8000-000000000071',
     '20000000-0000-4000-8000-000000000071',
     '50000000-0000-4000-8000-000000000071',
@@ -78,7 +78,7 @@ select throws_ok(
     'Too many lines',
     (select jsonb_agg(jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000071', 'debit', 1, 'credit', 0))
      from generate_series(1, 501))
-  )$,
+  )$sql$,
   '22023',
   'Journal must contain between 2 and 500 lines',
   'database rejects journal drafts with more than 500 lines'
@@ -127,13 +127,13 @@ select is(
 
 set local role service_role;
 select throws_ok(
-  $update public.journal_entries set description = 'tampered' where id = (select entry_id from journal_workflow_test_ids)$,
+  $sql$update public.journal_entries set description = 'tampered' where id = (select entry_id from journal_workflow_test_ids)$sql$,
   '55000',
   'Posted journal entries are immutable',
   'posted journal header cannot be modified even by a privileged database role'
 );
 select throws_ok(
-  $update public.journal_entry_lines set debit = 101, credit = 0 where journal_entry_id = (select entry_id from journal_workflow_test_ids) and line_number = 1$,
+  $sql$update public.journal_entry_lines set debit = 101, credit = 0 where journal_entry_id = (select entry_id from journal_workflow_test_ids) and line_number = 1$sql$,
   '55000',
   'Lines of posted journal entries are immutable',
   'posted journal lines cannot be modified even by a privileged database role'
