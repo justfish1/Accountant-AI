@@ -1,6 +1,6 @@
 begin;
 
-select plan(9);
+select plan(10);
 
 select ok(
   (
@@ -74,7 +74,21 @@ select ok(
       and tablename = 'objects'
       and policyname like 'accountant_documents_%'
   ),
-  'document storage has only the reserved-path upload and uploader-verification read policies'
+  'document storage has only reserved-path upload and verified-member read policies'
+);
+
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname = 'accountant_documents_read_member_path'
+      and qual like '%uploaded%'
+      and qual like '%processing%'
+      and qual like '%archived%'
+      and qual not like '%pending_upload%'
+  ),
+  'authenticated Storage reads exclude pending, rejected, and quarantined documents'
 );
 
 select ok(
