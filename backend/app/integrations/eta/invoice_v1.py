@@ -53,6 +53,12 @@ class EtaReceiver(EtaStrictModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     address: EtaAddress | None = None
 
+    @model_validator(mode="after")
+    def reject_issuer_only_branch_code(self):
+        if self.address is not None and self.address.branchId is not None:
+            raise ValueError("ETA receiver address must not contain issuer branchId")
+        return self
+
 
 class EtaUnitValue(EtaStrictModel):
     currencySold: str = Field(pattern=r"^[A-Z]{3}$")
