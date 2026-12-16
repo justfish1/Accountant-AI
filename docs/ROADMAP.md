@@ -44,12 +44,15 @@
 - [x] Secure document intake architecture and threat model documented (docs/DOCUMENT_INTAKE_DESIGN.md).
 - [x] Local document upload-intent validation contract (PDF/JPEG/PNG allowlist, path-safe display filename, type/extension consistency, size bound, strict input fields).
 - [x] Tenant-scoped source_documents table, RLS, role-gated metadata creation RPC, audit event, and journal source-document tenant foreign key applied to development Supabase.
-- [x] Authenticated metadata create/list API; no file upload is performed; later backend CI includes additional document verifier coverage.
+- [x] Authenticated metadata create/list API; server-reserved bucket/path returned to the uploader.
 - [x] Private `accounting-documents` Storage bucket with 15 MiB and PDF/JPEG/PNG restrictions.
-- [x] Tenant-aware Storage INSERT/SELECT policies bound to the exact pending metadata path; no update/delete/upsert policy; unauthenticated guessed-path upload denied in a hosted negative test.
-- [x] Authenticated metadata API returns the server-reserved Storage bucket/path (no file bytes uploaded).
-- [x] Reusable backend PDF/JPEG/PNG magic-byte and 15 MiB verifier with unit tests (not yet connected to uploaded objects; latest verifier CI run 49651888391 passed 100 tests).
-- [ ] Server-side Storage download verification, malware scanning, and quarantine workflow.
+- [x] Tenant-aware Storage INSERT/SELECT policies bound to the exact pending path; reads require a verified status; no client update/delete/upsert policy.
+- [x] Authenticated browser upload UI with retry and a private Storage object upload.
+- [x] Server-side Edge Function verifies uploader identity, reserved object path, 15 MiB size, PDF/JPEG/PNG signatures, and SHA-256; atomically finalizes status and audit event through a service-role-only RPC.
+- [x] Invalid uploads are deleted or quarantined; pending/rejected/quarantined objects are hidden by Storage read policy.
+- [x] Deno unit tests and Edge Function type-check in GitHub Actions.
+- [ ] Two-identity hosted Storage integration tests (upload/read/list/cross-tenant/overwrite denial).
+- [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
 - [ ] OCR and extraction pipeline.
 - [ ] AI journal suggestions with evidence, confidence, and human review.
 - [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
@@ -66,6 +69,7 @@
 - [x] Journal approval/posting queue, reversal draft controls, and income statement/balance sheet reports UI.
 - [x] Role-aware dashboard controls for company/account/period/journal actions; database authorization remains authoritative.
 - [x] Organization member listing, role changes, and removal controls in the Arabic dashboard (owner/admin authorization enforced by database RPCs).
+- [x] Document upload and verification screen with status tracking and retry.
 - [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
 - [x] Live RLS policy inventory and security-advisor review (not an end-to-end isolation test).
 - [ ] Hosted cross-tenant tests using synthetic identities.
@@ -75,10 +79,12 @@
 
 ## Current status and limitations
 
-The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, and a private document Storage bucket with tenant-aware policies. Security advisors returned no issues after the Storage changes.
+The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and a deployed `verify-source-document` Edge Function. Security advisors returned no issues after the document verification changes.
 
-The repository contains additive SQL source files for journal workflows, reversal, financial statements, period controls, membership administration, and document intake. The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, journal draft creation, journal approval/posting queue, reversal draft form, income statement/balance sheet reports, and member management. Frontend typecheck/build workflows have passed for the implemented screens. Backend CI passed with 88 tests after adding the authenticated document metadata API (run 49649966300). No frontend deployment has been performed.
+The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, dynamic journal draft creation (2–500 lines with exact four-decimal arithmetic), role-aware journal approval/posting, reversal drafts, paginated general ledger, income statement/balance sheet reports, member management, and a document upload/status screen. The frontend CI passed on the document-upload UI commit; Deno verification tests and type-check passed. Backend tests and Docker image build are tracked separately in GitHub Actions. No frontend deployment has been performed.
 
-Document metadata can now be registered and listed through authenticated API routes. The metadata creation RPC derives organization identity from the company and caller membership, reserves a server-generated path in the private `accounting-documents` bucket, restricts creation to owner/admin/accountant, logs an audit event, and keeps payroll-support metadata restricted to those same roles. Direct table writes remain denied. Storage INSERT is limited to the uploader's exact pending metadata path; SELECT is membership-scoped; no update/delete/upsert policy is defined. The API returns the reserved bucket/path but does not upload file bytes. A reusable byte-signature verifier is covered by unit tests, but it is not yet connected to uploaded objects. Server-side Storage download verification, malware quarantine, upload completion verification, OCR, and external AI providers remain unimplemented.
+The document upload path now creates tenant-checked metadata, uploads bytes directly to a private bucket using the authenticated user's token, and verifies the stored object in an Edge Function with JWT verification enabled. The function checks uploader identity, exact server-reserved path, actual byte size, PDF/JPEG/PNG signatures, and SHA-256. A private database function, callable only by service_role through an invoker wrapper, updates status and audit events atomically. Invalid files are deleted or quarantined; unverified objects are not readable through the user Storage policy. This is not antivirus scanning, deep file parsing, OCR, or accounting extraction. A real two-identity end-to-end Storage test is still required.
+
+A live Supabase catalog review verified RLS and membership-scoped policies on the exposed application tables, and the latest Storage security advisors returned no issues. This does not replace two-identity end-to-end isolation tests. The hosted database was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
 
 A live Supabase catalog review verified RLS and membership-scoped policies on the exposed application tables. This does not replace two-identity end-to-end isolation tests. The hosted database was built iteratively, so a clean-room rebuild from the repository and hosted end-to-end tenant-isolation tests are still required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
