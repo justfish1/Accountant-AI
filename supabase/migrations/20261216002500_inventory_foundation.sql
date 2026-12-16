@@ -248,3 +248,76 @@ revoke all on function public.post_inventory_adjustment(uuid,uuid) from public,a
 grant execute on function public.create_inventory_adjustment(uuid,uuid,uuid,text,date,text,jsonb) to authenticated;
 grant execute on function public.approve_inventory_adjustment(uuid,uuid) to authenticated;
 grant execute on function public.post_inventory_adjustment(uuid,uuid) to authenticated;
+
+
+create or replace function private.create_inventory_item(
+ p_organization_id uuid,p_company_id uuid,p_sku text,p_name text,p_unit_of_measure text
+) returns table(item_id uuid,sku text,name text,unit_of_measure text)
+language plpgsql security definer set search_path=''
+as $function$
+declare v_actor uuid:=auth.uid(); v_id uuid;
+begin
+ if v_actor is null or not exists(select 1 from public.organization_members m where m.organization_id=p_organization_id
+   and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
+  raise exception using errcode='42501',message='Inventory permission required';
+ end if;
+ if not exists(select 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id) then
+  raise exception using errcode='22023',message='Company does not belong to organization';
+ end if;
+ if p_sku is null or length(btrim(p_sku)) not between 1 and 80 or p_name is null
+   or length(btrim(p_name)) not between 1 and 200 or p_unit_of_measure is null
+   or length(btrim(p_unit_of_measure)) not between 1 and 24 then
+  raise exception using errcode='22023',message='Invalid inventory item details';
+ end if;
+ insert into public.inventory_items(organization_id,company_id,sku,name,unit_of_measure,created_by)
+ values(p_organization_id,p_company_id,btrim(p_sku),btrim(p_name),btrim(p_unit_of_measure),v_actor)
+ returning id into v_id;
+ insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
+ values(p_organization_id,p_company_id,v_actor,'inventory.item_created','inventory_item',v_id,
+  pg_catalog.jsonb_build_object('sku',btrim(p_sku),'unit_of_measure',btrim(p_unit_of_measure)));
+ return query select i.id,i.sku,i.name,i.unit_of_measure from public.inventory_items i where i.id=v_id;
+end;
+$function$;
+
+create or replace function private.create_inventory_warehouse(
+ p_organization_id uuid,p_company_id uuid,p_code text,p_name text
+) returns table(warehouse_id uuid,code text,name text)
+language plpgsql security definer set search_path=''
+as $function$
+declare v_actor uuid:=auth.uid(); v_id uuid;
+begin
+ if v_actor is null or not exists(select 1 from public.organization_members m where m.organization_id=p_organization_id
+   and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
+  raise exception using errcode='42501',message='Inventory permission required';
+ end if;
+ if not exists(select 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id) then
+  raise exception using errcode='22023',message='Company does not belong to organization';
+ end if;
+ if p_code is null or length(btrim(p_code)) not between 1 and 40 or p_name is null
+   or length(btrim(p_name)) not between 1 and 160 then
+  raise exception using errcode='22023',message='Invalid inventory warehouse details';
+ end if;
+ insert into public.inventory_warehouses(organization_id,company_id,code,name,created_by)
+ values(p_organization_id,p_company_id,btrim(p_code),btrim(p_name),v_actor)
+ returning id into v_id;
+ insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
+ values(p_organization_id,p_company_id,v_actor,'inventory.warehouse_created','inventory_warehouse',v_id,
+  pg_catalog.jsonb_build_object('code',btrim(p_code)));
+ return query select w.id,w.code,w.name from public.inventory_warehouses w where w.id=v_id;
+end;
+$function$;
+
+revoke all on function private.create_inventory_item(uuid,uuid,text,text,text) from public,anon,authenticated;
+revoke all on function private.create_inventory_warehouse(uuid,uuid,text,text) from public,anon,authenticated;
+grant execute on function private.create_inventory_item(uuid,uuid,text,text,text) to authenticated;
+grant execute on function private.create_inventory_warehouse(uuid,uuid,text,text) to authenticated;
+create or replace function public.create_inventory_item(p_organization_id uuid,p_company_id uuid,p_sku text,p_name text,p_unit_of_measure text)
+returns table(item_id uuid,sku text,name text,unit_of_measure text) language sql security invoker set search_path=''
+as $function$ select * from private.create_inventory_item($1,$2,$3,$4,$5); $function$;
+create or replace function public.create_inventory_warehouse(p_organization_id uuid,p_company_id uuid,p_code text,p_name text)
+returns table(warehouse_id uuid,code text,name text) language sql security invoker set search_path=''
+as $function$ select * from private.create_inventory_warehouse($1,$2,$3,$4); $function$;
+revoke all on function public.create_inventory_item(uuid,uuid,text,text,text) from public,anon,authenticated;
+revoke all on function public.create_inventory_warehouse(uuid,uuid,text,text) from public,anon,authenticated;
+grant execute on function public.create_inventory_item(uuid,uuid,text,text,text) to authenticated;
+grant execute on function public.create_inventory_warehouse(uuid,uuid,text,text) to authenticated;
