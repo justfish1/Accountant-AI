@@ -29,15 +29,6 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043'
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
 
-select throws_ok(
- $$select * from public.create_commercial_payment(
- '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
- '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-0','2026-06-02','EGP',40,
- '30000000-0000-4000-8000-000000000044',
- pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','40'))
- )$$,
- '22023','Select an active account explicitly configured as cash or bank','unclassified asset account cannot be used as cash');
-
 select is((select is_cash_bank from public.set_cash_bank_account(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '30000000-0000-4000-8000-000000000044',true)),true,'cash/bank classification is explicitly enabled and audited');
@@ -47,6 +38,15 @@ select set_config('test.invoice_id', (select invoice_id::text from public.create
  '40000000-0000-4000-8000-000000000041','sales_invoice','INV-PAY-1','2026-06-01','2026-06-30','EGP',
  '[{"account_id":"30000000-0000-4000-8000-000000000043","description":"Services","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
 )), true);
+
+select throws_ok(
+ $select * from public.create_commercial_payment(
+ '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
+ '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-0','2026-06-02','EGP',40,
+ '30000000-0000-4000-8000-000000000044',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','40'))
+ )$,
+ '22023','Select an active account explicitly configured as cash or bank','unclassified asset account cannot be used as cash');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000042","role":"authenticated"}',true);
