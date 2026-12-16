@@ -4,12 +4,12 @@ select plan(10);
 
 select ok(
   (
-    select count(*) = 10 and bool_and(c.relrowsecurity)
+    select count(*) = 11 and bool_and(c.relrowsecurity)
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
   ),
-  'all ten application tables have row-level security enabled'
+  'all eleven application tables have row-level security enabled'
 );
 
 select ok(
