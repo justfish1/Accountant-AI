@@ -1337,6 +1337,8 @@ def submit_invoice_extraction_review(
         raise HTTPException(status_code=403, detail="An accounting reviewer role is required")
     if response.status_code == 404:
         raise HTTPException(status_code=404, detail="Invoice extraction not found for this source document")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Invoice review does not satisfy the review evidence rules")
     if response.status_code not in (200, 201):
         raise HTTPException(status_code=502, detail="Unable to save the invoice review decision")
     try:
