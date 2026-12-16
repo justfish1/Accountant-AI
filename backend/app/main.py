@@ -2805,7 +2805,7 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_adjustments",
-            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,journal_entry_id,created_at,approved_at,posted_at,inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity,unit_cost)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
+            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,journal_entry_id,created_at,approved_at,posted_at,journal_entries(status),inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity,unit_cost)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
             headers=_supabase_headers(user), timeout=10.0,
         )
     except httpx.RequestError as exc:
