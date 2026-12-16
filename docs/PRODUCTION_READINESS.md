@@ -1,0 +1,36 @@
+# ACCOUNTANT AI — Production Readiness
+
+## Current delivery state
+
+The repository contains a working development foundation, not a finished production accounting platform. The frontend and backend have not been deployed as a public application. The Supabase development project is active, and the private document verification/download Edge Functions are deployed.
+
+## Implemented development capabilities
+
+- Arabic RTL Next.js application with email/password authentication and protected dashboard.
+- Organization/company management, member roles, chart of accounts, accounting periods, journal drafts, independent approval, posting, reversal drafts, period close/reopen, trial balance, general ledger, income statement, and balance sheet.
+- Multi-line journal entry UI with 2–500 lines and exact four-decimal client totals; backend remains authoritative.
+- FastAPI authentication and tenant-scoped API foundation.
+- Supabase PostgreSQL tenant schema, RLS, restricted Data API grants, accounting RPCs, audit events, and posted-entry immutability.
+- Private document bucket, exact-path upload RLS, browser upload UI, server-side signature/size/SHA-256 verification, atomic status/audit finalization, uploader-only pending reads, and audited 60-second signed download links.
+- Backend unit/API tests, Docker image build in CI, frontend typecheck/build, and Deno tests/type-check for Edge Functions.
+
+## Required before a controlled pilot
+
+1. **End-to-end security tests:** two synthetic identities in separate organizations must test direct database reads/writes, Storage upload/list/read, pending-file verification, signed download issuance, payroll restrictions, overwrite denial, and cross-tenant denial.
+2. **Document safety:** add antivirus scanning and deep PDF/image parsing. Current checks validate size, signatures, and hash only; they are not malware scanning or proof of safe document contents.
+3. **OCR and extraction:** build isolated, versioned extraction with page-level evidence, confidence, warnings, and manual correction. No OCR provider is selected.
+4. **AI provider and knowledge base:** connect an approved model provider, add sourced Egyptian accounting/tax references, retrieval evaluation, prompt-injection defenses, and human approval gates. No external model provider is connected.
+5. **Accounting scope:** complete and test accounts receivable/payable, sales, purchases, inventory, fixed assets, payroll, tax workflows, cost accounting, budgeting, cash flow, and branch-level accounting. Agent contracts and routing are not equivalent to these finished modules.
+6. **Localization and statutory coverage:** add complete English LTR, country/currency configuration, Egyptian tax and e-invoicing workflows, and reviewed accounting rules. Obtain review from qualified Egyptian accounting/tax professionals.
+7. **Database reproducibility:** create a clean versioned Supabase migration chain and prove a clean-room rebuild from an empty development database. Current hosted schema was applied iteratively.
+8. **Operational readiness:** test backups and restore, monitoring, alerting, log retention, incident response, rate limits, load/performance, and recovery objectives.
+9. **Independent review:** complete application security review, tenant-isolation review, accounting control review, and a synthetic-data pilot with a professional accountant.
+10. **Production deployment:** configure production secrets, auth email/SMTP, redirect URLs, API CORS, domains, hosting, backups, and deployment pipelines. Review actual recurring costs and obtain explicit approval before enabling paid resources.
+
+## Deployment boundary
+
+The backend Dockerfile is a packaging artifact; it is not a running API service. The Next.js app is not deployed and has no live preview URL. Do not put real company books, payroll files, identity documents, tax submissions, or payment credentials into this development environment.
+
+## Release decision
+
+**Not production-ready.** The current milestone is suitable for continued development and synthetic-data testing only. Do not use it as the sole accounting system, file statutory returns, or remove professional accounting review based on this build.
