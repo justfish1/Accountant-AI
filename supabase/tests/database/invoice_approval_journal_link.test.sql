@@ -1,5 +1,5 @@
 begin;
-select plan(11);
+select plan(16);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -31,15 +31,36 @@ select * from public.create_commercial_invoice_draft(
  '40000000-0000-4000-8000-000000000031','sales_invoice','INV-APPROVE-1','2026-06-01',null,'EGP',
  '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"Services","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
 );
+select * from public.create_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
+ '40000000-0000-4000-8000-000000000031','sales_invoice','INV-VOID-1','2026-06-02',null,'EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"Duplicate service","quantity":"1","unit_price":"25","line_total":"25"}]'::jsonb
+);
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated"}',true);
 select throws_ok(
- $$select * from public.approve_commercial_invoice('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$$,
+ $select * from public.approve_commercial_invoice('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$,
  '42501','Invoice creator cannot approve their own invoice','invoice creator cannot self-approve'
 );
+
+select throws_ok(
+ $select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1'),'bad')$,
+ '22023','Void reason must contain between 5 and 500 characters','voiding requires a meaningful reason'
+);
+select is((select status from public.void_commercial_invoice_draft(
+ '20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1'),'Duplicate source document')),
+ 'voided','draft invoice can be voided with an audit reason');
+select is((select void_reason from public.commercial_invoices where document_number='INV-VOID-1'),
+ 'Duplicate source document','void reason is retained on the invoice record');
+select throws_ok(
+ $select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1'),'Duplicate source document')$,
+ '22023','Only unapproved draft invoices can be voided','voiding is one-way and cannot repeat');
+select is((select count(*)::integer from public.audit_events where event_type='commercial_invoice.voided'
+ and entity_id=(select id from public.commercial_invoices where document_number='INV-VOID-1')),
+ 1,'void action creates one audit event');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000032',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000032","role":"authenticated"}',true);
