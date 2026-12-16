@@ -75,7 +75,7 @@ select throws_ok(
  'C-001','customer','Duplicate Customer',null,null,null,null,null,'EGP',0,0
  )$$,
  '23505',
- 'duplicate key value violates unique constraint "business_partners_company_partner_code_key"',
+ 'duplicate key value violates unique constraint "business_partners_company_id_partner_code_key"',
  'duplicate partner code within one company is rejected'
 );
 select throws_ok(
