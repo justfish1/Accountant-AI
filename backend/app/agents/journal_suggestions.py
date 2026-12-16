@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
-from typing import Any
+import re
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -118,3 +119,56 @@ def validate_journal_proposal(
         "external_model_used": True,
         "execution_performed": False,
     }
+
+
+class FinancialInsight(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=120)
+    explanation: str = Field(min_length=1, max_length=1200)
+    metric_keys: list[str] = Field(min_length=1, max_length=8)
+    priority: Literal["low", "medium", "high"]
+    confidence: float = Field(ge=0, le=1)
+
+
+class FinancialAnalysisModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str = Field(min_length=1, max_length=2000)
+    insights: list[FinancialInsight] = Field(default_factory=list, max_length=10)
+    warnings: list[str] = Field(default_factory=list, max_length=20)
+    follow_up_questions: list[str] = Field(default_factory=list, max_length=10)
+    confidence: float = Field(ge=0, le=1)
+
+
+class FinancialAnalysisValidationError(ValueError):
+    pass
+
+
+def validate_financial_analysis(
+    raw: dict[str, Any],
+    metrics: dict[str, str | None],
+) -> dict[str, Any]:
+    """Validate a read-only narrative against server-computed metric identifiers."""
+    try:
+        analysis = FinancialAnalysisModel.model_validate(raw)
+    except ValidationError as exc:
+        raise FinancialAnalysisValidationError("AI output does not match the financial analysis contract") from exc
+
+    available_metrics = {key for key, value in metrics.items() if value is not None}
+    narrative = [
+        analysis.summary,
+        *[item.title for item in analysis.insights],
+        *[item.explanation for item in analysis.insights],
+        *analysis.warnings,
+        *analysis.follow_up_questions,
+    ]
+    if any(re.search(r"[0-9٠-٩]", value) for value in narrative):
+        raise FinancialAnalysisValidationError("Narrative text must not introduce numeric values; use server-computed metrics")
+    for insight in analysis.insights:
+        if len(set(insight.metric_keys)) != len(insight.metric_keys):
+            raise FinancialAnalysisValidationError("Insight metric keys must be unique")
+        if any(key not in available_metrics for key in insight.metric_keys):
+            raise FinancialAnalysisValidationError("Insight references an unavailable financial metric")
+
+    return analysis.model_dump(mode="json")
