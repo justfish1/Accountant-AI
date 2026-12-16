@@ -44,6 +44,7 @@ class JournalProposalValidationError(ValueError):
 def validate_journal_proposal(
     raw: dict[str, Any],
     accounts: list[dict[str, Any]],
+    source_text: str | None = None,
 ) -> dict[str, Any]:
     try:
         proposal = JournalProposalModel.model_validate(raw)
@@ -77,7 +78,12 @@ def validate_journal_proposal(
     if len(proposal.lines) < 2:
         raise JournalProposalValidationError("A journal proposal must contain at least two lines")
 
+    normalized_source = " ".join(source_text.casefold().split()) if source_text else None
     for line in proposal.lines:
+        if normalized_source is not None:
+            normalized_evidence = " ".join(line.evidence.casefold().split())
+            if normalized_evidence not in normalized_source:
+                raise JournalProposalValidationError("Evidence must be an exact excerpt from the supplied source text")
         account = account_index.get(line.account_id)
         if account is None:
             raise JournalProposalValidationError("AI proposed an account outside the active company chart")
