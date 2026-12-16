@@ -160,8 +160,8 @@ begin
   raise exception using errcode='42501',message='Approval permission required';
  end if;
  if v_creator=v_actor then raise exception using errcode='42501',message='Adjustment creator cannot approve their own adjustment'; end if;
- update public.inventory_adjustments set status='approved',approved_by=v_actor,approved_at=pg_catalog.now()
- where id=p_adjustment_id and company_id=p_company_id and status='draft';
+ update public.inventory_adjustments as ia set status='approved',approved_by=v_actor,approved_at=pg_catalog.now()
+ where ia.id=p_adjustment_id and ia.company_id=p_company_id and ia.status='draft';
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id)
  values(v_org,p_company_id,v_actor,'inventory.adjustment_approved','inventory_adjustment',p_adjustment_id);
  return query select p_adjustment_id,'approved'::text,v_actor;
