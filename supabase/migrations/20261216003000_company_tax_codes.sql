@@ -63,15 +63,31 @@ begin
  if not exists(select 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id) then
   raise exception using errcode='22023',message='Company does not belong to organization';
  end if;
- if v_code is null or length(v_code) not between 1 and 40
-  or left(v_code,1) !~ '^[A-Z0-9]' or v_code ~ '[^A-Z0-9_-]'
-  or p_name is null or length(pg_catalog.btrim(p_name)) not between 1 and 160
-  or p_tax_type is null or p_tax_type not in ('output','input','both')
-  or p_tax_category is null or p_tax_category not in ('standard','reduced','zero_rated','exempt','out_of_scope','reverse_charge')
-  or p_rate_percent is null or p_rate_percent<0 or p_rate_percent>100
-  or p_effective_from is null or (p_effective_to is not null and p_effective_to<p_effective_from)
-  or (p_tax_category in ('zero_rated','exempt','out_of_scope') and p_rate_percent<>0)
- then raise exception using errcode='22023',message='Invalid tax code configuration'; end if;
+ if v_code is null or length(v_code) not between 1 and 40 then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
+ if pg_catalog.translate(v_code,'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-','')<>''
+  or pg_catalog.strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',pg_catalog.left(v_code,1))=0 then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
+ if p_name is null or length(pg_catalog.btrim(p_name)) not between 1 and 160 then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
+ if p_tax_type is null or p_tax_type not in ('output','input','both') then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
+ if p_tax_category is null or p_tax_category not in ('standard','reduced','zero_rated','exempt','out_of_scope','reverse_charge') then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
+ if p_rate_percent is null or p_rate_percent<0 or p_rate_percent>100 then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
+ if p_effective_from is null or (p_effective_to is not null and p_effective_to<p_effective_from) then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
+ if p_tax_category in ('zero_rated','exempt','out_of_scope') and p_rate_percent<>0 then
+  raise exception using errcode='22023',message='Invalid tax code configuration';
+ end if;
  if p_tax_type in ('output','both') then
   if p_output_tax_account_id is null or not exists(select 1 from public.accounts a
    where a.id=p_output_tax_account_id and a.company_id=p_company_id
