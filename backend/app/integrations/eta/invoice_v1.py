@@ -19,7 +19,7 @@ class EtaStrictModel(BaseModel):
 
 
 class EtaAddress(EtaStrictModel):
-    country: str = Field(min_length=2, max_length=2)
+    country: str = Field(pattern=r"^[A-Z]{2}$")
     governate: str = Field(min_length=1, max_length=100)
     regionCity: str = Field(min_length=1, max_length=100)
     street: str = Field(min_length=1, max_length=200)
@@ -54,7 +54,12 @@ class EtaReceiver(EtaStrictModel):
     address: EtaAddress | None = None
 
     @model_validator(mode="after")
-    def reject_issuer_only_branch_code(self):
+    def validate_business_receiver(self):
+        if self.type == "B":
+            if not self.id or not self.name or self.address is None:
+                raise ValueError("ETA business receiver requires id, name, and address")
+            if self.address.country != "EG":
+                raise ValueError("ETA business receiver country must be EG")
         if self.address is not None and self.address.branchId is not None:
             raise ValueError("ETA receiver address must not contain issuer branchId")
         return self
@@ -83,6 +88,31 @@ class EtaTaxableItem(EtaStrictModel):
     rate: Decimal = Field(ge=0, le=999, max_digits=8, decimal_places=2)
 
 
+class EtaDiscount(EtaStrictModel):
+    rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=8, decimal_places=5)
+    amount: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=5)
+
+
+class EtaPayment(EtaStrictModel):
+    bankName: str | None = Field(default=None, max_length=200)
+    bankAddress: str | None = Field(default=None, max_length=500)
+    bankAccountNo: str | None = Field(default=None, max_length=100)
+    bankAccountIBAN: str | None = Field(default=None, max_length=34)
+    swiftCode: str | None = Field(default=None, max_length=11)
+    terms: str | None = Field(default=None, max_length=1000)
+
+
+class EtaDelivery(EtaStrictModel):
+    approach: str | None = Field(default=None, max_length=200)
+    packaging: str | None = Field(default=None, max_length=200)
+    dateValidity: datetime | None = None
+    exportPort: str | None = Field(default=None, max_length=200)
+    countryOfOrigin: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    grossWeight: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=5)
+    netWeight: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=5)
+    terms: str | None = Field(default=None, max_length=1000)
+
+
 class EtaInvoiceLine(EtaStrictModel):
     description: str = Field(min_length=1, max_length=1000)
     itemType: Literal["GS1", "EGS"]
@@ -93,8 +123,19 @@ class EtaInvoiceLine(EtaStrictModel):
     salesTotal: Decimal = Field(ge=0, max_digits=20, decimal_places=5)
     total: Decimal = Field(ge=0, max_digits=20, decimal_places=5)
     netTotal: Decimal = Field(ge=0, max_digits=20, decimal_places=5)
+    valueDifference: Decimal | None = Field(default=None, max_digits=20, decimal_places=5)
+    totalTaxableFees: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=5)
+    itemsDiscount: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=5)
+    discount: EtaDiscount | None = None
     taxableItems: list[EtaTaxableItem] = Field(default_factory=list, max_length=100)
     internalCode: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def unique_tax_types_on_line(self):
+        tax_types = [item.taxType for item in self.taxableItems]
+        if len(tax_types) != len(set(tax_types)):
+            raise ValueError("ETA taxableItems taxType must be unique within each invoice line")
+        return self
 
 
 class EtaTaxTotal(EtaStrictModel):
@@ -112,6 +153,13 @@ class EtaInvoiceV1Document(EtaStrictModel):
     dateTimeIssued: datetime
     taxpayerActivityCode: str = Field(min_length=1, max_length=20)
     internalId: str = Field(min_length=1, max_length=80)
+    purchaseOrderReference: str | None = Field(default=None, max_length=100)
+    purchaseOrderDescription: str | None = Field(default=None, max_length=1000)
+    salesOrderReference: str | None = Field(default=None, max_length=100)
+    salesOrderDescription: str | None = Field(default=None, max_length=1000)
+    proformaInvoiceNumber: str | None = Field(default=None, max_length=50)
+    payment: EtaPayment | None = None
+    delivery: EtaDelivery | None = None
     invoiceLines: list[EtaInvoiceLine] = Field(min_length=1, max_length=1000)
     totalSalesAmount: Decimal = Field(ge=0, max_digits=20, decimal_places=5)
     totalDiscountAmount: Decimal = Field(ge=0, max_digits=20, decimal_places=5)
@@ -133,8 +181,11 @@ class EtaInvoiceV1Document(EtaStrictModel):
 
     @model_validator(mode="after")
     def validate_issuer_receiver_identity(self):
-        if self.issuer.id == self.receiver.id:
+        if self.receiver.id is not None and self.issuer.id == self.receiver.id:
             raise ValueError("ETA issuer and receiver identifiers cannot be identical")
+        tax_types = [item.taxType for item in self.taxTotals]
+        if len(tax_types) != len(set(tax_types)):
+            raise ValueError("ETA taxTotals taxType must be unique within the invoice")
         return self
 
 
