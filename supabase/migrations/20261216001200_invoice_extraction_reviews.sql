@@ -116,7 +116,7 @@ begin
     raise exception using errcode = '23514', message = 'Rejected review must preserve the original extraction payload';
   end if;
   if new.outcome in ('corrected', 'rejected') and
-     nullif(pg_catalog.btrim(new.reviewer_notes), '') is null then
+     pg_catalog.length(pg_catalog.btrim(coalesce(new.reviewer_notes, ''))) < 5 then
     raise exception using errcode = '23514', message = 'Correction or rejection requires reviewer notes';
   end if;
 
