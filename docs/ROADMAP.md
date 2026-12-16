@@ -19,7 +19,8 @@
 - [ ] Email invitations and invitation acceptance flow (requires a secure Auth Admin integration).
 - [x] Live catalog review: all exposed application tables have RLS and membership-scoped SELECT policies; see docs/TENANT_ISOLATION_REVIEW.md.
 - [x] Hosted transactional synthetic-identity checks: each of two tenants sees only its own organization/company; cross-tenant company creation is rejected (all fixtures rolled back).
-- [ ] Automated full cross-tenant isolation tests for all tables, RPCs, and Storage actions; pgTAP coverage is being expanded.
+- [x] Automated pgTAP checks for RLS/grants, two-tenant organization/company isolation, cross-tenant company RPC denial, payroll download restrictions, and signed-URL expiry (18 tests passed).
+- [ ] Full hosted end-to-end cross-tenant API and Storage test matrix.
 
 ## Phase 2 — Accounting core
 - [x] Deterministic journal-line validation.
