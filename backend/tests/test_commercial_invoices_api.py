@@ -245,3 +245,62 @@ def test_approve_commercial_invoice_maps_permission_denial_to_403(monkeypatch):
         teardown_user()
 
     assert response.status_code == 403
+
+
+def test_void_commercial_invoice_draft_calls_audited_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "invoice_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1",
+            "status": "voided",
+            "void_reason": "Duplicate source document",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-invoices/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1/void",
+            json={"reason": "Duplicate source document"},
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["commercial_invoice"]["status"] == "voided"
+    assert response.json()["journal_created"] is False
+    assert response.json()["journal_posted"] is False
+    assert captured["url"].endswith("/rpc/void_commercial_invoice_draft")
+    assert captured["json"]["p_reason"] == "Duplicate source document"
+
+
+def test_void_commercial_invoice_requires_a_reason(monkeypatch):
+    setup_user(monkeypatch)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-invoices/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1/void",
+            json={"reason": "bad"},
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 422
+
+
+def test_void_commercial_invoice_maps_permission_denial_to_403(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=403, json=lambda: {"message": "permission denied"})
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-invoices/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1/void",
+            json={"reason": "Duplicate source document"},
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 403
