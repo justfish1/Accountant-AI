@@ -56,6 +56,9 @@ declare
   v_extraction_org uuid;
   v_extraction_company uuid;
   v_extraction_document uuid;
+  v_review_metadata jsonb;
+  v_expected_fields text[];
+  v_claimed_fields text[];
 begin
   if auth.role() is distinct from 'authenticated' or auth.uid() is null then
     raise exception using errcode = '42501', message = 'Authenticated reviewer is required';
@@ -115,6 +118,47 @@ begin
   if new.outcome = 'rejected' and new.reviewed_payload is distinct from v_extraction_payload then
     raise exception using errcode = '23514', message = 'Rejected review must preserve the original extraction payload';
   end if;
+  if new.outcome = 'corrected' then
+    v_review_metadata := new.reviewed_payload -> 'review_metadata';
+    if jsonb_typeof(v_review_metadata) is distinct from 'object'
+       or v_review_metadata ->> 'method' is distinct from 'human_correction'
+       or jsonb_typeof(v_review_metadata -> 'corrected_fields') is distinct from 'array'
+       or (v_review_metadata - 'method' - 'corrected_fields') <> '{}'::jsonb then
+      raise exception using errcode = '23514',
+        message = 'Corrected review metadata must match changed fields';
+    end if;
+
+    if exists (
+      select 1
+      from jsonb_array_elements(v_review_metadata -> 'corrected_fields') as item(value)
+      where jsonb_typeof(item.value) is distinct from 'string'
+         or item.value #>> '{}' not in (
+           'supplier_name', 'invoice_number', 'issue_date', 'due_date',
+           'grand_total', 'currency', 'tax_total'
+         )
+    ) then
+      raise exception using errcode = '23514',
+        message = 'Corrected review metadata must match changed fields';
+    end if;
+
+    select coalesce(array_agg(field order by field), array[]::text[])
+      into v_expected_fields
+    from unnest(array[
+      'supplier_name', 'invoice_number', 'issue_date', 'due_date',
+      'grand_total', 'currency', 'tax_total'
+    ]) as field
+    where new.reviewed_payload -> field is distinct from v_extraction_payload -> field;
+
+    select coalesce(array_agg(item.value #>> '{}' order by item.value #>> '{}'), array[]::text[])
+      into v_claimed_fields
+    from jsonb_array_elements(v_review_metadata -> 'corrected_fields') as item(value);
+
+    if cardinality(v_expected_fields) = 0 or v_expected_fields is distinct from v_claimed_fields then
+      raise exception using errcode = '23514',
+        message = 'Corrected review metadata must match changed fields';
+    end if;
+  end if;
+
   if new.outcome in ('corrected', 'rejected') and
      pg_catalog.length(pg_catalog.btrim(coalesce(new.reviewer_notes, ''))) < 5 then
     raise exception using errcode = '23514', message = 'Correction or rejection requires reviewer notes';
