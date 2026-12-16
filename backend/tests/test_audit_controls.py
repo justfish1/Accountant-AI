@@ -31,6 +31,7 @@ def test_detects_exact_duplicate_posted_journals():
 def test_does_not_flag_different_dates_or_amounts():
     rows = ledger_rows()
     rows[2]["entry_date"] = "2026-01-16"
+    rows[3]["entry_date"] = "2026-01-16"
     assert detect_possible_duplicate_journals(rows) == []
     rows = ledger_rows()
     rows[2]["debit"] = "101"
