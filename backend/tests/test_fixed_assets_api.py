@@ -130,6 +130,8 @@ def test_depreciation_approval_and_posting_are_separate(monkeypatch):
     assert posted.status_code == 200
     assert posted.json()["asset_balances_updated"] is True
     assert posted.json()["journal_created"] is False
+    assert posted.json()["journal_required"] is True
+    assert posted.json()["journal_posted"] is True
     assert calls[0].endswith("/rpc/approve_fixed_asset_depreciation_run")
     assert calls[1].endswith("/rpc/post_fixed_asset_depreciation_run")
 
