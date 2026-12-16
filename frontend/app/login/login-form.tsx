@@ -11,6 +11,28 @@ export default function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
+  async function requestPasswordReset() {
+    setBusy(true);
+    setMessage("");
+    if (!email.trim()) {
+      setMessage("اكتب بريدك الإلكتروني أولاً.");
+      setBusy(false);
+      return;
+    }
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin + "/auth/confirm?next=/reset-password",
+      });
+      if (error) throw error;
+      setMessage("لو البريد مسجل لدينا، هيوصلك رابط آمن لإعادة تعيين كلمة المرور.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر إرسال رابط الاستعادة. حاول مرة أخرى.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setMessage("");
     try {
@@ -41,6 +63,7 @@ export default function LoginForm() {
       <label>كلمة المرور<input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={e => setPassword(e.target.value)} placeholder="8 أحرف على الأقل" /></label>
       <button className="primary-button" type="submit" disabled={busy}>{busy ? "جارٍ التنفيذ..." : mode === "signin" ? "دخول إلى حسابك" : "إنشاء الحساب"}</button>
     </form>
+    {mode === "signin" && <button type="button" className="forgot-password" disabled={busy} onClick={() => void requestPasswordReset()}>نسيت كلمة المرور؟</button>}
     {message && <p className="form-message" role="status">{message}</p>}
     <p className="security-note">اتصال آمن · لا تشارك كلمة المرور مع أي شخص</p>
   </section>;
