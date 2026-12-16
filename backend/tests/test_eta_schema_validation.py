@@ -79,3 +79,25 @@ def test_rejects_malformed_json_schema():
 def test_rejects_non_object_eta_document():
     with pytest.raises(ValueError, match="must be a JSON object"):
         validate_eta_document([], encoded({"type": "object"}))
+
+
+def test_enforces_standard_json_schema_formats():
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {"issueDate": {"type": "string", "format": "date"}},
+        "required": ["issueDate"],
+    }
+
+    assert validate_eta_document({"issueDate": "2026-12-17"}, encoded(schema)) == []
+    errors = validate_eta_document({"issueDate": "not-a-date"}, encoded(schema))
+    assert errors[0]["keyword"] == "format"
+    assert errors[0]["path"] == ["issueDate"]
+
+
+@pytest.mark.parametrize("keyword", ["$dynamicRef", "$recursiveRef"])
+def test_rejects_remote_dynamic_schema_references(keyword):
+    schema = {"type": "object", "properties": {"line": {keyword: "https://example.com/schema.json"}}}
+
+    with pytest.raises(ValueError, match="non-local"):
+        validate_eta_document({"line": {}}, encoded(schema))
