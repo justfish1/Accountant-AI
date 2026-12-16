@@ -142,6 +142,10 @@ begin
  if v_journal_status is distinct from 'posted' then
   raise exception using errcode='22023',message='Fixed asset requires an existing posted acquisition journal';
  end if;
+ if exists(select 1 from public.journal_entries je where je.id=p_acquisition_journal_entry_id
+   and je.company_id=p_company_id and je.reversal_of_entry_id is not null) then
+  raise exception using errcode='22023',message='A reversal journal cannot be used as an asset acquisition source';
+ end if;
  if exists(select 1 from public.journal_entries r where r.company_id=p_company_id
    and r.reversal_of_entry_id=p_acquisition_journal_entry_id) then
   raise exception using errcode='55000',message='A reversed journal cannot support a fixed asset registration';
