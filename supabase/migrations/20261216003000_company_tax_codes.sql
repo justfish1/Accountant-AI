@@ -63,7 +63,12 @@ begin
  if not exists(select 1 from public.companies c where c.id=p_company_id and c.organization_id=p_organization_id) then
   raise exception using errcode='22023',message='Company does not belong to organization';
  end if;
- if v_code is null or v_code !~ '^[A-Z0-9][A-Z0-9_-]{0,39}  or p_rate_percent is null or p_rate_percent<0 or p_rate_percent>100
+ if v_code is null or length(v_code) not between 1 and 40
+  or left(v_code,1) !~ '^[A-Z0-9]' or v_code ~ '[^A-Z0-9_-]'
+  or p_name is null or length(pg_catalog.btrim(p_name)) not between 1 and 160
+  or p_tax_type is null or p_tax_type not in ('output','input','both')
+  or p_tax_category is null or p_tax_category not in ('standard','reduced','zero_rated','exempt','out_of_scope','reverse_charge')
+  or p_rate_percent is null or p_rate_percent<0 or p_rate_percent>100
   or p_effective_from is null or (p_effective_to is not null and p_effective_to<p_effective_from)
   or (p_tax_category in ('zero_rated','exempt','out_of_scope') and p_rate_percent<>0)
  then raise exception using errcode='22023',message='Invalid tax code configuration'; end if;
