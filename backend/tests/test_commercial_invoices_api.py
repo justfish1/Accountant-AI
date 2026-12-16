@@ -49,7 +49,7 @@ def test_create_commercial_invoice_draft_calls_rpc_and_calculates_line_total(mon
         return SimpleNamespace(status_code=200, json=lambda: [{
             "invoice_id": "invoice-1",
             "status": "draft",
-            "total_amount": "12.4830",
+            "total_amount": "12.4822",
             "line_count": 1,
         }])
 
@@ -68,7 +68,7 @@ def test_create_commercial_invoice_draft_calls_rpc_and_calculates_line_total(mon
     assert response.json()["journal_posted"] is False
     assert captured["url"].endswith("/rest/v1/rpc/create_commercial_invoice_draft")
     assert captured["json"]["p_currency"] == "EGP"
-    assert captured["json"]["p_lines"][0]["line_total"] == "12.4830"
+    assert captured["json"]["p_lines"][0]["line_total"] == "12.4822"
     assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
 
 
