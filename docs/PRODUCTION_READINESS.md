@@ -13,7 +13,7 @@ The repository contains a working development foundation, not a finished product
 - Supabase PostgreSQL tenant schema, RLS, restricted Data API grants, accounting RPCs, audit events, and posted-entry immutability.
 - Private document bucket, exact-path upload RLS, browser upload UI, server-side signature/size/SHA-256 verification with current membership re-check, service-role-only atomic status/audit finalization, verified-only authenticated reads, and audited 60-second signed download links.
 - Backend unit/API tests, Docker image build in CI, frontend typecheck/build, and Deno tests/type-check for Edge Functions.
-- Hosted synthetic SQL integration checks for independent journal approval/posting/reversal, posted-entry immutability, period close/reopen, posted-only financial statements, document finalization/audit idempotency, and tenant/role-scoped Storage RLS. These are database-level checks, not full browser/API end-to-end coverage.
+- Hosted synthetic SQL integration checks for independent journal approval/posting/reversal, posted-entry immutability, period close/reopen, posted-only financial statements with fiscal-year and prior-period earnings treatment, document finalization/audit idempotency, and tenant/role-scoped Storage RLS. These are database-level checks, not full browser/API end-to-end coverage.
 
 ## Required before a controlled pilot
 
