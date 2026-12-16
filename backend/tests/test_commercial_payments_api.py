@@ -211,14 +211,14 @@ def test_approve_commercial_payment_calls_independent_approval_rpc(monkeypatch):
 
     monkeypatch.setattr("app.main.httpx.post", fake_post)
     try:
-        response = client.post("/v1/companies/company-1/commercial-payments/payment-id/approve")
+        response = client.post("/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/approve")
     finally:
         teardown_user()
 
     assert response.status_code == 200
     assert response.json()["journal_posted"] is False
     assert captured["url"].endswith("/rpc/approve_commercial_payment")
-    assert captured["json"]["p_payment_id"] == "payment-id"
+    assert captured["json"]["p_payment_id"] == "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3"
 
 
 def test_create_payment_journal_draft_never_posts(monkeypatch):
@@ -237,7 +237,7 @@ def test_create_payment_journal_draft_never_posts(monkeypatch):
     monkeypatch.setattr("app.main.httpx.post", fake_post)
     try:
         response = client.post(
-            "/v1/companies/company-1/commercial-payments/payment-id/journal-draft"
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/journal-draft"
         )
     finally:
         teardown_user()
@@ -245,7 +245,7 @@ def test_create_payment_journal_draft_never_posts(monkeypatch):
     assert response.status_code == 200
     assert response.json()["journal_posted"] is False
     assert captured["url"].endswith("/rpc/create_commercial_payment_journal_draft")
-    assert captured["json"]["p_payment_id"] == "payment-id"
+    assert captured["json"]["p_payment_id"] == "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3"
 
 
 def test_void_payment_draft_requires_audit_reason(monkeypatch):
@@ -262,7 +262,7 @@ def test_void_payment_draft_requires_audit_reason(monkeypatch):
     monkeypatch.setattr("app.main.httpx.post", fake_post)
     try:
         response = client.post(
-            "/v1/companies/company-1/commercial-payments/payment-id/void",
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/void",
             json={"reason": "Duplicate receipt entry"},
         )
     finally:
