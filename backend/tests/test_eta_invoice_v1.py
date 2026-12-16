@@ -97,3 +97,41 @@ def test_receiver_address_rejects_issuer_branch_code():
     source["receiver"]["address"]["branchId"] = "0002"
     with pytest.raises(ValidationError, match="receiver address"):
         build_eta_invoice_v1_document(source)
+
+
+def test_business_receiver_requires_registered_identity_and_address():
+    source = source_document()
+    source["receiver"]["address"] = None
+    with pytest.raises(ValidationError, match="business receiver"):
+        build_eta_invoice_v1_document(source)
+
+
+def test_tax_type_must_be_unique_per_invoice_line():
+    source = source_document()
+    source["invoiceLines"][0]["taxableItems"].append({
+        "taxType": "T1", "amount": Decimal("1.00000"),
+        "subType": "V002", "rate": Decimal("1.00"),
+    })
+    with pytest.raises(ValidationError, match="unique within each invoice line"):
+        build_eta_invoice_v1_document(source)
+
+
+def test_tax_total_types_must_be_unique():
+    source = source_document()
+    source["taxTotals"].append({"taxType": "T1", "amount": Decimal("1.00000")})
+    with pytest.raises(ValidationError, match="unique within the invoice"):
+        build_eta_invoice_v1_document(source)
+
+
+def test_optional_invoice_payment_delivery_and_discount_fields_are_supported():
+    source = source_document()
+    source["payment"] = {"bankName": "Example Bank", "terms": "Due on receipt"}
+    source["delivery"] = {"countryOfOrigin": "EG", "grossWeight": Decimal("2.00000")}
+    source["purchaseOrderReference"] = "PO-100"
+    source["invoiceLines"][0]["discount"] = {
+        "rate": Decimal("5.00"), "amount": Decimal("5.00000")
+    }
+    result = build_eta_invoice_v1_document(source)
+    assert result["payment"]["bankName"] == "Example Bank"
+    assert result["delivery"]["countryOfOrigin"] == "EG"
+    assert result["invoiceLines"][0]["discount"]["rate"] == Decimal("5.00")
