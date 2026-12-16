@@ -575,6 +575,7 @@ export default function Dashboard({ email }: { email: string }) {
     <section className="main-area">
       <header className="topbar"><div><p className="eyebrow">لوحة التحكم</p><h1>أهلاً بك في ACCOUNTANT AI</h1></div><span className="status-pill"><i /> بيئة تطوير</span></header>
       <div className="welcome-panel"><div><p className="eyebrow light">YOUR FINANCE, IN CONTROL</p><h2>إدارة مالية أكثر وضوحاً</h2><p>ابدأ بتنظيم مؤسستك وشركاتك. ستظهر بيانات الحسابات والتقارير هنا عند إعدادها.</p></div><div className="welcome-art">A<span>AI</span></div></div>
+      <div className="development-warning" role="note"><strong>بيئة تطوير فقط</strong><span>استخدم بيانات تجريبية. لا ترفع ملفات عملاء أو مرتبات حقيقية، ولا تعتمد على التقارير الحالية لإقرارات أو قرارات مالية رسمية.</span></div>
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="section-heading"><div><h2>مؤسساتك</h2><p>اختر مساحة العمل التي تريد إدارتها</p></div><button className="outline-button" onClick={() => void load()}>↻ تحديث</button></div>
       {loading ? <div className="empty-state">جارٍ تحميل بيانات حسابك...</div> : organizations.length ? <div className="org-layout">
