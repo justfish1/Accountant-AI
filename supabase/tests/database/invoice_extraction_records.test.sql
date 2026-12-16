@@ -86,7 +86,7 @@ select throws_ok(
       set extraction_payload = '{"status":"needs_review","edited":true}'::jsonb
     where source_document_id = '30000000-0000-4000-8000-000000000061'$sql$,
   '42501',
-  'permission denied for table source_document_extractions',
+  'Invoice extraction evidence is immutable',
   'authenticated service workflow cannot rewrite historical extraction evidence'
 );
 
