@@ -16,12 +16,12 @@ values
   ('10000000-0000-4000-8000-000000000111', '00000000-0000-4000-8000-000000000112', 'approver');
 
 insert into public.companies (id, organization_id, legal_name, country_code, base_currency, fiscal_year_start_month)
-values ('20000000-0000-4000-8000-000000000111', '10000000-0000-4000-8000-000000000111', 'Synthetic Financial Statement Company', 'EG', 'EGP', 1);
+values ('20000000-0000-4000-8000-000000000111', '10000000-0000-4000-8000-000000000111', 'Synthetic Financial Statement Company', 'EG', 'EGP', 4);
 
 insert into public.accounting_periods (id, organization_id, company_id, name, starts_on, ends_on, status)
 values
-  ('50000000-0000-4000-8000-000000000111', '10000000-0000-4000-8000-000000000111', '20000000-0000-4000-8000-000000000111', 'FY2025', '2025-01-01', '2025-12-31', 'open'),
-  ('50000000-0000-4000-8000-000000000112', '10000000-0000-4000-8000-000000000111', '20000000-0000-4000-8000-000000000111', 'FY2026', '2026-01-01', '2026-12-31', 'open');
+  ('50000000-0000-4000-8000-000000000111', '10000000-0000-4000-8000-000000000111', '20000000-0000-4000-8000-000000000111', 'FY2025/26', '2025-04-01', '2026-03-31', 'open'),
+  ('50000000-0000-4000-8000-000000000112', '10000000-0000-4000-8000-000000000111', '20000000-0000-4000-8000-000000000111', 'FY2026/27', '2026-04-01', '2027-03-31', 'open');
 
 insert into public.accounts (id, organization_id, company_id, code, name, account_type)
 values
@@ -100,7 +100,7 @@ set closing_entry_id = (
     '10000000-0000-4000-8000-000000000111',
     '20000000-0000-4000-8000-000000000111',
     '50000000-0000-4000-8000-000000000111',
-    '2025-12-31',
+    '2026-03-31',
     'Prior year closing entry',
     jsonb_build_array(
       jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000112', 'debit', 50, 'credit', 0),
@@ -134,14 +134,14 @@ select * from public.create_journal_draft(
 );
 
 select is(
-  (select amount from public.get_income_statement('20000000-0000-4000-8000-000000000111', '2026-01-01', '2026-12-31')
+  (select amount from public.get_income_statement('20000000-0000-4000-8000-000000000111', '2026-04-01', '2027-03-31')
    where account_id = '60000000-0000-4000-8000-000000000112'),
   100::numeric,
   'income statement reports current-year posted revenue only'
 );
 
 select is(
-  (select amount from public.get_income_statement('20000000-0000-4000-8000-000000000111', '2026-01-01', '2026-12-31')
+  (select amount from public.get_income_statement('20000000-0000-4000-8000-000000000111', '2026-01-01', '2027-03-31')
    where account_id = '60000000-0000-4000-8000-000000000113'),
   30::numeric,
   'income statement reports current-year posted expenses only'
