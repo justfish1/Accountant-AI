@@ -110,5 +110,37 @@ export function validateInvoiceExtraction(input: unknown): Record<string, unknow
       warnings.some(value => typeof value !== "string" || value.length > 500)) {
     throw new Error("Invalid extraction warnings");
   }
-  return { ...input, document_language: language, lines, evidence, warnings, status: "needs_review" };
+
+  const evidencePaths = new Set(evidence.map(item => (item as Record<string, unknown>).field_path));
+  for (const field of ["supplier_name", "supplier_tax_id", "invoice_number", "issue_date", "due_date", "currency", "grand_total"]) {
+    if (input[field] !== undefined && input[field] !== null && !evidencePaths.has(field)) {
+      throw new Error(`Missing evidence for extracted field: ${field}`);
+    }
+  }
+  for (const [index, line] of lines.entries()) {
+    if (!evidencePaths.has(`lines.${index}.description`)) {
+      throw new Error(`Missing evidence for invoice line ${index} description`);
+    }
+  }
+
+  const normalizedWarnings = [...warnings] as string[];
+  const amount = (value: unknown) => value === undefined || value === null ? 0 : Number(value);
+  if (input.grand_total !== undefined && input.grand_total !== null) {
+    const expected = amount(input.subtotal) - amount(input.discount_total) +
+      amount(input.tax_total) + amount(input.other_charges) - amount(input.withholding_tax);
+    if (Math.abs(expected - amount(input.grand_total)) > 0.02 &&
+        !normalizedWarnings.includes("invoice_total_mismatch")) {
+      normalizedWarnings.push("invoice_total_mismatch");
+    }
+  }
+  if (lines.length > 0 && input.subtotal !== undefined && input.subtotal !== null &&
+      lines.every(line => line.net_amount !== undefined && line.net_amount !== null)) {
+    const lineTotal = lines.reduce((sum, line) => sum + amount(line.net_amount), 0);
+    if (Math.abs(lineTotal - amount(input.subtotal)) > 0.02 &&
+        !normalizedWarnings.includes("invoice_lines_subtotal_mismatch")) {
+      normalizedWarnings.push("invoice_lines_subtotal_mismatch");
+    }
+  }
+
+  return { ...input, document_language: language, lines, evidence, warnings: normalizedWarnings, status: "needs_review" };
 }
