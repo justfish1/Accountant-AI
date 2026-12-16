@@ -12,6 +12,8 @@ type JournalEntry = { id: string; entry_number: number | null; entry_date: strin
 type IncomeStatementReport = { total_revenue: string; total_expenses: string; net_income: string };
 type BalanceSheetReport = { total_assets: string; total_liabilities: string; total_equity: string; balance_difference: string };
 type JournalLineDraft = { accountId: string; debit: string; credit: string };
+type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
+type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; uploaded: boolean };
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -28,6 +30,12 @@ export default function Dashboard({ email }: { email: string }) {
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [periods, setPeriods] = useState<Period[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [documents, setDocuments] = useState<SourceDocument[]>([]);
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentCategory, setDocumentCategory] = useState("other");
+  const [documentLoading, setDocumentLoading] = useState(false);
+  const [documentInputKey, setDocumentInputKey] = useState(0);
+  const [pendingDocumentUpload, setPendingDocumentUpload] = useState<PendingDocumentUpload | null>(null);
   const [periodName, setPeriodName] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
@@ -74,12 +82,13 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function loadCompanyData(companyId: string, token: string) {
-    const [accountResult, balanceResult, periodResult, journalResult, ledgerResult] = await Promise.all([
+    const [accountResult, balanceResult, periodResult, journalResult, ledgerResult, documentResult] = await Promise.all([
       api("/v1/companies/" + companyId + "/accounts", token),
       api("/v1/companies/" + companyId + "/trial-balance", token),
       api("/v1/companies/" + companyId + "/accounting-periods", token),
       api("/v1/companies/" + companyId + "/journal-entries", token),
       api("/v1/companies/" + companyId + "/general-ledger?limit=100&offset=0", token),
+      api("/v1/companies/" + companyId + "/source-documents?limit=100", token),
     ]);
     const accountRows = (accountResult.accounts || []) as Account[];
     const periodRows = (periodResult.accounting_periods || []) as Period[];
@@ -92,6 +101,7 @@ export default function Dashboard({ email }: { email: string }) {
     setLedgerHasMore(ledgerRows.length === 100);
     setPeriods(periodRows);
     setJournalEntries(journalResult.journal_entries || []);
+    setDocuments((documentResult.source_documents || []) as SourceDocument[]);
     setSelectedPeriod(periodRows.find(p => p.status === "open")?.id || "");
     setJournalLines([
       { accountId: accountRows[0]?.id || "", debit: "0", credit: "0" },
@@ -129,6 +139,103 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setLedgerLoading(false); }
   }
 
+  function documentMediaType(file: File): string | null {
+    const allowed = ["application/pdf", "image/jpeg", "image/png"];
+    if (allowed.includes(file.type)) return file.type;
+    const extension = file.name.toLowerCase().split(".").pop();
+    if (extension === "pdf") return "application/pdf";
+    if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
+    if (extension === "png") return "image/png";
+    return null;
+  }
+
+  async function uploadSourceDocument(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCompany || !documentFile) return;
+    if (documentFile.size < 1 || documentFile.size > 15 * 1024 * 1024) {
+      setError("حجم الملف يجب أن يكون أكبر من صفر ولا يتجاوز 15 ميجابايت.");
+      return;
+    }
+    const mediaType = documentMediaType(documentFile);
+    if (!mediaType) {
+      setError("نوع الملف غير مدعوم. استخدم PDF أو JPG أو PNG.");
+      return;
+    }
+
+    setDocumentLoading(true); setError("");
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      let intent = pendingDocumentUpload;
+      if (!intent) {
+        const metadata = await api("/v1/source-documents/metadata", data.session.access_token, {
+          method: "POST",
+          body: JSON.stringify({
+            company_id: selectedCompany,
+            original_filename: documentFile.name,
+            declared_media_type: mediaType,
+            byte_size: documentFile.size,
+            category: documentCategory,
+          }),
+        });
+        intent = {
+          documentId: metadata.document.id,
+          bucket: metadata.storage_bucket,
+          path: metadata.storage_path,
+          mediaType,
+          uploaded: false,
+        };
+        setPendingDocumentUpload(intent);
+      }
+
+      if (!intent.uploaded) {
+        const { error: storageError } = await createClient().storage
+          .from(intent.bucket)
+          .upload(intent.path, documentFile, {
+            cacheControl: "3600",
+            contentType: intent.mediaType,
+            upsert: false,
+          });
+        if (storageError) {
+          const alreadyExists = storageError.statusCode === "409" ||
+            storageError.message.toLowerCase().includes("already exists");
+          if (!alreadyExists) throw new Error("تعذر رفع الملف إلى التخزين الآمن: " + storageError.message);
+        }
+        intent = { ...intent, uploaded: true };
+        setPendingDocumentUpload(intent);
+      }
+
+      const { data: verification, error: verificationError } = await createClient().functions
+        .invoke("verify-source-document", { body: { document_id: intent.documentId } });
+      if (verificationError) {
+        throw new Error("تم رفع الملف، لكن التحقق لم يكتمل. اضغط إعادة المحاولة لإكمال التحقق.");
+      }
+      if (verification?.status !== "uploaded") {
+        throw new Error("لم يكتمل التحقق من الملف. راجع حالة المستند وحاول مرة أخرى.");
+      }
+
+      setPendingDocumentUpload(null);
+      setDocumentFile(null);
+      setDocumentInputKey(value => value + 1);
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر رفع المستند والتحقق منه.");
+    } finally { setDocumentLoading(false); }
+  }
+
+  async function retryDocumentVerification(documentId: string) {
+    setDocumentLoading(true); setError("");
+    try {
+      const { data, error: verificationError } = await createClient().functions
+        .invoke("verify-source-document", { body: { document_id: documentId } });
+      if (verificationError) throw new Error("لم يكتمل التحقق. إذا لم يكن الملف قد رُفع بعد، أعد اختياره من نموذج الرفع.");
+      if (data?.status !== "uploaded") throw new Error("لم يتم اعتماد حالة المستند بعد.");
+      const { data: session } = await createClient().auth.getSession();
+      if (session.session) await loadCompanyData(selectedCompany, session.session.access_token);
+    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إعادة التحقق من المستند."); }
+    finally { setDocumentLoading(false); }
+  }
+
   async function loadMembers(orgId: string, token: string) {
     setMembersLoading(true); setMembersError("");
     try {
@@ -147,7 +254,7 @@ export default function Dashboard({ email }: { email: string }) {
     const active = rows.some(c => c.id === selectedCompany) ? selectedCompany : rows[0]?.id || "";
     setSelectedCompany(active);
     if (active) await loadCompanyData(active, token);
-    else { setAccounts([]); setTrialBalance([]); }
+    else { setAccounts([]); setTrialBalance([]); setGeneralLedger([]); setDocuments([]); }
   }
 
   async function load() {
@@ -424,6 +531,7 @@ export default function Dashboard({ email }: { email: string }) {
       <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
       <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
+      <a className="nav-item" href="#documents">▣ <span>المستندات</span></a>
       <a className="nav-item" href="#reports">▥ <span>التقارير المالية</span></a>
       <div className="sidebar-bottom"><div className="user-dot">{email.slice(0, 1).toUpperCase() || "U"}</div><div className="user-info"><strong>{email || "حساب المستخدم"}</strong><small>مستخدم موثّق</small></div><button onClick={signOut} className="signout">خروج</button></div>
     </aside>
@@ -494,6 +602,38 @@ export default function Dashboard({ email }: { email: string }) {
             </div>)}
           </div> : <div className="mini-empty">لا توجد حركات مرحلة للحسابات المحددة.</div>}
           {ledgerHasMore && <button type="button" className="outline-button" disabled={ledgerLoading} onClick={() => void loadMoreGeneralLedger()}>{ledgerLoading ? "جارٍ التحميل..." : "تحميل 100 حركة إضافية"}</button>}
+        </div>
+      </section>}
+      {!loading && selectedCompany && <section id="documents" className="accounting-workspace">
+        <div className="section-heading"><div><h2>المستندات والمرفقات</h2><p>رفع ملفات الشركة إلى مساحة تخزين خاصة مع التحقق من النوع والحجم والبصمة الرقمية</p></div><span className="count">{documents.length} مستند</span></div>
+        <div className="accounting-grid">
+          {canManageAccounting && <form className="company-panel account-create" onSubmit={uploadSourceDocument}>
+            <h3>رفع مستند جديد</h3>
+            <label>الملف
+              <input key={documentInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e => { setDocumentFile(e.target.files?.[0] || null); setPendingDocumentUpload(null); }} required={!pendingDocumentUpload} />
+            </label>
+            <label>تصنيف المستند
+              <select value={documentCategory} disabled={Boolean(pendingDocumentUpload)} onChange={e => setDocumentCategory(e.target.value)}>
+                <option value="invoice">فاتورة</option><option value="receipt">إيصال</option><option value="bank_statement">كشف حساب بنكي</option><option value="payroll_support">مستندات مرتبات</option><option value="contract">عقد</option><option value="other">أخرى</option>
+              </select>
+            </label>
+            {pendingDocumentUpload && <p className="field-hint">تم إنشاء سجل المستند. اضغط إعادة المحاولة لإكمال الرفع أو التحقق.</p>}
+            <button className="primary-button" disabled={documentLoading || (!documentFile && !pendingDocumentUpload)}>{documentLoading ? "جارٍ الرفع والتحقق..." : pendingDocumentUpload ? "إعادة المحاولة" : "رفع المستند"}</button>
+            <p className="field-hint">الحد الأقصى 15 ميجابايت. التحقق الحالي يفحص التوقيع والحجم والبصمة؛ لا يشمل فحص الفيروسات أو استخراج النصوص OCR.</p>
+          </form>}
+          <div className="company-panel">
+            <div className="section-heading compact"><div><h3>سجل المستندات</h3><p>الملفات لا تصبح قابلة للقراءة قبل اجتياز التحقق</p></div></div>
+            {documents.length ? <div className="account-table">
+              <div className="account-table-head"><span>المستند</span><span>التصنيف والحجم</span><span>الحالة</span></div>
+              {documents.map(document => <div className="account-table-row" key={document.id}>
+                <strong>{document.original_filename}<small>{new Date(document.created_at).toLocaleDateString("ar-EG")}</small></strong>
+                <span>{document.category === "invoice" ? "فاتورة" : document.category === "receipt" ? "إيصال" : document.category === "bank_statement" ? "كشف حساب" : document.category === "payroll_support" ? "مرتبات" : document.category === "contract" ? "عقد" : "أخرى"}<small>{(document.byte_size / (1024 * 1024)).toFixed(2)} ميجابايت</small></span>
+                <small>{document.status === "pending_upload" ? "بانتظار التحقق" : document.status === "uploaded" ? "تم التحقق من الملف" : document.status === "quarantined" ? "معزول" : document.status === "rejected" ? "مرفوض" : document.status === "processing" ? "قيد المعالجة" : document.status === "processed" ? "تمت المعالجة" : "مؤرشف"}
+                  {document.status === "pending_upload" && document.uploaded_by === currentUserId && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void retryDocumentVerification(document.id)}>إعادة التحقق</button>}
+                </small>
+              </div>)}
+            </div> : <div className="mini-empty">لا توجد مستندات مسجلة لهذه الشركة بعد.</div>}
+          </div>
         </div>
       </section>}
       {!loading && selectedCompany && <section id="journals" className="accounting-workspace">
