@@ -169,6 +169,12 @@ class SetBusinessPartnerControlAccountsRequest(BaseModel):
     payable_account_id: UUID | None = None
 
 
+class VoidCommercialInvoiceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class JournalLineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -633,6 +639,42 @@ def set_business_partner_control_accounts(
     if not isinstance(rows, list) or len(rows) != 1:
         raise HTTPException(status_code=502, detail="Control-account save could not be confirmed")
     return {"business_partner": rows[0]}
+
+
+@app.post(
+    "/v1/companies/{company_id}/commercial-invoices/{invoice_id}/void",
+    tags=["commercial invoices"],
+)
+def void_commercial_invoice_draft(
+    company_id: str,
+    invoice_id: UUID,
+    payload: VoidCommercialInvoiceRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Void an unapproved invoice draft with a mandatory audited reason."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/void_commercial_invoice_draft",
+            json={"p_company_id": company_id, "p_invoice_id": str(invoice_id), "p_reason": payload.reason.strip()},
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice void service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Invoice void permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Invoice void was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to void commercial invoice")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice void response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invoice void could not be confirmed")
+    return {"commercial_invoice": rows[0], "journal_created": False, "journal_posted": False}
 
 
 @app.post(
