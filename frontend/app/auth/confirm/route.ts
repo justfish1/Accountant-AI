@@ -10,9 +10,7 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
     if (!error) {
       const destination = type === "recovery" ? "/reset-password" : "/dashboard";
-      const requestedNext = request.nextUrl.searchParams.get("next");
-      const safeNext = requestedNext === "/reset-password" ? requestedNext : destination;
-      return NextResponse.redirect(new URL(safeNext, request.url));
+      return NextResponse.redirect(new URL(destination, request.url));
     }
   }
   return NextResponse.redirect(new URL("/login?error=confirmation", request.url));
