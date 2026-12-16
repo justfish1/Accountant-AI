@@ -57,7 +57,7 @@ begin
   ), current_earnings as (
     select coalesce(sum(
       case when a.account_type='revenue' then l.credit-l.debit
-        when a.account_type='expense' then l.debit-l.credit else 0 end
+        when a.account_type='expense' then -(l.debit-l.credit) else 0 end
     ),0)::numeric as amount
     from public.accounts a
     join public.journal_entry_lines l
