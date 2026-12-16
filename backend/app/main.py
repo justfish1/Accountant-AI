@@ -162,6 +162,24 @@ class CreateCommercialInvoiceDraftRequest(BaseModel):
         return self
 
 
+class CommercialInvoiceLineTaxInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    line_id: UUID
+    tax_code_id: UUID
+
+
+class ApplyCommercialInvoiceTaxRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lines: list[CommercialInvoiceLineTaxInput] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_unique_invoice_lines(self):
+        line_ids = [line.line_id for line in self.lines]
+        if len(line_ids) != len(set(line_ids)):
+            raise ValueError("Each invoice line must have exactly one tax mapping")
+        return self
+
+
 class SetBusinessPartnerControlAccountsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -788,7 +806,7 @@ def list_commercial_invoices(
     """List draft sales invoices and purchase bills visible through caller RLS."""
     settings = get_settings()
     params = {
-        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,approved_by,approved_at,journal_entry_id,created_at,commercial_invoice_lines(id,account_id,description,quantity,unit_price,line_total)",
+        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,subtotal_amount,tax_total_amount,total_amount,tax_calculated_at,created_by,approved_by,approved_at,journal_entry_id,created_at,commercial_invoice_lines(id,line_number,account_id,description,quantity,unit_price,line_total,tax_code_id,tax_code_snapshot,tax_category_snapshot,tax_rate_percent,tax_amount,tax_account_id)",
         "company_id": f"eq.{company_id}",
         "order": "document_date.desc,created_at.desc",
         "limit": str(limit),
@@ -2999,6 +3017,49 @@ def set_company_tax_code(
     if not isinstance(rows, list) or len(rows) != 1:
         raise HTTPException(status_code=502, detail="Tax code save could not be confirmed")
     return {"tax_code": rows[0], "rates_are_company_configured": True}
+
+
+@app.post(
+    "/v1/companies/{company_id}/commercial-invoices/{invoice_id}/tax",
+    tags=["commercial invoices"],
+)
+def apply_commercial_invoice_tax(
+    company_id: str,
+    invoice_id: UUID,
+    payload: ApplyCommercialInvoiceTaxRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Apply effective-dated company tax codes to every draft invoice line."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/apply_commercial_invoice_tax",
+            json={
+                "p_company_id": company_id,
+                "p_invoice_id": str(invoice_id),
+                "p_line_tax": [
+                    {"line_id": str(line.line_id), "tax_code_id": str(line.tax_code_id)}
+                    for line in payload.lines
+                ],
+            },
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice tax calculation service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Invoice tax calculation permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Invoice tax calculation was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to calculate invoice tax")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice tax calculation response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invoice tax calculation could not be confirmed")
+    return {"tax_calculation": rows[0], "journal_created": False, "journal_posted": False}
 
 
 @app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
