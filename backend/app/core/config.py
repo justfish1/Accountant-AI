@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import AnyHttpUrl, Field
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +10,15 @@ class Settings(BaseSettings):
     supabase_url: AnyHttpUrl | None = None
     supabase_publishable_key: str | None = Field(default=None, min_length=1)
     frontend_origins: str = "http://localhost:3000"
+
+    # External AI remains disabled unless an operator explicitly configures
+    # the provider and approves data processing for the selected service.
+    ai_enabled: bool = False
+    ai_data_processing_approved: bool = False
+    ai_base_url: AnyHttpUrl | None = None
+    ai_api_key: SecretStr | None = None
+    ai_model: str | None = Field(default=None, min_length=1, max_length=160)
+    ai_timeout_seconds: int = Field(default=25, ge=5, le=60)
 
 
 @lru_cache
