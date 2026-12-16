@@ -16,7 +16,8 @@ create table if not exists public.source_document_extractions (
     check (jsonb_typeof(extraction_payload) = 'object')
     check (extraction_payload ->> 'status' = 'needs_review')
     check (
-      jsonb_typeof(extraction_payload -> 'confidence') = 'number'
+      extraction_payload ? 'confidence'
+      and jsonb_typeof(extraction_payload -> 'confidence') = 'number'
       and (extraction_payload ->> 'confidence')::numeric = confidence
     )
     check (pg_column_size(extraction_payload) <= 2097152),
