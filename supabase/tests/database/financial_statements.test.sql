@@ -1,6 +1,6 @@
 begin;
 
-select plan(7);
+select plan(8);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -32,8 +32,7 @@ values
 
 create temporary table financial_statement_test_ids (
   current_entry_id uuid,
-  prior_entry_id uuid,
-  closing_entry_id uuid
+  prior_entry_id uuid
 );
 grant select, insert, update on financial_statement_test_ids to authenticated;
 
@@ -94,32 +93,6 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000111","role":"authenticated"}', true);
 select public.post_journal_entry('20000000-0000-4000-8000-000000000111', (select prior_entry_id from financial_statement_test_ids));
 
-update financial_statement_test_ids
-set closing_entry_id = (
-  select entry_id from public.create_journal_draft(
-    '10000000-0000-4000-8000-000000000111',
-    '20000000-0000-4000-8000-000000000111',
-    '50000000-0000-4000-8000-000000000111',
-    '2026-03-31',
-    'Prior year closing entry',
-    jsonb_build_array(
-      jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000112', 'debit', 50, 'credit', 0),
-      jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000113', 'debit', 0, 'credit', 20),
-      jsonb_build_object('account_id', '60000000-0000-4000-8000-000000000114', 'debit', 0, 'credit', 30)
-    )
-  )
-);
-
-select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000112', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000112","role":"authenticated"}', true);
-select public.approve_journal_entry('20000000-0000-4000-8000-000000000111', (select closing_entry_id from financial_statement_test_ids));
-
-select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000111', true);
-select set_config('request.jwt.claim.role', 'authenticated', true);
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000111","role":"authenticated"}', true);
-select public.post_journal_entry('20000000-0000-4000-8000-000000000111', (select closing_entry_id from financial_statement_test_ids));
-
 -- An unposted current-year draft must not affect any posted-only report.
 select * from public.create_journal_draft(
   '10000000-0000-4000-8000-000000000111',
@@ -162,6 +135,13 @@ select is(
 );
 
 select is(
+  (select amount from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2027-03-31')
+   where account_code = 'PRIOR_PERIOD_EARNINGS'),
+  30::numeric,
+  'unclosed prior-period earnings are included in equity without contaminating current earnings'
+);
+
+select is(
   (select sum(amount) from public.get_balance_sheet('20000000-0000-4000-8000-000000000111', '2027-03-31')
    where account_type in ('liability','equity')),
   100::numeric,
@@ -171,14 +151,14 @@ select is(
 select is(
   (select sum(total_debit) from public.trial_balance
    where company_id = '20000000-0000-4000-8000-000000000111'),
-  200::numeric,
+  150::numeric,
   'trial balance includes posted debit totals only'
 );
 
 select is(
   (select sum(total_credit) from public.trial_balance
    where company_id = '20000000-0000-4000-8000-000000000111'),
-  200::numeric,
+  150::numeric,
   'trial balance includes posted credit totals only'
 );
 
