@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator\n\nfrom app.integrations.eta.schema_validation import validate_eta_document
 
 
 class EtaStrictModel(BaseModel):
@@ -197,3 +197,25 @@ def build_eta_invoice_v1_document(source: dict) -> dict:
     """
     document = EtaInvoiceV1Document.model_validate(source)
     return document.model_dump(mode="python", by_alias=True, exclude_none=True)
+
+
+
+class EtaInvoiceSchemaValidationError(ValueError):
+    """Raised when a typed ETA invoice fails the authority-provided JSON Schema."""
+
+    def __init__(self, errors: list[dict]):
+        self.errors = errors
+        super().__init__(f"ETA invoice does not match the active document schema ({len(errors)} errors)")
+
+
+def build_and_validate_eta_invoice_v1_document(source: dict, encoded_schema: str) -> dict:
+    """Build a typed invoice and validate it against the active ETA JSON Schema.
+
+    The schema must be fetched from the ETA document-type version endpoint and
+    persisted/selected by the caller. No network calls occur in this function.
+    """
+    document = build_eta_invoice_v1_document(source)
+    errors = validate_eta_document(document, encoded_schema)
+    if errors:
+        raise EtaInvoiceSchemaValidationError(errors)
+    return document
