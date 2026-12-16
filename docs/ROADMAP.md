@@ -84,7 +84,7 @@
 - [x] Ordered timestamped Supabase migrations and clean-room migration CI; a clean-room rebuild and all 58 pgTAP assertions passed on revision `e0f1368`, including document finalization, journal lifecycle/immutability, period controls, tenant/Storage security, and fiscal-year financial statements.
 - [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
 - [x] Live RLS policy inventory and security-advisor review.
-- [x] GitHub CodeQL analysis for Python and TypeScript plus weekly Dependabot updates configured; first scan results are pending.
+- [x] GitHub CodeQL analysis for Python and TypeScript plus weekly Dependabot updates configured; initial CodeQL runs succeeded, and dependency PRs require human review before merging.
 - [x] Ordered Supabase CLI migrations and clean-room database reset workflow.
 - [x] pgTAP security baseline tests for RLS, grants, document storage, and service-role-only finalization.
 - [x] Hosted synthetic-identity tests for tenant isolation, reserved-path Storage upload, verified-only reads, payroll restrictions, and cross-tenant denial; full browser/API matrix remains pending.
