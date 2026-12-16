@@ -40,6 +40,7 @@ select throws_ok(
     60
   )$$,
   '42501',
+  'Payroll document access denied',
   'auditors cannot obtain payroll-support document download links'
 );
 
@@ -59,6 +60,7 @@ select throws_ok(
     61
   )$$,
   '22023',
+  'Invalid download request',
   'signed download links cannot exceed 60 seconds'
 );
 
