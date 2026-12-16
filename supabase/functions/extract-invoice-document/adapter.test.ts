@@ -10,6 +10,9 @@ Deno.test("adapter URL must match the explicitly approved HTTPS host", () => {
   assertThrows(() => validateAdapterUrl("http://ocr.example.com/v1", "ocr.example.com"));
   assertThrows(() => validateAdapterUrl("https://user:pass@ocr.example.com/v1", "ocr.example.com"));
   assertThrows(() => validateAdapterUrl("https://ocr.example.com:8443/v1", "ocr.example.com"));
+  assertThrows(() => validateAdapterUrl("https://127.0.0.1/v1", "127.0.0.1"));
+  assertThrows(() => validateAdapterUrl("https://localhost/v1", "localhost"));
+  assertThrows(() => validateAdapterUrl("https://ocr.internal/v1", "ocr.internal"));
 });
 
 Deno.test("adapter JSON response is bounded even without content-length", async () => {
