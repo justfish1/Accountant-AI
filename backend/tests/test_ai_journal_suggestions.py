@@ -55,6 +55,15 @@ def test_journal_proposal_returns_needs_input_when_evidence_is_insufficient():
     assert result["execution_performed"] is False
 
 
+def test_journal_proposal_rejects_evidence_not_present_in_source_text():
+    with pytest.raises(JournalProposalValidationError):
+        validate_journal_proposal(
+            BALANCED_PROPOSAL,
+            ACCOUNTS,
+            source_text="Only the amount 125.50 EGP appears in this synthetic source.",
+        )
+
+
 def test_journal_proposal_rejects_unbalanced_amounts():
     proposal = {**BALANCED_PROPOSAL, "lines": [
         BALANCED_PROPOSAL["lines"][0],
@@ -138,7 +147,7 @@ def test_ai_journal_proposal_route_stays_disabled_without_operator_approval(monk
     try:
         response = client.post(
             "/v1/companies/company-1/ai/journal-proposal",
-            json={"source_text": "Synthetic cash sale for 125.50 EGP", "locale": "en-US"},
+            json={"source_text": "Synthetic cash received; sale amount 125.50 EGP", "locale": "en-US"},
         )
     finally:
         app.dependency_overrides.clear()
