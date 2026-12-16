@@ -37,3 +37,14 @@ Deno.test("requires evidence excerpts for extracted claims", () => {
     evidence: [{ field_path: "invoice_number", excerpt: "   " }],
   }));
 });
+
+Deno.test("rejects non-finite line confidence and tax rates", () => {
+  assertThrows(() => validateInvoiceExtraction({
+    confidence: 0.9,
+    lines: [{ description: "Item", confidence: Number.NaN }],
+  }));
+  assertThrows(() => validateInvoiceExtraction({
+    confidence: 0.9,
+    lines: [{ description: "Item", confidence: 0.9, tax_rate_percent: Number.POSITIVE_INFINITY }],
+  }));
+});
