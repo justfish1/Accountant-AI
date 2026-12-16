@@ -62,8 +62,8 @@ create table public.bank_reconciliation_matches (
   journal_entry_line_id uuid not null,
   matched_by uuid not null references auth.users(id) on delete restrict,
   matched_at timestamptz not null default now(),
-  unique(company_id,statement_line_id),
-  unique(company_id,journal_entry_line_id),
+  voided_by uuid references auth.users(id) on delete restrict,
+  voided_at timestamptz,
   foreign key (organization_id,company_id)
     references public.companies(organization_id,id) on delete restrict,
   foreign key (company_id,statement_id)
@@ -73,6 +73,10 @@ create table public.bank_reconciliation_matches (
   foreign key (company_id,journal_entry_line_id)
     references public.journal_entry_lines(company_id,id) on delete restrict
 );
+create unique index bank_reconciliation_match_statement_line_active_uidx
+  on public.bank_reconciliation_matches(company_id,statement_line_id) where voided_at is null;
+create unique index bank_reconciliation_match_journal_line_active_uidx
+  on public.bank_reconciliation_matches(company_id,journal_entry_line_id) where voided_at is null;
 create index bank_reconciliation_matches_statement_idx
   on public.bank_reconciliation_matches(company_id,statement_id);
 
@@ -222,7 +226,7 @@ begin
     raise exception using errcode='22023',message='Bank statement amount must exactly equal the signed posted ledger amount';
   end if;
   if exists(select 1 from public.bank_reconciliation_matches m
-    where m.company_id=p_company_id and (m.statement_line_id=p_statement_line_id
+    where m.company_id=p_company_id and m.voided_at is null and (m.statement_line_id=p_statement_line_id
       or m.journal_entry_line_id=p_journal_entry_line_id)) then
     raise exception using errcode='23505',message='Statement line or journal line is already matched';
   end if;
@@ -308,7 +312,8 @@ begin
   update public.bank_reconciliation_statements s set status='voided',voided_by=v_actor,
     voided_at=pg_catalog.now(),void_reason=btrim(p_reason)
   where s.id=p_statement_id and s.company_id=p_company_id and s.status='draft';
-  delete from public.bank_reconciliation_matches m where m.statement_id=p_statement_id and m.company_id=p_company_id;
+  update public.bank_reconciliation_matches m set voided_by=v_actor,voided_at=pg_catalog.now()
+    where m.statement_id=p_statement_id and m.company_id=p_company_id and m.voided_at is null;
   insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
   values(v_org,p_company_id,v_actor,'bank_reconciliation.statement_voided',
     'bank_reconciliation_statement',p_statement_id,pg_catalog.jsonb_build_object('reason',btrim(p_reason)));
