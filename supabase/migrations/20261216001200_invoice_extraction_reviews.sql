@@ -115,6 +115,10 @@ begin
   if new.outcome = 'rejected' and new.reviewed_payload is distinct from v_extraction_payload then
     raise exception using errcode = '23514', message = 'Rejected review must preserve the original extraction payload';
   end if;
+  if new.outcome in ('corrected', 'rejected') and
+     nullif(pg_catalog.btrim(new.reviewer_notes), '') is null then
+    raise exception using errcode = '23514', message = 'Correction or rejection requires reviewer notes';
+  end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(new.extraction_id::text, 0)
