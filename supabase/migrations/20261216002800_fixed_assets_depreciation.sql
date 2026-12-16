@@ -142,6 +142,10 @@ begin
  if v_journal_status is distinct from 'posted' then
   raise exception using errcode='22023',message='Fixed asset requires an existing posted acquisition journal';
  end if;
+ if exists(select 1 from public.journal_entries r where r.company_id=p_company_id
+   and r.reversal_of_entry_id=p_acquisition_journal_entry_id) then
+  raise exception using errcode='55000',message='A reversed journal cannot support a fixed asset registration';
+ end if;
  select coalesce(sum(jl.debit-jl.credit),0) into v_supported
  from public.journal_entry_lines jl
  where jl.company_id=p_company_id and jl.journal_entry_id=p_acquisition_journal_entry_id
@@ -304,3 +308,27 @@ language sql security invoker set search_path=''
 as $function$ select * from private.post_fixed_asset_depreciation_run($1,$2); $function$;
 revoke all on function public.post_fixed_asset_depreciation_run(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.post_fixed_asset_depreciation_run(uuid,uuid) to authenticated;
+
+
+-- A posted acquisition or depreciation journal cannot be reversed without a matching
+-- fixed-asset disposal/correction workflow; block reversal creation at the table boundary.
+create or replace function private.prevent_fixed_asset_linked_journal_reversal()
+returns trigger language plpgsql security definer set search_path=''
+as $function$
+begin
+ if new.reversal_of_entry_id is not null and (
+   exists(select 1 from public.fixed_assets f
+     where f.company_id=new.company_id and f.acquisition_journal_entry_id=new.reversal_of_entry_id)
+   or exists(select 1 from public.fixed_asset_depreciation_runs r
+     where r.company_id=new.company_id and r.journal_entry_id=new.reversal_of_entry_id)
+ ) then
+  raise exception using errcode='55000',message='Journal is linked to the fixed-asset subledger; use a controlled disposal or correction workflow';
+ end if;
+ return new;
+end;
+$function$;
+revoke all on function private.prevent_fixed_asset_linked_journal_reversal() from public,anon,authenticated;
+drop trigger if exists prevent_fixed_asset_linked_journal_reversal on public.journal_entries;
+create trigger prevent_fixed_asset_linked_journal_reversal
+before insert or update on public.journal_entries
+for each row execute function private.prevent_fixed_asset_linked_journal_reversal();
