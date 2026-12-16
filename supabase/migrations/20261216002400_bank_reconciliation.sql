@@ -208,7 +208,11 @@ begin
   select l.organization_id,l.statement_id,s.bank_account_id,l.signed_amount into v_org,v_statement,v_account,v_amount
   from public.bank_reconciliation_lines l join public.bank_reconciliation_statements s
     on s.id=l.statement_id and s.company_id=l.company_id
-  where l.id=p_statement_line_id and l.company_id=p_company_id and s.status='draft' for update of l,s;
+  join public.accounts a on a.id=s.bank_account_id and a.company_id=s.company_id
+    and a.organization_id=s.organization_id
+  where l.id=p_statement_line_id and l.company_id=p_company_id and s.status='draft'
+    and a.account_type='asset' and a.is_active and a.is_cash_bank
+  for update of l,s,a;
   if v_org is null then raise exception using errcode='22023',message='Unmatched draft statement line not found'; end if;
   if not exists(select 1 from public.organization_members m where m.organization_id=v_org
     and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
@@ -264,6 +268,11 @@ begin
     and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
     raise exception using errcode='42501',message='Accounting permission required';
   end if;
+  perform 1 from public.bank_reconciliation_statements s join public.accounts a
+    on a.id=s.bank_account_id and a.company_id=s.company_id
+  where s.id=p_statement_id and s.company_id=p_company_id and a.account_type='asset'
+    and a.is_active and a.is_cash_bank for update of a;
+  if not found then raise exception using errcode='22023',message='Bank account must remain an active cash/bank asset'; end if;
   select count(*),count(m.id),coalesce(sum(l.signed_amount),0) into v_count,v_matched,v_sum
   from public.bank_reconciliation_lines l left join public.bank_reconciliation_matches m
     on m.statement_line_id=l.id and m.company_id=l.company_id
