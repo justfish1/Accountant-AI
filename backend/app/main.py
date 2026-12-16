@@ -258,6 +258,42 @@ class SetCashBankAccountRequest(BaseModel):
 
 
 
+class CreateFixedAssetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    asset_number: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    acquisition_date: date
+    placed_in_service_date: date
+    acquisition_cost: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    residual_value: Decimal = Field(default=Decimal("0"), ge=0, max_digits=20, decimal_places=4)
+    useful_life_months: int = Field(ge=1, le=600)
+    asset_account_id: UUID
+    accumulated_depreciation_account_id: UUID
+    depreciation_expense_account_id: UUID
+    acquisition_journal_entry_id: UUID
+
+    @model_validator(mode="after")
+    def validate_asset_dates_and_values(self):
+        if self.placed_in_service_date < self.acquisition_date:
+            raise ValueError("Placed-in-service date cannot precede acquisition date")
+        if self.residual_value >= self.acquisition_cost:
+            raise ValueError("Residual value must be less than acquisition cost")
+        if self.asset_account_id == self.accumulated_depreciation_account_id:
+            raise ValueError("Asset and accumulated depreciation accounts must differ")
+        return self
+
+
+class CreateFixedAssetDepreciationRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    month_start: date
+
+    @model_validator(mode="after")
+    def validate_month_start(self):
+        if self.month_start.day != 1:
+            raise ValueError("Depreciation month must start on the first day")
+        return self
+
+
 class FinancialBudgetLineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     account_id: UUID
@@ -2797,6 +2833,79 @@ def list_invoice_extractions(
     }
 
 
+@app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
+def list_fixed_assets(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/fixed_asset_balances",
+            params={"select": "asset_id,asset_number,name,acquisition_date,placed_in_service_date,acquisition_cost,residual_value,useful_life_months,depreciation_method,asset_status,accumulated_depreciation,net_book_value,remaining_depreciable_base,asset_account_id,accumulated_depreciation_account_id,depreciation_expense_account_id",
+                    "company_id": f"eq.{company_id}", "order": "asset_number.asc", "limit": "1000"},
+            headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Fixed asset service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve fixed assets")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid fixed asset response")
+    return {"fixed_assets": rows}
+
+
+@app.get("/v1/companies/{company_id}/fixed-asset-depreciation-runs", tags=["fixed assets"])
+def list_fixed_asset_depreciation_runs(company_id: str, limit: int = Query(default=100, ge=1, le=300), user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/fixed_asset_depreciation_runs",
+            params={"select": "id,month_start,status,journal_entry_id,created_at,posted_at,journal_entries(status),fixed_asset_depreciation_lines(id,asset_id,depreciation_amount)",
+                    "company_id": f"eq.{company_id}", "order": "month_start.desc,created_at.desc", "limit": str(limit)},
+            headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Fixed asset depreciation service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve depreciation runs")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid depreciation run response")
+    return {"depreciation_runs": rows, "limit": limit}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/fixed-assets", tags=["fixed assets"], status_code=201)
+def create_fixed_asset(organization_id: str, company_id: str, payload: CreateFixedAssetRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "create_fixed_asset", {
+        "p_organization_id": organization_id, "p_company_id": company_id,
+        "p_asset_number": payload.asset_number.strip(), "p_name": payload.name.strip(),
+        "p_acquisition_date": payload.acquisition_date.isoformat(),
+        "p_placed_in_service_date": payload.placed_in_service_date.isoformat(),
+        "p_acquisition_cost": str(payload.acquisition_cost), "p_residual_value": str(payload.residual_value),
+        "p_useful_life_months": payload.useful_life_months,
+        "p_asset_account_id": str(payload.asset_account_id),
+        "p_accumulated_depreciation_account_id": str(payload.accumulated_depreciation_account_id),
+        "p_depreciation_expense_account_id": str(payload.depreciation_expense_account_id),
+        "p_acquisition_journal_entry_id": str(payload.acquisition_journal_entry_id),
+    }, "Unable to register fixed asset")
+    return {"fixed_asset": rows[0]}
+
+
+@app.post("/v1/companies/{company_id}/fixed-asset-depreciation-runs", tags=["fixed assets"], status_code=201)
+def create_fixed_asset_depreciation_run(company_id: str, payload: CreateFixedAssetDepreciationRunRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "create_fixed_asset_depreciation_run", {
+        "p_company_id": company_id, "p_month_start": payload.month_start.isoformat(),
+    }, "Unable to create depreciation run")
+    return {"depreciation_run": rows[0], "journal_posted": False, "asset_balances_updated": False}
+
+
+@app.post("/v1/companies/{company_id}/fixed-asset-depreciation-runs/{run_id}/post", tags=["fixed assets"])
+def post_fixed_asset_depreciation_run(company_id: str, run_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "post_fixed_asset_depreciation_run", {
+        "p_company_id": company_id, "p_run_id": str(run_id),
+    }, "Unable to post depreciation run")
+    return {"depreciation_run": rows[0], "journal_required": True, "journal_posted": True, "asset_balances_updated": True}
+
+
 @app.get("/v1/companies/{company_id}/budgets", tags=["budgets"])
 def list_financial_budgets(company_id: str, limit: int = Query(default=100, ge=1, le=300), user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
@@ -2951,6 +3060,30 @@ def list_inventory_on_hand(company_id: str, user: dict = Depends(get_current_use
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid inventory balance response")
     return {"inventory_on_hand": rows}
+
+
+def _fixed_asset_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=20.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Fixed asset service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Fixed asset permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Fixed asset request was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail=failure_detail)
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid fixed asset service response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Fixed asset operation could not be confirmed")
+    return rows
 
 
 def _financial_budget_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
