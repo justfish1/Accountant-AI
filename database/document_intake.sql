@@ -336,6 +336,16 @@ begin
     raise exception using errcode = '42501', message = 'Document uploader mismatch';
   end if;
 
+  if not exists (
+    select 1
+    from public.organization_members m
+    where m.organization_id = v_organization_id
+      and m.user_id = p_actor_user_id
+      and m.role in ('owner', 'admin', 'accountant')
+  ) then
+    raise exception using errcode = '42501', message = 'Current accounting membership required';
+  end if;
+
   if v_current_status <> 'pending_upload' then
     return query select p_document_id, v_current_status;
     return;
