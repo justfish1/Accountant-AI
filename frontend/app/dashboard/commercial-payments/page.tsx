@@ -7,7 +7,7 @@ type Organization = { organization_id: string; organizations?: { name?: string }
 type Company = { id: string; legal_name: string; base_currency: string };
 type Partner = { id: string; partner_code: string; partner_type: "customer" | "supplier" | "both"; legal_name: string; currency: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean; is_cash_bank?: boolean };
-type Balance = { invoice_id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; total_amount: string; settled_amount: string; outstanding_amount: string; days_past_due: number };
+type Balance = { invoice_id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; total_amount: string; settled_amount: string; outstanding_amount: string; reserved_amount: string; available_to_allocate: string; days_past_due: number };
 type Allocation = { invoice_id: string; amount: string };
 type Payment = { id: string; partner_id: string; payment_type: "customer_receipt" | "supplier_payment"; payment_number: string; payment_date: string; currency: string; amount: string; status: string; journal_entry_id: string | null; commercial_payment_allocations?: { invoice_id: string; amount: string }[] };
 
@@ -213,7 +213,7 @@ export default function CommercialPaymentsPage() {
           <div className="bp-wide">
             <div className="bp-list-head"><div><h3>توزيع المبلغ على الفواتير</h3><p>المتاح فقط الفواتير ذات القيود المرحلة وبنفس العميل والعملة.</p></div><button type="button" className="bp-submit" disabled={allocations.length >= 100} onClick={() => setAllocations([...allocations, { invoice_id: "", amount: "" }])}>إضافة فاتورة</button></div>
             {allocations.map((allocation, index) => <div className="bp-form" key={index}>
-              <label>الفاتورة<select required value={allocation.invoice_id} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, invoice_id: e.target.value } : a))}><option value="">اختر فاتورة مفتوحة</option>{eligibleInvoices.map(b => <option key={b.invoice_id} value={b.invoice_id}>{b.document_number} · متبقي {money(b.outstanding_amount,b.currency)}</option>)}</select></label>
+              <label>الفاتورة<select required value={allocation.invoice_id} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, invoice_id: e.target.value } : a))}><option value="">اختر فاتورة مفتوحة</option>{eligibleInvoices.map(b => <option key={b.invoice_id} value={b.invoice_id}>{b.document_number} · متاح للتوزيع {money(b.available_to_allocate,b.currency)}</option>)}</select></label>
               <label>المبلغ المخصص<input required type="number" min="0.0001" step="0.0001" value={allocation.amount} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, amount: e.target.value } : a))} /></label>
               <button type="button" className="bp-remove" disabled={allocations.length === 1} onClick={() => setAllocations(allocations.filter((_, i) => i !== index))}>حذف التوزيع</button>
             </div>)}
@@ -225,7 +225,7 @@ export default function CommercialPaymentsPage() {
       </section>
       <section className="bp-panel">
         <h2>أرصدة الفواتير المفتوحة</h2>
-        {!eligibleInvoices.length ? <p className="bp-empty">اختر عميلًا أو موردًا لعرض فواتيره المفتوحة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الاستحقاق</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي</th><th>تأخير بالأيام</th></tr></thead><tbody>{eligibleInvoices.map(b => <tr key={b.invoice_id}><td>{b.document_number}</td><td>{b.document_date}</td><td>{b.due_date || "—"}</td><td>{money(b.total_amount,b.currency)}</td><td>{money(b.settled_amount,b.currency)}</td><td>{money(b.outstanding_amount,b.currency)}</td><td>{b.days_past_due}</td></tr>)}</tbody></table></div>}
+        {!eligibleInvoices.length ? <p className="bp-empty">اختر عميلًا أو موردًا لعرض فواتيره المفتوحة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الاستحقاق</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي محاسبيًا</th><th>محجوز بمسودات</th><th>متاح للتوزيع</th><th>تأخير بالأيام</th></tr></thead><tbody>{eligibleInvoices.map(b => <tr key={b.invoice_id}><td>{b.document_number}</td><td>{b.document_date}</td><td>{b.due_date || "—"}</td><td>{money(b.total_amount,b.currency)}</td><td>{money(b.settled_amount,b.currency)}</td><td>{money(b.outstanding_amount,b.currency)}</td><td>{money(b.reserved_amount,b.currency)}</td><td>{money(b.available_to_allocate,b.currency)}</td><td>{b.days_past_due}</td></tr>)}</tbody></table></div>}
       </section>
       <section className="bp-panel">
         <h2>سجل التحصيلات والمدفوعات</h2>
