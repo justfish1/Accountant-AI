@@ -35,6 +35,36 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes.slice().buffer as ArrayBuffer);
   return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
 }
+async function readJsonLimited(response: Response, maxBytes: number): Promise<unknown> {
+  const declaredLength = Number(response.headers.get("content-length") ?? "0");
+  if (declaredLength > maxBytes) throw new Error("Provider response too large");
+  if (!response.body) throw new Error("Provider response body is empty");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Provider response too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(merged));
+}
+
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
@@ -60,25 +90,6 @@ Deno.serve(async (req: Request) => {
     if (!baseUrl || typeof publishableKey !== "string" || typeof secretKey !== "string") throw new Error("Missing configuration");
   } catch {
     return json({ error: "Service configuration unavailable" }, 503);
-  }
-
-  const adapterUrl = Deno.env.get("INVOICE_OCR_ADAPTER_URL");
-  const adapterKey = Deno.env.get("INVOICE_OCR_ADAPTER_KEY");
-  const processingApproved = Deno.env.get("INVOICE_OCR_DATA_PROCESSING_APPROVED") === "true";
-  const providerName = Deno.env.get("INVOICE_OCR_PROVIDER_NAME") ?? "configured-adapter";
-  const providerModel = Deno.env.get("INVOICE_OCR_MODEL") ?? null;
-  if (!adapterUrl || !adapterKey) {
-    return json({ error: "Invoice OCR provider is not configured", code: "invoice_ocr_not_configured" }, 503);
-  }
-  if (!processingApproved) {
-    return json({ error: "External invoice processing has not been approved by an operator", code: "invoice_ocr_processing_not_approved" }, 503);
-  }
-  let parsedAdapterUrl: URL;
-  try {
-    parsedAdapterUrl = new URL(adapterUrl);
-    if (parsedAdapterUrl.protocol !== "https:") throw new Error("HTTPS is required");
-  } catch {
-    return json({ error: "Invoice OCR provider configuration is invalid" }, 503);
   }
 
   let documentId: string;
@@ -144,6 +155,26 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Document permission service unavailable" }, 503);
   }
 
+  const adapterUrl = Deno.env.get("INVOICE_OCR_ADAPTER_URL");
+  const adapterKey = Deno.env.get("INVOICE_OCR_ADAPTER_KEY");
+  const processingApproved = Deno.env.get("INVOICE_OCR_DATA_PROCESSING_APPROVED") === "true";
+  const providerName = Deno.env.get("INVOICE_OCR_PROVIDER_NAME") ?? "configured-adapter";
+  const providerModel = Deno.env.get("INVOICE_OCR_MODEL") ?? null;
+  if (!adapterUrl || !adapterKey) {
+    return json({ error: "Invoice OCR provider is not configured", code: "invoice_ocr_not_configured" }, 503);
+  }
+  if (!processingApproved) {
+    return json({ error: "External invoice processing has not been approved by an operator", code: "invoice_ocr_processing_not_approved" }, 503);
+  }
+  let parsedAdapterUrl: URL;
+  try {
+    parsedAdapterUrl = new URL(adapterUrl);
+    if (parsedAdapterUrl.protocol !== "https:" || parsedAdapterUrl.username || parsedAdapterUrl.password ||
+        parsedAdapterUrl.hash) throw new Error("A clean HTTPS endpoint is required");
+  } catch {
+    return json({ error: "Invoice OCR provider configuration is invalid" }, 503);
+  }
+
   const adminHeaders = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
   let bytes: Uint8Array;
   try {
@@ -177,6 +208,7 @@ Deno.serve(async (req: Request) => {
         required_output: "InvoiceExtraction-v1; JSON only; status must be needs_review; include field-level evidence and confidence",
       }),
       signal: AbortSignal.timeout(90000),
+      redirect: "error",
     });
   } catch {
     return json({ error: "Invoice OCR provider is unavailable", code: "invoice_ocr_provider_unavailable" }, 503);
@@ -184,7 +216,7 @@ Deno.serve(async (req: Request) => {
   if (!providerResponse.ok) return json({ error: "Invoice OCR provider rejected the request", code: "invoice_ocr_provider_error" }, 502);
   let extraction: Record<string, unknown>;
   try {
-    extraction = validateInvoiceExtraction(await providerResponse.json());
+    extraction = validateInvoiceExtraction(await readJsonLimited(providerResponse, 2 * 1024 * 1024));
   } catch {
     return json({ error: "Invoice OCR provider returned an invalid extraction contract", code: "invoice_ocr_invalid_response" }, 502);
   }
