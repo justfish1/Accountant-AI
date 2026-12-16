@@ -28,7 +28,7 @@ AI-assisted, multi-company accounting platform. Egypt is the first target market
 - `docs/DOCUMENT_INTAKE_DESIGN.md` — private evidence upload, verification, and audited download controls.
 - `backend/` — authenticated FastAPI and accounting API foundation, with a non-root Docker image.
 - `frontend/` — Next.js 16 Arabic RTL web application foundation.
-- `supabase/functions/` — authenticated document verification and audited signed-download Edge Functions.
+- `supabase/functions/` — authenticated document verification, audited signed downloads, and review-first invoice extraction Edge Functions.
 
 ## Run the API locally
 Requires Python 3.11+.
