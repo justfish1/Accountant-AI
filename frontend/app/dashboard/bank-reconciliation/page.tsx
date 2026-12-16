@@ -7,7 +7,7 @@ type Organization = { organization_id: string; organizations?: { name?: string }
 type Company = { id: string; legal_name: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean; is_cash_bank?: boolean };
 type ReconciliationLine = { id: string; line_number: number; transaction_date: string; description: string; reference: string | null; signed_amount: string; bank_reconciliation_matches?: { id: string; journal_entry_line_id: string; voided_at: string | null }[] };
-type Statement = { id: string; bank_account_id: string; statement_number: string; period_start: string; period_end: string; opening_balance: string; closing_balance: string; status: string; bank_reconciliation_lines?: ReconciliationLine[] };
+type Statement = { id: string; bank_account_id: string; statement_number: string; currency: string; period_start: string; period_end: string; opening_balance: string; closing_balance: string; status: string; bank_reconciliation_lines?: ReconciliationLine[] };
 type LedgerLine = { id: string; description: string | null; debit: string; credit: string; journal_entries: { entry_number: number; entry_date: string; description: string } };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const money = (n: string) => new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 4 }).format(Number(n || 0));
@@ -211,7 +211,7 @@ export default function BankReconciliationPage() {
         <label>الكشف الحالي<select value={selectedStatementId} onChange={e => { const id = e.target.value; setSelectedStatementId(id); const statement = statements.find(s => s.id === id); if (statement) setBankAccountId(statement.bank_account_id); }}><option value="">اختر كشفاً</option>{statements.map(s => <option key={s.id} value={s.id}>{s.statement_number} — {s.status}</option>)}</select></label>
       </div>
       {selectedStatement && <>
-        <p>الفترة: {selectedStatement.period_start} إلى {selectedStatement.period_end} · أول المدة: {money(selectedStatement.opening_balance)} · آخر المدة: {money(selectedStatement.closing_balance)}</p>
+        <p>العملة: {selectedStatement.currency} · الفترة: {selectedStatement.period_start} إلى {selectedStatement.period_end} · أول المدة: {money(selectedStatement.opening_balance)} · آخر المدة: {money(selectedStatement.closing_balance)}</p>
         <p>الحالة: <strong>{selectedStatement.status === "draft" ? "مسودة" : selectedStatement.status === "reconciled" ? "تمت التسوية" : "ملغي"}</strong></p>
         <div className="table-wrap"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>المرجع</th><th>المبلغ (+ إيداع / - سحب)</th><th>المطابقة</th></tr></thead><tbody>
           {(selectedStatement.bank_reconciliation_lines || []).map(line => <tr key={line.id}><td>{line.transaction_date}</td><td>{line.description}</td><td>{line.reference || "—"}</td><td>{money(line.signed_amount)}</td><td>{(line.bank_reconciliation_matches || []).some(m => !m.voided_at) ? "مطابق" : "غير مطابق"}</td></tr>)}
