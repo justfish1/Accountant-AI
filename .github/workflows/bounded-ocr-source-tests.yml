@@ -19,7 +19,11 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Test bounded source reader
-        run: deno test supabase/functions/extract-invoice-document/adapter_test.ts
+      - name: Test OCR adapter URL, provider response, extraction schema, and bounded source reader
+        run: >-
+          deno test
+          supabase/functions/extract-invoice-document/adapter.test.ts
+          supabase/functions/extract-invoice-document/adapter_test.ts
+          supabase/functions/extract-invoice-document/validation.test.ts
       - name: Type-check invoice extraction function
         run: deno check supabase/functions/extract-invoice-document/index.ts
