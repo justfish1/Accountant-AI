@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(11);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -21,6 +21,11 @@ insert into public.accounts(id,organization_id,company_id,code,name,account_type
  ('30000000-0000-4000-8000-000000000033','10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031','4100','Sales','revenue');
 insert into public.business_partners(id,organization_id,company_id,partner_code,partner_type,legal_name,currency)
 values ('40000000-0000-4000-8000-000000000031','10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031','C-1','customer','Test customer','EGP');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated"}',true);
 select * from public.create_commercial_invoice_draft(
  '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
  '40000000-0000-4000-8000-000000000031','sales_invoice','INV-APPROVE-1','2026-06-01',null,'EGP',
