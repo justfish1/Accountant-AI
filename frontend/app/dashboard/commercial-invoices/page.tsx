@@ -7,7 +7,7 @@ type Organization = { organization_id: string; organizations?: { name?: string }
 type Company = { id: string; legal_name: string; base_currency: string };
 type Partner = { id: string; partner_code: string; partner_type: "customer" | "supplier" | "both"; legal_name: string; currency: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
-type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; status: string; total_amount: string };
+type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; status: string; total_amount: string; approved_by: string | null; approved_at: string | null; journal_entry_id: string | null };
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 type Line = { account_id: string; description: string; quantity: string; unit_price: string };
@@ -149,6 +149,39 @@ export default function CommercialInvoicesPage() {
     }
   }
 
+  async function approveInvoice(invoice: Invoice) {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await request("/v1/companies/" + companyId + "/commercial-invoices/" + invoice.id + "/approve", { method: "POST" });
+      setNotice("تم اعتماد الفاتورة. لم يتم إنشاء قيد أو ترحيل أي مبلغ.");
+      await loadInvoices();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر اعتماد الفاتورة");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createJournalDraft(invoice: Invoice) {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const result = await request("/v1/companies/" + companyId + "/commercial-invoices/" + invoice.id + "/journal-draft", { method: "POST" });
+      setNotice("تم إنشاء مسودة القيد المرتبطة بالفاتورة. يلزم اعتماد القيد وترحيله عبر دورة القيود المعتادة.");
+      if (result.journal_posted !== false) setNotice("راجع حالة القيد يدويًا قبل أي إجراء آخر.");
+      await loadInvoices();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر إنشاء مسودة القيد");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const invoiceStatus = (invoice: Invoice) => {
+    if (invoice.status === "approved") return "معتمدة · بانتظار مسودة القيد";
+    if (invoice.status === "journal_draft_created") return "تم إنشاء مسودة القيد";
+    return "مسودة";
+  };
+
   const formatAmount = (value: string, code: string) => {
     const n = Number(value);
     return Number.isFinite(n) ? new Intl.NumberFormat("ar-EG", { style: "currency", currency: code, maximumFractionDigits: 4 }).format(n) : value;
@@ -192,7 +225,7 @@ export default function CommercialInvoicesPage() {
       </section>
       <section className="ci-panel">
         <div className="ci-list-head"><div><h2>المسودات المسجلة</h2><p>{invoices.length} مستند</p></div><button type="button" className="ci-secondary" onClick={() => void loadInvoices()}>تحديث</button></div>
-        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>الإجمالي</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">مسودة</span></td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td></tr>)}</tbody></table></div>}
+        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button> : invoice.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button> : <span className="ci-complete">بانتظار اعتماد القيد</span>}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
   </main>;
