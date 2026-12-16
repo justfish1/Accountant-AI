@@ -1,9 +1,12 @@
 begin;
 
-select plan(4);
+select plan(6);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values ('00000000-0000-4000-8000-000000000061', 'authenticated', 'authenticated', 'invoice-extraction@example.invalid', '', now(), now(), now());
+
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+values ('00000000-0000-4000-8000-000000000062', 'authenticated', 'authenticated', 'invoice-outsider@example.invalid', '', now(), now(), now());
 
 insert into public.organizations (id, name, default_locale)
 values ('10000000-0000-4000-8000-000000000061', 'Synthetic Extraction Tenant', 'ar-EG');
@@ -104,6 +107,28 @@ select throws_ok(
   '42501',
   'Invoice extraction evidence is immutable',
   'authenticated service workflow cannot rewrite historical extraction evidence'
+);
+
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000061', true);
+
+select is(
+  (select count(*)::integer from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000061'),
+  2,
+  'organization accounting member can read extraction attempts'
+);
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000062', true);
+
+select is(
+  (select count(*)::integer from public.source_document_extractions
+   where source_document_id = '30000000-0000-4000-8000-000000000061'),
+  0,
+  'non-member cannot read another organization extraction evidence'
 );
 
 reset role;
