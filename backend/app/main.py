@@ -133,6 +133,35 @@ class CreateBusinessPartnerRequest(BaseModel):
     credit_limit: Decimal = Field(default=Decimal("0"), ge=0, max_digits=20, decimal_places=4)
 
 
+class CommercialInvoiceLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=500)
+    quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    unit_price: Decimal = Field(ge=0, max_digits=20, decimal_places=4)
+
+
+class CreateCommercialInvoiceDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    partner_id: UUID
+    document_type: Literal["sales_invoice", "purchase_bill"]
+    document_number: str = Field(min_length=1, max_length=80)
+    document_date: date
+    due_date: date | None = None
+    currency: str = Field(min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
+    external_reference: str | None = Field(default=None, max_length=120)
+    notes: str | None = Field(default=None, max_length=2000)
+    lines: list[CommercialInvoiceLineInput] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.due_date is not None and self.due_date < self.document_date:
+            raise ValueError("Due date cannot precede document date")
+        return self
+
+
 class JournalLineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -449,6 +478,111 @@ def create_business_partner(
     if not isinstance(rows, list) or len(rows) != 1:
         raise HTTPException(status_code=502, detail="Invalid business partner response")
     return {"business_partner": rows[0]}
+
+
+@app.get("/v1/companies/{company_id}/commercial-invoices", tags=["commercial invoices"])
+def list_commercial_invoices(
+    company_id: str,
+    document_type: Literal["sales_invoice", "purchase_bill"] | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List draft sales invoices and purchase bills visible through caller RLS."""
+    settings = get_settings()
+    params = {
+        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,created_at",
+        "company_id": f"eq.{company_id}",
+        "order": "document_date.desc,created_at.desc",
+        "limit": str(limit),
+    }
+    if document_type:
+        params["document_type"] = f"eq.{document_type}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/commercial_invoices",
+            params=params,
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial invoice service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve commercial invoices")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid commercial invoice response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid commercial invoice response")
+    return {"commercial_invoices": rows, "limit": limit}
+
+
+@app.post(
+    "/v1/organizations/{organization_id}/companies/{company_id}/commercial-invoices",
+    tags=["commercial invoices"],
+    status_code=201,
+)
+def create_commercial_invoice_draft(
+    organization_id: str,
+    company_id: str,
+    payload: CreateCommercialInvoiceDraftRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create an audited draft only; this endpoint never approves or posts accounting entries."""
+    from decimal import ROUND_HALF_UP
+
+    settings = get_settings()
+    lines = []
+    for line in payload.lines:
+        line_total = (line.quantity * line.unit_price).quantize(
+            Decimal("0.0001"), rounding=ROUND_HALF_UP
+        )
+        lines.append({
+            "account_id": line.account_id,
+            "description": line.description,
+            "quantity": str(line.quantity),
+            "unit_price": str(line.unit_price),
+            "line_total": str(line_total),
+        })
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_invoice_draft",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_partner_id": str(payload.partner_id),
+                "p_document_type": payload.document_type,
+                "p_document_number": payload.document_number,
+                "p_document_date": payload.document_date.isoformat(),
+                "p_due_date": payload.due_date.isoformat() if payload.due_date else None,
+                "p_currency": payload.currency.upper(),
+                "p_lines": lines,
+                "p_external_reference": payload.external_reference,
+                "p_notes": payload.notes,
+            },
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial invoice service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Commercial invoice creation permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Commercial invoice details were rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create commercial invoice draft")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid commercial invoice response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Commercial invoice draft save could not be confirmed")
+    return {
+        "commercial_invoice": rows[0],
+        "draft_only": True,
+        "journal_created": False,
+        "journal_posted": False,
+    }
 
 
 @app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])
