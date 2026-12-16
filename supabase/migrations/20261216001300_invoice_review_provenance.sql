@@ -87,11 +87,20 @@ begin
 
   if new.outcome = 'corrected' then
     v_review_metadata := new.reviewed_payload -> 'review_metadata';
-    if jsonb_typeof(v_review_metadata) is distinct from 'object'
-       or (select count(*) from jsonb_object_keys(v_review_metadata)) <> 2
-       or v_review_metadata ->> 'method' is distinct from 'human_correction'
-       or jsonb_typeof(v_review_metadata -> 'corrected_fields') is distinct from 'array'
-       or jsonb_array_length(v_review_metadata -> 'corrected_fields') < 1 then
+    if jsonb_typeof(v_review_metadata) is distinct from 'object' then
+      raise exception using errcode = '23514',
+        message = 'Corrected review must include valid field-level review provenance';
+    end if;
+    if (select count(*) from jsonb_object_keys(v_review_metadata)) <> 2
+       or v_review_metadata ->> 'method' is distinct from 'human_correction' then
+      raise exception using errcode = '23514',
+        message = 'Corrected review must include valid field-level review provenance';
+    end if;
+    if jsonb_typeof(v_review_metadata -> 'corrected_fields') is distinct from 'array' then
+      raise exception using errcode = '23514',
+        message = 'Corrected review must include valid field-level review provenance';
+    end if;
+    if jsonb_array_length(v_review_metadata -> 'corrected_fields') < 1 then
       raise exception using errcode = '23514',
         message = 'Corrected review must include valid field-level review provenance';
     end if;
