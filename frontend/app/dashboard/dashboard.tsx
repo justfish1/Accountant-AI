@@ -18,6 +18,113 @@ type AuditEvent = { id: number; organization_id: string; company_id: string | nu
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
 type AIJournalProposal = { status: "proposal" | "needs_input"; summary: string; assumptions: string[]; warnings: string[]; confidence: number; lines: AIJournalProposalLine[]; total_debit: string; total_credit: string; human_review_required: boolean; execution_performed: boolean; notice?: string };
 type PendingDocumentUpload = { documentId: string; bucket: string; path: string; mediaType: string; fileName: string; byteSize: number; lastModified: number; uploaded: boolean };
+type ImportedJournalDraft = { reference: string; entryDate: string; description: string; periodId: string; lines: JournalLineDraft[]; total: string };
+
+function parseCsvRows(input: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let index = 0; index < input.length; index += 1) {
+    const char = input[index];
+    if (quoted) {
+      if (char === '"' && input[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        cell += char;
+      }
+    } else if (char === '"' && cell.trim().length === 0) {
+      cell = "";
+      quoted = true;
+    } else if (char === ",") {
+      row.push(cell.trim());
+      cell = "";
+    } else if (char === "\n") {
+      row.push(cell.trim().replace(/\r$/, ""));
+      if (row.some(value => value.length > 0)) rows.push(row);
+      row = [];
+      cell = "";
+    } else if (char !== "\r") {
+      cell += char;
+    }
+  }
+  if (quoted) throw new Error("ملف CSV يحتوي على علامة اقتباس غير مكتملة.");
+  row.push(cell.trim());
+  if (row.some(value => value.length > 0)) rows.push(row);
+  return rows;
+}
+
+function csvAmountUnits(value: string): bigint | null {
+  if (!/^\\d+(?:\\.\\d{1,4})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  try { return BigInt(whole) * BigInt(10000) + BigInt(fraction.padEnd(4, "0")); }
+  catch { return null; }
+}
+
+function parseJournalImportCsv(
+  content: string,
+  availableAccounts: Account[],
+  period: Period,
+): ImportedJournalDraft[] {
+  const rows = parseCsvRows(content);
+  if (rows.length < 2) throw new Error("ملف CSV فارغ أو لا يحتوي على قيود.");
+  const headers = rows[0].map((value, index) => index === 0 ? value.replace(/^\\uFEFF/, "").toLowerCase() : value.toLowerCase());
+  const required = ["reference", "entry_date", "description", "account_code", "debit", "credit"];
+  if (headers.length !== required.length || required.some((value, index) => headers[index] !== value)) {
+    throw new Error("ترتيب الأعمدة المطلوب: reference, entry_date, description, account_code, debit, credit.");
+  }
+
+  const accountByCode = new Map(availableAccounts.filter(account => account.is_active).map(account => [account.code, account]));
+  const grouped = new Map<string, ImportedJournalDraft & { debitUnits: bigint; creditUnits: bigint }>();
+  for (let rowIndex = 1; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex];
+    const lineNumber = rowIndex + 1;
+    if (row.length !== required.length) throw new Error(`عدد الأعمدة غير صحيح في السطر ${lineNumber}.`);
+    const [reference, entryDate, description, accountCode, debitText, creditText] = row;
+    if (!reference || reference.length > 80) throw new Error(`مرجع القيد مفقود أو طويل في السطر ${lineNumber}.`);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(entryDate)) throw new Error(`التاريخ يجب أن يكون YYYY-MM-DD في السطر ${lineNumber}.`);
+    const dateValue = new Date(`${entryDate}T00:00:00.000Z`);
+    if (Number.isNaN(dateValue.getTime()) || dateValue.toISOString().slice(0, 10) !== entryDate) throw new Error(`تاريخ غير صحيح في السطر ${lineNumber}.`);
+    if (entryDate < period.starts_on || entryDate > period.ends_on) throw new Error(`تاريخ القيد خارج الفترة المفتوحة في السطر ${lineNumber}.`);
+    if (!description || description.length > 500) throw new Error(`بيان القيد مفقود أو طويل في السطر ${lineNumber}.`);
+    const account = accountByCode.get(accountCode);
+    if (!account) throw new Error(`كود الحساب ${accountCode || "(فارغ)"} غير موجود أو غير نشط في السطر ${lineNumber}.`);
+    const debit = csvAmountUnits(debitText);
+    const credit = csvAmountUnits(creditText);
+    if (debit === null || credit === null || ((debit > BigInt(0)) === (credit > BigInt(0)))) {
+      throw new Error(`أدخل مديناً أو دائناً موجباً واحداً فقط وبحد أقصى 4 منازل عشرية في السطر ${lineNumber}.`);
+    }
+
+    let draft = grouped.get(reference);
+    if (!draft) {
+      if (grouped.size >= 100) throw new Error("الحد الأقصى للاستيراد 100 قيد في الملف الواحد.");
+      draft = { reference, entryDate, description, periodId: period.id, lines: [], total: "", debitUnits: BigInt(0), creditUnits: BigInt(0) };
+      grouped.set(reference, draft);
+    } else if (draft.entryDate !== entryDate || draft.description !== description) {
+      throw new Error(`تاريخ وبيان القيد يجب أن يظلا ثابتين لكل مرجع؛ راجع السطر ${lineNumber}.`);
+    }
+    if (draft.lines.length >= 500) throw new Error(`القيد ${reference} تجاوز 500 سطر.`);
+    draft.lines.push({ accountId: account.id, debit: debitText, credit: creditText });
+    draft.debitUnits += debit;
+    draft.creditUnits += credit;
+  }
+
+  const result = Array.from(grouped.values());
+  for (const draft of result) {
+    if (draft.lines.length < 2) throw new Error(`القيد ${draft.reference} يجب أن يحتوي على سطرين على الأقل.`);
+    if (draft.debitUnits <= BigInt(0) || draft.debitUnits !== draft.creditUnits) {
+      throw new Error(`القيد ${draft.reference} غير متوازن: إجمالي المدين والدائن يجب أن يتساويا.`);
+    }
+    draft.total = (Number(draft.debitUnits) / 10000).toFixed(4);
+    delete (draft as Partial<typeof draft>).debitUnits;
+    delete (draft as Partial<typeof draft>).creditUnits;
+  }
+  return result;
+}
+
 
 export default function Dashboard({ email }: { email: string }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -40,6 +147,11 @@ export default function Dashboard({ email }: { email: string }) {
   const [documentLoading, setDocumentLoading] = useState(false);
   const [documentInputKey, setDocumentInputKey] = useState(0);
   const [pendingDocumentUpload, setPendingDocumentUpload] = useState<PendingDocumentUpload | null>(null);
+  const [journalCsvDrafts, setJournalCsvDrafts] = useState<ImportedJournalDraft[]>([]);
+  const [journalCsvName, setJournalCsvName] = useState("");
+  const [journalCsvPeriodId, setJournalCsvPeriodId] = useState("");
+  const [journalCsvInputKey, setJournalCsvInputKey] = useState(0);
+  const [journalCsvLoading, setJournalCsvLoading] = useState(false);
   const [periodName, setPeriodName] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
@@ -587,6 +699,72 @@ export default function Dashboard({ email }: { email: string }) {
     finally { setCreating(false); }
   }
 
+  async function previewJournalCsv(file: File | null) {
+    setJournalCsvDrafts([]);
+    setJournalCsvName("");
+    setJournalCsvPeriodId("");
+    if (!file) return;
+    if (file.size < 1 || file.size > 2 * 1024 * 1024) {
+      setError("حجم ملف CSV يجب أن يكون أكبر من صفر ولا يتجاوز 2 ميجابايت.");
+      return;
+    }
+    const period = periods.find(item => item.id === selectedPeriod && item.status === "open");
+    if (!period) {
+      setError("اختر فترة محاسبية مفتوحة قبل معاينة ملف القيود.");
+      return;
+    }
+    try {
+      const parsed = parseJournalImportCsv(await file.text(), accounts, period);
+      setJournalCsvDrafts(parsed);
+      setJournalCsvName(file.name);
+      setJournalCsvPeriodId(period.id);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر قراءة ملف CSV.");
+      setJournalCsvInputKey(value => value + 1);
+    }
+  }
+
+  async function importJournalCsv() {
+    if (!selectedOrg || !selectedCompany || !selectedPeriod || !journalCsvDrafts.length) return;
+    if (journalCsvPeriodId !== selectedPeriod) {
+      setError("الفترة المختارة تغيرت. أعد معاينة ملف CSV قبل الاستيراد.");
+      setJournalCsvDrafts([]);
+      return;
+    }
+    setJournalCsvLoading(true);
+    setError("");
+    setLastDraft("");
+    let created = 0;
+    try {
+      const { data } = await createClient().auth.getSession();
+      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      for (const draft of journalCsvDrafts) {
+        await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/journal-entries", data.session.access_token, {
+          method: "POST",
+          body: JSON.stringify({
+            period_id: selectedPeriod,
+            entry_date: draft.entryDate,
+            description: draft.description,
+            lines: draft.lines.map(line => ({ account_id: line.accountId, debit: line.debit, credit: line.credit })),
+          }),
+        });
+        created += 1;
+      }
+      setLastDraft(`تم إنشاء ${created} مسودة قيد من ملف ${journalCsvName}. لم يتم اعتمادها أو ترحيلها.`);
+      setJournalCsvDrafts([]);
+      setJournalCsvName("");
+      setJournalCsvPeriodId("");
+      setJournalCsvInputKey(value => value + 1);
+      await loadCompanyData(selectedCompany, data.session.access_token);
+    } catch (e) {
+      setJournalCsvDrafts(current => current.slice(created));
+      setError(`تم إنشاء ${created} من أصل ${journalCsvDrafts.length} مسودة قبل توقف الاستيراد. ${e instanceof Error ? e.message : "تعذر استيراد الملف."}`);
+    } finally {
+      setJournalCsvLoading(false);
+    }
+  }
+
   async function runIncomeReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedCompany) return;
@@ -839,6 +1017,16 @@ export default function Dashboard({ email }: { email: string }) {
               <p className="field-hint">إجمالي المدين: {formatJournalUnits(debitUnits)} · إجمالي الدائن: {formatJournalUnits(creditUnits)} — {journalBalanced ? "القيد متوازن وجاهز للحفظ كمسودة" : "أدخل قيمة واحدة لكل سطر واجعل الطرفين متساويين."}</p>
               <button className="primary-button" disabled={creating || !entryDate || !journalBalanced}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
             </form>}
+            <div className="import-panel">
+              <h3>استيراد قيود من CSV</h3>
+              <p className="field-hint">يتم التحقق من الحسابات والتواريخ وتوازن كل قيد قبل الإرسال. الاستيراد ينشئ مسودات فقط ولا يعتمدها أو يرحّلها.</p>
+              <div className="import-actions">
+                <input key={journalCsvInputKey} type="file" accept=".csv,text/csv" aria-label="ملف قيود CSV" onChange={event => void previewJournalCsv(event.target.files?.[0] || null)} />
+                <button type="button" className="outline-button" onClick={() => exportCsv("accountant-ai-journal-template.csv", ["reference", "entry_date", "description", "account_code", "debit", "credit"], [])}>تنزيل نموذج CSV</button>
+              </div>
+              {journalCsvDrafts.length > 0 && <p className="field-hint" role="status">تمت معاينة {journalCsvDrafts.length} قيداً و{journalCsvDrafts.reduce((sum, draft) => sum + draft.lines.length, 0)} سطراً في {journalCsvName}. إجمالي قيمة القيود: {journalCsvDrafts.reduce((sum, draft) => sum + Number(draft.total), 0).toFixed(4)}.</p>}
+              <button type="button" className="primary-button" disabled={journalCsvLoading || !journalCsvDrafts.length || !canManageAccounting} onClick={() => void importJournalCsv()}>{journalCsvLoading ? "جارٍ إنشاء المسودات..." : "استيراد المسودات المعاينة"}</button>
+            </div>
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
           </div>
         </div>
