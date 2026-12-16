@@ -6,10 +6,10 @@ The repository contains a working development foundation, not a finished product
 
 ## Implemented development capabilities
 
-- Arabic RTL Next.js application with email/password authentication and protected dashboard.
+- Arabic RTL Next.js application with email/password sign-in, signup, password recovery, protected dashboard, and baseline browser security headers.
 - Organization/company management, member roles, chart of accounts, accounting periods, journal drafts, independent approval, posting, reversal drafts, period close/reopen, trial balance, general ledger, income statement, and balance sheet.
 - Multi-line journal entry UI with 2–500 lines and exact four-decimal client totals; backend remains authoritative.
-- FastAPI authentication and tenant-scoped API foundation.
+- FastAPI authentication, tenant-scoped API foundation, and baseline security response headers.
 - Supabase PostgreSQL tenant schema, RLS, restricted Data API grants, accounting RPCs, audit events, and posted-entry immutability.
 - Private document bucket, exact-path upload RLS, browser upload UI, server-side signature/size/SHA-256 verification with current membership re-check, service-role-only atomic status/audit finalization, verified-only authenticated reads, and audited 60-second signed download links.
 - Backend unit/API tests, Docker image build in CI, frontend typecheck/build, and Deno tests/type-check for Edge Functions.
