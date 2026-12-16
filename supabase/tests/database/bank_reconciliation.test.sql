@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(20);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000071','authenticated','authenticated','bank-admin@example.invalid','',now(),now(),now()),
@@ -39,6 +39,8 @@ select is((select status from public.create_bank_reconciliation_statement(
  '30000000-0000-4000-8000-000000000071','BANK-JUN-01','2026-06-01','2026-06-30',100,130)),
  'draft','bank statement created as draft');
 select set_config('test.statement_one',(select id::text from public.bank_reconciliation_statements where statement_number='BANK-JUN-01'),true);
+select is((select currency from public.bank_reconciliation_statements where id=current_setting('test.statement_one')::uuid),'EGP',
+ 'bank statement currency inherits the company base currency');
 select set_config('test.line_one',(select line_id::text from public.add_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.statement_one')::uuid,
  '2026-06-02','Customer receipt','BR-001',25)),true);
@@ -46,8 +48,13 @@ select is((select status from public.match_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.line_one')::uuid,
  '60000000-0000-4000-8000-000000000071')),'matched','posted bank ledger line matched exactly');
 select throws_ok(
- $$select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
- current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000071')$$,
+ $select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
+ current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000073')$,
+ '22023','Bank statement amount must exactly equal the signed posted ledger amount',
+ 'amount or sign mismatch is rejected');
+select throws_ok(
+ $select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
+ current_setting('test.line_one')::uuid,'60000000-0000-4000-8000-000000000071')$,
  '23505','Statement line or journal line is already matched','a statement line cannot be matched twice');
 select throws_ok(
  $$select * from public.finalize_bank_reconciliation_statement('20000000-0000-4000-8000-000000000071',
@@ -100,6 +107,24 @@ select is((select status from public.match_bank_reconciliation_line(
 select is((select status from public.finalize_bank_reconciliation_statement(
  '20000000-0000-4000-8000-000000000071',current_setting('test.statement_three')::uuid)),
  'reconciled','replacement statement reconciles successfully');
+
+select is((select status from public.create_bank_reconciliation_statement(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '30000000-0000-4000-8000-000000000071','BANK-AUG-UNMATCHED','2026-08-01','2026-08-31',135,140)),
+ 'draft','unmatched statement draft created');
+select set_config('test.statement_four',(select id::text from public.bank_reconciliation_statements where statement_number='BANK-AUG-UNMATCHED'),true);
+select set_config('test.line_four',(select line_id::text from public.add_bank_reconciliation_line(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.statement_four')::uuid,
+ '2026-08-02','Unmatched deposit','BR-003',5)),true);
+select throws_ok(
+ $select * from public.finalize_bank_reconciliation_statement('20000000-0000-4000-8000-000000000071',
+ current_setting('test.statement_four')::uuid)$,
+ '22023','Every statement line must be matched before reconciliation',
+ 'unmatched lines block statement finalization');
+select is((select status from public.void_bank_reconciliation_statement(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.statement_four')::uuid,
+ 'Unmatched statement used to test required matching')),
+ 'voided','unmatched draft statement can be voided with reason');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000073',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000073","role":"authenticated"}',true);
