@@ -1316,6 +1316,8 @@ def submit_invoice_extraction_review(
     user: dict = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Append an immutable human review decision; never posts a journal."""
+    if payload.outcome in ("corrected", "rejected") and not (payload.reviewer_notes or "").strip():
+        raise HTTPException(status_code=422, detail="A reviewer note is required for corrected or rejected extractions")
     settings = get_settings()
     try:
         response = httpx.post(
