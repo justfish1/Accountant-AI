@@ -642,7 +642,7 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   async function selectCompany(companyId: string) {
-    selectedCompanyRef.current = companyId; setSelectedCompany(companyId); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanLimitReached(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
+    selectedCompanyRef.current = companyId; setSelectedCompany(companyId); setReviewingExtraction(null); setInvoiceReviewDraft(null); setSuccessMessage(""); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanLimitReached(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
