@@ -1,6 +1,6 @@
 begin;
 
-select plan(3);
+select plan(4);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values ('00000000-0000-4000-8000-000000000051', 'authenticated', 'authenticated', 'document-finalize@example.invalid', '', now(), now(), now());
@@ -26,6 +26,20 @@ values (
   'finalize-test.pdf', 'application/pdf', 100, 'invoice', 'pending_upload',
   'accounting-documents',
   '10000000-0000-4000-8000-000000000051/20000000-0000-4000-8000-000000000051/30000000-0000-4000-8000-000000000051/original'
+);
+
+insert into public.source_documents (
+  id, organization_id, company_id, uploaded_by, original_filename,
+  declared_media_type, byte_size, category, status, storage_bucket, storage_path
+)
+values (
+  '30000000-0000-4000-8000-000000000052',
+  '10000000-0000-4000-8000-000000000051',
+  '20000000-0000-4000-8000-000000000051',
+  '00000000-0000-4000-8000-000000000051',
+  'revoked-member-test.pdf', 'application/pdf', 100, 'invoice', 'pending_upload',
+  'accounting-documents',
+  '10000000-0000-4000-8000-000000000051/20000000-0000-4000-8000-000000000051/30000000-0000-4000-8000-000000000052/original'
 );
 
 set local role service_role;
@@ -62,6 +76,23 @@ select is(
    ) f),
   'uploaded',
   'repeated finalization is idempotent and preserves the first verification'
+);
+
+delete from public.organization_members
+where organization_id = '10000000-0000-4000-8000-000000000051'
+  and user_id = '00000000-0000-4000-8000-000000000051';
+
+select throws_ok(
+  $sql$select * from public.finalize_source_document_upload(
+    '30000000-0000-4000-8000-000000000052',
+    '00000000-0000-4000-8000-000000000051',
+    'uploaded',
+    repeat('c', 64),
+    null
+  )$sql$,
+  '42501',
+  'Current accounting membership required',
+  'revoked uploader cannot finalize an old pending upload'
 );
 
 reset role;
