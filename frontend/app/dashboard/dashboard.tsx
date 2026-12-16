@@ -421,6 +421,18 @@ export default function Dashboard({ email }: { email: string }) {
         grand_total: invoiceReviewDraft.grand_total.trim() || null,
         currency: invoiceReviewDraft.currency.trim().toUpperCase() || null,
         tax_total: invoiceReviewDraft.tax_total.trim() || null,
+        review_metadata: {
+          method: "human_correction",
+          corrected_fields: [
+            ...(invoiceReviewDraft.supplier_name.trim() !== (original.supplier_name || "") ? ["supplier_name"] : []),
+            ...(invoiceReviewDraft.invoice_number.trim() !== (original.invoice_number || "") ? ["invoice_number"] : []),
+            ...(invoiceReviewDraft.issue_date !== (original.issue_date || "") ? ["issue_date"] : []),
+            ...(invoiceReviewDraft.due_date !== (original.due_date || "") ? ["due_date"] : []),
+            ...(invoiceReviewDraft.grand_total.trim() !== String(original.grand_total ?? "") ? ["grand_total"] : []),
+            ...(invoiceReviewDraft.currency.trim().toUpperCase() !== (original.currency || "") ? ["currency"] : []),
+            ...(invoiceReviewDraft.tax_total.trim() !== String(original.tax_total ?? "") ? ["tax_total"] : []),
+          ],
+        },
       } : original;
       const result = await api(
         "/v1/source-documents/" + reviewingExtraction.source_document_id +
