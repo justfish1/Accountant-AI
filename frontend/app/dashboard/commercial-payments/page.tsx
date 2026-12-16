@@ -8,6 +8,7 @@ type Company = { id: string; legal_name: string; base_currency: string };
 type Partner = { id: string; partner_code: string; partner_type: "customer" | "supplier" | "both"; legal_name: string; currency: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean; is_cash_bank?: boolean };
 type Balance = { invoice_id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; total_amount: string; settled_amount: string; outstanding_amount: string; reserved_amount: string; available_to_allocate: string; days_past_due: number };
+type Aging = { partner_id: string; document_type: "sales_invoice" | "purchase_bill"; currency: string; invoice_count: number; current_amount: string; overdue_1_30: string; overdue_31_60: string; overdue_61_90: string; overdue_over_90: string; total_outstanding: string };
 type Allocation = { invoice_id: string; amount: string };
 type Payment = { id: string; partner_id: string; payment_type: "customer_receipt" | "supplier_payment"; payment_number: string; payment_date: string; currency: string; amount: string; status: string; journal_entry_id: string | null; commercial_payment_allocations?: { invoice_id: string; amount: string }[] };
 
@@ -20,6 +21,7 @@ export default function CommercialPaymentsPage() {
   const [partners, setPartners] = useState<Partner[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [balances, setBalances] = useState<Balance[]>([]);
+  const [aging, setAging] = useState<Aging[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [companyId, setCompanyId] = useState("");
@@ -50,16 +52,18 @@ export default function CommercialPaymentsPage() {
 
   const loadData = useCallback(async () => {
     if (!companyId || !token) return;
-    const [partnerResult, accountResult, balanceResult, paymentResult] = await Promise.all([
+    const [partnerResult, accountResult, balanceResult, paymentResult, agingResult] = await Promise.all([
       request("/v1/companies/" + companyId + "/business-partners"),
       request("/v1/companies/" + companyId + "/accounts"),
       request("/v1/companies/" + companyId + "/invoice-balances"),
       request("/v1/companies/" + companyId + "/commercial-payments"),
+      request("/v1/companies/" + companyId + "/invoice-aging"),
     ]);
     setPartners((partnerResult.business_partners || []).filter((p: Partner) => p.partner_type === "both" || (filter === "customer_receipt" ? p.partner_type === "customer" : p.partner_type === "supplier")));
     setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active && a.account_type === "asset"));
     setBalances((balanceResult.invoice_balances || []).filter((b: Balance) => b.document_type === (filter === "customer_receipt" ? "sales_invoice" : "purchase_bill")));
     setPayments(paymentResult.commercial_payments || []);
+    setAging(agingResult.invoice_aging || []);
   }, [companyId, filter, request, token]);
 
   useEffect(() => {
@@ -226,6 +230,11 @@ export default function CommercialPaymentsPage() {
       <section className="bp-panel">
         <h2>أرصدة الفواتير المفتوحة</h2>
         {!eligibleInvoices.length ? <p className="bp-empty">اختر عميلًا أو موردًا لعرض فواتيره المفتوحة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الاستحقاق</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي محاسبيًا</th><th>محجوز بمسودات</th><th>متاح للتوزيع</th><th>تأخير بالأيام</th></tr></thead><tbody>{eligibleInvoices.map(b => <tr key={b.invoice_id}><td>{b.document_number}</td><td>{b.document_date}</td><td>{b.due_date || "—"}</td><td>{money(b.total_amount,b.currency)}</td><td>{money(b.settled_amount,b.currency)}</td><td>{money(b.outstanding_amount,b.currency)}</td><td>{money(b.reserved_amount,b.currency)}</td><td>{money(b.available_to_allocate,b.currency)}</td><td>{b.days_past_due}</td></tr>)}</tbody></table></div>}
+      </section>
+      <section className="bp-panel">
+        <h2>تقرير أعمار الديون</h2>
+        <p>الأرصدة المفتوحة موزعة حسب مدة التأخير، مع فصل العملة ونوع المستند.</p>
+        {!partnerId || !aging.some(a => a.partner_id === partnerId && a.document_type === (filter === "customer_receipt" ? "sales_invoice" : "purchase_bill")) ? <p className="bp-empty">اختر عميلًا أو موردًا لعرض شرائح أعمار الديون.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>العملة</th><th>غير مستحق</th><th>1–30 يوم</th><th>31–60 يوم</th><th>61–90 يوم</th><th>أكثر من 90 يوم</th><th>الإجمالي</th><th>عدد الفواتير</th></tr></thead><tbody>{aging.filter(a => a.partner_id === partnerId && a.document_type === (filter === "customer_receipt" ? "sales_invoice" : "purchase_bill")).map(a => <tr key={a.currency}><td>{a.currency}</td><td>{money(a.current_amount,a.currency)}</td><td>{money(a.overdue_1_30,a.currency)}</td><td>{money(a.overdue_31_60,a.currency)}</td><td>{money(a.overdue_61_90,a.currency)}</td><td>{money(a.overdue_over_90,a.currency)}</td><td>{money(a.total_outstanding,a.currency)}</td><td>{a.invoice_count}</td></tr>)}</tbody></table></div>}
       </section>
       <section className="bp-panel">
         <h2>سجل التحصيلات والمدفوعات</h2>
