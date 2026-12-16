@@ -26,7 +26,7 @@ def source_document():
         "documentType": "i",
         "documentTypeVersion": "1.0",
         "dateTimeIssued": datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc),
-        "taxpayerActivityCode": "verified-activity-code",
+        "taxpayerActivityCode": "9478",
         "internalId": "ERP-INV-1001",
         "invoiceLines": [{
             "description": "Mapped item",
