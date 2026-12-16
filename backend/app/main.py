@@ -2873,9 +2873,11 @@ def list_cash_flow_statement(
     settings = get_settings()
     params = {"select": "month_start,activity,cash_inflows,cash_outflows,net_cash_flow,journal_count",
               "company_id": f"eq.{company_id}", "order": "month_start.asc,activity.asc", "limit": "3000"}
-    if from_month is not None:
+    if from_month is not None and to_month is not None:
+        params["and"] = f"(month_start.gte.{from_month.isoformat()},month_start.lte.{to_month.isoformat()})"
+    elif from_month is not None:
         params["month_start"] = f"gte.{from_month.isoformat()}"
-    if to_month is not None:
+    elif to_month is not None:
         params["month_start"] = f"lte.{to_month.isoformat()}"
     try:
         response = httpx.get(
