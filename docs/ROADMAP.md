@@ -56,6 +56,7 @@
 - [x] Invalid uploads are deleted or quarantined; pending/rejected/quarantined objects are hidden by Storage read policy.
 - [x] Deno unit tests and Edge Function type-check in GitHub Actions.
 - [x] Hosted synthetic-identity Storage RLS checks: reserved-path upload allowed, unreserved-path upload denied, pending objects hidden, auditor payroll restriction enforced, accountant access verified, and outsider sees zero objects (all fixtures rolled back).
+- [x] Hosted synthetic transaction verified service-role upload finalization, atomic audit event creation, and idempotent repeated finalization (all fixtures rolled back).
 - [ ] Full browser/API Storage integration tests for listing, signed downloads, cross-tenant access, and overwrite denial.
 - [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
 - [ ] OCR and extraction pipeline.
