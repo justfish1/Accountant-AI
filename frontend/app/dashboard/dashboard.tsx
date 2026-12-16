@@ -375,7 +375,13 @@ export default function Dashboard({ email }: { email: string }) {
       for (const review of (result.invoice_reviews || []) as InvoiceReviewRecord[]) {
         groupedReviews[review.extraction_id] = [...(groupedReviews[review.extraction_id] || []), review];
       }
-      setInvoiceReviews(current => ({ ...current, ...groupedReviews }));
+      setInvoiceReviews(current => {
+        const next = { ...current };
+        for (const extraction of (result.invoice_extractions || []) as InvoiceExtractionRecord[]) {
+          next[extraction.id] = groupedReviews[extraction.id] || [];
+        }
+        return next;
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تحميل نتائج استخراج الفاتورة.");
     } finally {
@@ -728,8 +734,10 @@ export default function Dashboard({ email }: { email: string }) {
 
   async function requestInvoiceJournalProposal(extraction: InvoiceExtractionRecord, reviewedPayload: InvoiceExtractionRecord["extraction_payload"]) {
     if (!selectedCompany) return;
-    if (!invoiceReviews[extraction.id]?.some(review => review.outcome === "accepted" || review.outcome === "corrected")) {
-      throw new Error("يجب مراجعة بيانات الفاتورة واعتمادها أو تصحيحها قبل اقتراح القيد.");
+    const latestReview = invoiceReviews[extraction.id]?.[0];
+    if (!latestReview || (latestReview.outcome !== "accepted" && latestReview.outcome !== "corrected")) {
+      setError("يجب مراجعة بيانات الفاتورة واعتمادها أو تصحيحها قبل اقتراح القيد.");
+      return;
     }
     setAiProposalLoading(true); setAiProposal(null); setError("");
     try {
