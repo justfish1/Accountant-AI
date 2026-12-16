@@ -3017,4 +3017,4 @@ def approve_fixed_asset_depreciation_run(company_id: str, run_id: UUID, user: di
 @app.post("/v1/companies/{company_id}/fixed-asset-depreciation-runs/{run_id}/post", tags=["fixed assets"])
 def post_fixed_asset_depreciation_run(company_id: str, run_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     rows = _fixed_asset_rpc(user, "post_fixed_asset_depreciation_run", {"p_company_id": company_id, "p_run_id": str(run_id)}, "Unable to post depreciation run")
-    return {"depreciation_run": rows[0], "asset_balances_updated": True, "journal_created": False, "journal_posted": False}
+    return {"depreciation_run": rows[0], "asset_balances_updated": True, "journal_created": False, "journal_required": True, "journal_posted": True}
