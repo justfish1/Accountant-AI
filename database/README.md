@@ -22,7 +22,7 @@ supabase db reset --local
 supabase stop --no-backup
 ```
 
-GitHub Actions runs the same clean-room reset whenever migrations or Supabase configuration change. The hosted development project was originally provisioned iteratively; this CI check is the reproducibility test for new clean installs and does not reset or alter the hosted project.
+GitHub Actions runs the same clean-room reset and then executes the pgTAP suite whenever migrations, tests, or Supabase configuration change. The database tests check RLS/grants, private document storage, service-role-only finalization, and synthetic two-tenant read/write isolation; all fixtures are rolled back. The hosted development project was originally provisioned iteratively; this CI check is the reproducibility test for new clean installs and does not reset or alter the hosted project.
 
 ## Scope
 
