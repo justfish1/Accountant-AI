@@ -119,6 +119,8 @@ select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071
 
 reset role;
 
+reset role;
+
 select throws_ok(
  $sql$update public.source_document_extraction_reviews
  set reviewer_notes = 'changed'
