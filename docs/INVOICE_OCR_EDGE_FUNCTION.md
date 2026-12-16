@@ -15,6 +15,7 @@ The function revalidates the caller's session and organization accounting role, 
 ## Required Edge Function secrets
 
 - `INVOICE_OCR_ADAPTER_URL`: HTTPS endpoint implementing the adapter contract.
+- `INVOICE_OCR_ADAPTER_ALLOWED_HOST`: exact approved hostname for the adapter (no scheme, path, port, or wildcard); the endpoint must match it exactly.
 - `INVOICE_OCR_ADAPTER_KEY`: bearer credential for that adapter.
 - `INVOICE_OCR_DATA_PROCESSING_APPROVED=true`: explicit operator approval to send invoice contents to the configured external processor.
 - `INVOICE_OCR_PROVIDER_NAME`: optional audit label (defaults to `configured-adapter`).
