@@ -144,7 +144,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Document permission service unavailable" }, 503);
   }
 
-  const adminHeaders = { apikey: secretKey };
+  const adminHeaders = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
   let bytes: Uint8Array;
   try {
     const fileResponse = await fetch(`${baseUrl}/storage/v1/object/${BUCKET}/${encodePath(document.storage_path)}`, {
