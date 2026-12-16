@@ -77,3 +77,5 @@
 .ci-journal-id{display:block;max-width:180px;overflow-wrap:anywhere;color:#718195;font-size:9px;margin-top:5px}
 .ci-complete{font-size:10px;color:#65788a;white-space:nowrap}
 @media(max-width:650px){.bp-control-mapping{min-width:160px}.bp-control-mapping select{min-width:150px}}
+
+.ci-row-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.ci-row-actions .ci-remove{white-space:nowrap;cursor:pointer}.ci-row-actions .ci-remove:hover{text-decoration:underline}
