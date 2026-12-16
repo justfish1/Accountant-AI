@@ -1,0 +1,213 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { createClient } from "@/lib/supabase/client";
+
+type Organization = { organization_id: string; organizations?: { name?: string } };
+type Company = { id: string; legal_name: string; base_currency: string };
+type Partner = { id: string; partner_code: string; partner_type: "customer" | "supplier" | "both"; legal_name: string; currency: string };
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
+type Balance = { invoice_id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; total_amount: string; settled_amount: string; outstanding_amount: string; days_past_due: number };
+type Allocation = { invoice_id: string; amount: string };
+type Payment = { id: string; partner_id: string; payment_type: "customer_receipt" | "supplier_payment"; payment_number: string; payment_date: string; currency: string; amount: string; status: string; journal_entry_id: string | null; commercial_payment_allocations?: { invoice_id: string; amount: string }[] };
+
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const money = (value: string, currency: string) => new Intl.NumberFormat("ar-EG", { style: "currency", currency }).format(Number(value || 0));
+
+export default function CommercialPaymentsPage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [partners, setPartners] = useState<Partner[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [balances, setBalances] = useState<Balance[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [companyId, setCompanyId] = useState("");
+  const [token, setToken] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [filter, setFilter] = useState<"customer_receipt" | "supplier_payment">("customer_receipt");
+  const [partnerId, setPartnerId] = useState("");
+  const [cashAccountId, setCashAccountId] = useState("");
+  const [paymentNumber, setPaymentNumber] = useState("");
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [allocations, setAllocations] = useState<Allocation[]>([{ invoice_id: "", amount: "" }]);
+
+  const request = useCallback(async (path: string, init: RequestInit = {}) => {
+    const response = await fetch(API + path, {
+      ...init,
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "تعذر تنفيذ الطلب");
+    return body;
+  }, [token]);
+
+  const loadData = useCallback(async () => {
+    if (!companyId || !token) return;
+    const [partnerResult, accountResult, balanceResult, paymentResult] = await Promise.all([
+      request("/v1/companies/" + companyId + "/business-partners"),
+      request("/v1/companies/" + companyId + "/accounts"),
+      request("/v1/companies/" + companyId + "/invoice-balances"),
+      request("/v1/companies/" + companyId + "/commercial-payments"),
+    ]);
+    setPartners((partnerResult.business_partners || []).filter((p: Partner) => p.partner_type === "both" || (filter === "customer_receipt" ? p.partner_type === "customer" : p.partner_type === "supplier")));
+    setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active && a.account_type === "asset"));
+    setBalances((balanceResult.invoice_balances || []).filter((b: Balance) => b.document_type === (filter === "customer_receipt" ? "sales_invoice" : "purchase_bill")));
+    setPayments(paymentResult.commercial_payments || []);
+  }, [companyId, filter, request, token]);
+
+  useEffect(() => {
+    let active = true;
+    async function initialize() {
+      try {
+        const { data } = await createClient().auth.getSession();
+        if (!data.session) { window.location.href = "/login"; return; }
+        if (!active) return;
+        setToken(data.session.access_token);
+        const response = await fetch(API + "/v1/organizations", { headers: { Authorization: "Bearer " + data.session.access_token } });
+        const body = await response.json();
+        if (!response.ok) throw new Error("تعذر تحميل المؤسسات");
+        const rows: Organization[] = body.organizations || [];
+        if (!active) return;
+        setOrganizations(rows);
+        if (rows[0]) setOrganizationId(rows[0].organization_id);
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : "تعذر تحميل البيانات");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void initialize();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!organizationId || !token) return;
+    let active = true;
+    void request("/v1/organizations/" + organizationId + "/companies").then(result => {
+      if (!active) return;
+      const rows: Company[] = result.companies || [];
+      setCompanies(rows);
+      setCompanyId(rows[0]?.id || "");
+    }).catch(e => { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل الشركات"); });
+    return () => { active = false; };
+  }, [organizationId, request, token]);
+
+  useEffect(() => {
+    if (!companyId || !token) return;
+    let active = true;
+    void loadData().catch(e => { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل بيانات التحصيلات"); });
+    return () => { active = false; };
+  }, [companyId, filter, loadData, token]);
+
+  const eligibleInvoices = balances.filter(b => b.partner_id === partnerId && b.currency === (partners.find(p => p.id === partnerId)?.currency || ""));
+  const allocated = allocations.reduce((sum, a) => sum + Number(a.amount || 0), 0);
+
+  function changeFilter(next: "customer_receipt" | "supplier_payment") {
+    setFilter(next); setPartnerId(""); setAllocations([{ invoice_id: "", amount: "" }]);
+    setAmount(""); setNotice(""); setError("");
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!organizationId || !companyId || !partnerId || !cashAccountId) return;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const result = await request("/v1/organizations/" + organizationId + "/companies/" + companyId + "/commercial-payments", {
+        method: "POST",
+        body: JSON.stringify({
+          partner_id: partnerId,
+          payment_type: filter,
+          payment_number: paymentNumber,
+          payment_date: paymentDate,
+          currency: partners.find(p => p.id === partnerId)?.currency || "EGP",
+          amount,
+          cash_account_id: cashAccountId,
+          allocations: allocations.filter(a => a.invoice_id && Number(a.amount) > 0).map(a => ({ invoice_id: a.invoice_id, amount: a.amount })),
+          reference: reference || null,
+          notes: notes || null,
+        }),
+      });
+      const payment = result.commercial_payment;
+      setNotice("تم إنشاء مسودة الحركة. المبلغ غير المخصص: " + money(payment.unapplied_amount, partners.find(p => p.id === partnerId)?.currency || "EGP") + ". لم يتم ترحيل أي قيد.");
+      setPaymentNumber(""); setAmount(""); setReference(""); setNotes("");
+      setAllocations([{ invoice_id: "", amount: "" }]);
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر حفظ الحركة");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function action(payment: Payment, kind: "approve" | "journal-draft" | "void") {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      let body: RequestInit = { method: "POST" };
+      if (kind === "void") {
+        const reason = window.prompt("اكتب سبب إلغاء المسودة (من 5 إلى 500 حرف):");
+        if (reason === null) return;
+        body = { ...body, body: JSON.stringify({ reason }) };
+      }
+      await request("/v1/companies/" + companyId + "/commercial-payments/" + payment.id + "/" + kind, body);
+      setNotice(kind === "approve" ? "تم اعتماد الحركة بشكل مستقل." : kind === "journal-draft" ? "تم إنشاء مسودة القيد؛ ما زالت بحاجة إلى اعتماد وترحيل منفصلين." : "تم إلغاء المسودة وتحرير مخصصاتها.");
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <main className="bp-shell" dir="rtl">
+    <header className="bp-header">
+      <div><a href="/dashboard" className="bp-back">← العودة للوحة التحكم</a><p className="bp-eyebrow">ACCOUNTANT AI · RECEIVABLES & PAYABLES</p><h1>التحصيلات والمدفوعات</h1><p>إيصالات العملاء، مدفوعات الموردين، وتوزيعها على الفواتير مع دورة اعتماد مستقلة.</p></div>
+      <span className="bp-dev">بيئة تطوير</span>
+    </header>
+    <div className="bp-warning">بيانات تجريبية فقط. الأرصدة المعروضة تخص الفواتير ذات القيود المرحلة ومدفوعاتها المرحلة فقط؛ المسودات لا تخفض الرصيد.</div>
+    {error && <div className="bp-error" role="alert">{error}</div>}
+    {notice && <div className="bp-notice" role="status">{notice}</div>}
+    {loading ? <p>جارٍ تحميل المؤسسات...</p> : <>
+      <section className="bp-panel bp-selectors">
+        <label>المؤسسة<select value={organizationId} onChange={e => setOrganizationId(e.target.value)}>{organizations.map(o => <option key={o.organization_id} value={o.organization_id}>{o.organizations?.name || o.organization_id}</option>)}</select></label>
+        <label>الشركة<select value={companyId} onChange={e => setCompanyId(e.target.value)}>{companies.map(c => <option key={c.id} value={c.id}>{c.legal_name} · {c.base_currency}</option>)}</select></label>
+      </section>
+      <section className="bp-panel">
+        <div className="bp-list-head"><div><h2>نوع الحركة</h2><p>اختر التحصيل أو السداد</p></div><select value={filter} onChange={e => changeFilter(e.target.value as typeof filter)}><option value="customer_receipt">إيصال تحصيل عميل</option><option value="supplier_payment">مدفوعات مورد</option></select></div>
+        <form className="bp-form" onSubmit={submit}>
+          <label>العميل / المورد<select required value={partnerId} onChange={e => { setPartnerId(e.target.value); setAllocations([{ invoice_id: "", amount: "" }]); }}><option value="">اختر الطرف التجاري</option>{partners.map(p => <option key={p.id} value={p.id}>{p.partner_code} · {p.legal_name} ({p.currency})</option>)}</select></label>
+          <label>حساب الصندوق / البنك<select required value={cashAccountId} onChange={e => setCashAccountId(e.target.value)}><option value="">اختر حسابًا نقديًا أو بنكيًا</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
+          <label>رقم الحركة<input required maxLength={80} value={paymentNumber} onChange={e => setPaymentNumber(e.target.value)} /></label>
+          <label>تاريخ الحركة<input required type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} /></label>
+          <label>إجمالي المبلغ<input required type="number" min="0.0001" step="0.0001" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+          <label>المرجع<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} /></label>
+          <div className="bp-wide">
+            <div className="bp-list-head"><div><h3>توزيع المبلغ على الفواتير</h3><p>المتاح فقط الفواتير ذات القيود المرحلة وبنفس العميل والعملة.</p></div><button type="button" className="bp-submit" disabled={allocations.length >= 100} onClick={() => setAllocations([...allocations, { invoice_id: "", amount: "" }])}>إضافة فاتورة</button></div>
+            {allocations.map((allocation, index) => <div className="bp-form" key={index}>
+              <label>الفاتورة<select required value={allocation.invoice_id} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, invoice_id: e.target.value } : a))}><option value="">اختر فاتورة مفتوحة</option>{eligibleInvoices.map(b => <option key={b.invoice_id} value={b.invoice_id}>{b.document_number} · متبقي {money(b.outstanding_amount,b.currency)}</option>)}</select></label>
+              <label>المبلغ المخصص<input required type="number" min="0.0001" step="0.0001" value={allocation.amount} onChange={e => setAllocations(allocations.map((a, i) => i === index ? { ...a, amount: e.target.value } : a))} /></label>
+              <button type="button" className="bp-remove" disabled={allocations.length === 1} onClick={() => setAllocations(allocations.filter((_, i) => i !== index))}>حذف التوزيع</button>
+            </div>)}
+            <p>إجمالي التوزيع: {allocated.toFixed(4)} · غير المخصص: {Math.max(0, Number(amount || 0) - allocated).toFixed(4)}</p>
+          </div>
+          <label className="bp-wide">ملاحظات<textarea maxLength={2000} rows={2} value={notes} onChange={e => setNotes(e.target.value)} /></label>
+          <button className="bp-submit" disabled={saving || !companyId || !partnerId || !cashAccountId || !paymentNumber || !amount || allocated <= 0}>{saving ? "جارٍ الحفظ..." : "حفظ مسودة الحركة"}</button>
+        </form>
+      </section>
+      <section className="bp-panel">
+        <h2>أرصدة الفواتير المفتوحة</h2>
+        {!eligibleInvoices.length ? <p className="bp-empty">اختر عميلًا أو موردًا لعرض فواتيره المفتوحة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الاستحقاق</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي</th><th>تأخير بالأيام</th></tr></thead><tbody>{eligibleInvoices.map(b => <tr key={b.invoice_id}><td>{b.document_number}</td><td>{b.document_date}</td><td>{b.due_date || "—"}</td><td>{money(b.total_amount,b.currency)}</td><td>{money(b.settled_amount,b.currency)}</td><td>{money(b.outstanding_amount,b.currency)}</td><td>{b.days_past_due}</td></tr>)}</tbody></table></div>}
+      </section>
+      <section className="bp-panel">
+        <h2>سجل التحصيلات والمدفوعات</h2>
+        {!payments.length ? <p className="bp-empty">لا توجد حركات مسجلة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الحركة</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>{payments.map(p => <tr key={p.id}><td>{p.payment_number}</td><td>{p.payment_type === "customer_receipt" ? "تحصيل عميل" : "سداد مورد"}</td><td>{p.payment_date}</td><td>{money(p.amount,p.currency)}</td><td>{p.status === "draft" ? "مسودة" : p.status === "approved" ? "معتمدة" : p.status === "journal_draft_created" ? "مسودة قيد" : "ملغاة"}</td><td>{p.status === "draft" ? <div className="bp-actions"><button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"approve")}>اعتماد</button><button type="button" className="bp-remove" disabled={saving} onClick={() => void action(p,"void")}>إلغاء</button></div> : p.status === "approved" ? <button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"journal-draft")}>إنشاء مسودة القيد</button> : p.journal_entry_id ? <small>القيد: {p.journal_entry_id}</small> : "—"}</td></tr>)}</tbody></table></div>}
+      </section>
+    </>}
+  </main>;
+}
