@@ -230,7 +230,7 @@ begin
   where l.company_id=p_company_id and l.asset_id=v_asset.id and r.status='posted';
   v_remaining:=v_asset.acquisition_cost-v_asset.residual_value-v_accum;
   if v_remaining>0 then
-   v_monthly:=round((v_asset.acquisition_cost-v_asset.residual_value)/v_asset.useful_life_months,4);
+   v_monthly:=greatest(round((v_asset.acquisition_cost-v_asset.residual_value)/v_asset.useful_life_months,4),0.0001);
    v_amount:=least(v_monthly,v_remaining);
    if v_amount>0 then
     insert into public.fixed_asset_depreciation_lines(organization_id,company_id,run_id,asset_id,month_start,
