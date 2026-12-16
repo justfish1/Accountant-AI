@@ -360,7 +360,7 @@ export default function Dashboard({ email }: { email: string }) {
       setOrganizations(orgs);
       const active = orgs.find(o => o.organization_id === selectedOrg)?.organization_id || orgs[0]?.organization_id || "";
       setSelectedOrg(active);
-      if (active) await Promise.all([loadCompanies(active, data.session.access_token), loadMembers(active, data.session.access_token)]); else { setCompanies([]); setMembers([]); }
+      if (active) await Promise.all([loadCompanies(active, data.session.access_token), loadMembers(active, data.session.access_token), loadAuditEvents(active, data.session.access_token)]); else { setCompanies([]); setMembers([]); setAuditEvents([]); }
     } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع."); }
     finally { setLoading(false); }
   }
