@@ -64,10 +64,14 @@ Deno.serve(async (req: Request) => {
 
   const adapterUrl = Deno.env.get("INVOICE_OCR_ADAPTER_URL");
   const adapterKey = Deno.env.get("INVOICE_OCR_ADAPTER_KEY");
+  const processingApproved = Deno.env.get("INVOICE_OCR_DATA_PROCESSING_APPROVED") === "true";
   const providerName = Deno.env.get("INVOICE_OCR_PROVIDER_NAME") ?? "configured-adapter";
   const providerModel = Deno.env.get("INVOICE_OCR_MODEL") ?? null;
   if (!adapterUrl || !adapterKey) {
     return json({ error: "Invoice OCR provider is not configured", code: "invoice_ocr_not_configured" }, 503);
+  }
+  if (!processingApproved) {
+    return json({ error: "External invoice processing has not been approved by an operator", code: "invoice_ocr_processing_not_approved" }, 503);
   }
   let parsedAdapterUrl: URL;
   try {
