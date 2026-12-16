@@ -1,30 +1,41 @@
 # Database setup
 
-The database source is split into a baseline and additive workflow layers:
+## Source files and clean-room migrations
 
-1. schema.sql — core tenant/accounting tables, RLS policies, restricted Data API grants, organization/company/account/period RPCs, and posted-only reporting views.
-2. journal_workflow.sql — transactional journal draft creation, independent approval, posting, audit events, and database triggers that prevent mutation of posted entries.
-3. journal_reversal.sql — one-time reversal draft creation for an original posted entry, with swapped debit/credit lines, an open-period check, and audit trail.
-4. financial_statements.sql — posted-only income statement and balance sheet RPCs. The balance sheet includes current earnings so the accounting equation can be checked before year-end closing entries.
-5. accounting_period_controls.sql — owner/admin-only period close and reason-required reopen operations, both audit-logged. Closing is blocked while draft or approved journal entries remain unresolved.
-6. membership_admin.sql — owner/admin-only member listing, role changes, and removal with audit events. Owners cannot be modified or removed through this API; only owners can assign/remove admins.
-7. document_intake.sql — tenant-scoped source-document metadata, membership/role-gated creation RPC, payroll metadata read restriction, a composite journal foreign key, a private 15 MiB PDF/JPEG/PNG Storage bucket, and exact-path tenant-scoped Storage RLS policies. It does not implement upload completion verification or OCR.
+The maintained, ordered Supabase CLI migration chain is in `supabase/migrations/`:
 
-Apply these files in the listed order to a disposable development project first. They are source artifacts; the hosted development project was originally provisioned iteratively, so treat a clean rebuild from these files as requiring verification before production.
+1. `20261216000100_core_schema.sql` — core tenant/accounting tables, RLS policies, restricted Data API grants, organization/company/account/period RPCs, and posted-only reporting views.
+2. `20261216000200_journal_workflow.sql` — transactional journal draft creation, independent approval, posting, audit events, and immutability triggers.
+3. `20261216000300_journal_reversal.sql` — one-time reversal draft creation, linked to the original posted entry.
+4. `20261216000400_financial_statements.sql` — posted-only income statement and balance sheet RPCs.
+5. `20261216000500_accounting_period_controls.sql` — owner/admin period close and reason-required reopen operations.
+6. `20261216000600_membership_admin.sql` — owner/admin member listing, role changes, and removal.
+7. `20261216000700_document_intake.sql` — tenant-scoped document metadata, private Storage bucket and policies, trusted upload finalization, and audited signed-download RPCs.
+
+The older `database/*.sql` files remain readable source references. The timestamped files are the ordered migration history used by the Supabase CLI and CI. When changing the database, create a new timestamped migration; do not edit an already-applied migration.
+
+To validate a clean local database (Docker and Supabase CLI required):
+
+```bash
+supabase start
+supabase db reset --local
+supabase stop --no-backup
+```
+
+GitHub Actions runs the same clean-room reset whenever migrations or Supabase configuration change. The hosted development project was originally provisioned iteratively; this CI check is the reproducibility test for new clean installs and does not reset or alter the hosted project.
 
 ## Scope
 
-Organizations, memberships, companies, branches, accounting periods, accounts, journal entries, journal lines, source-document metadata, audit events, trial balance, and general ledger.
+Organizations, memberships, companies, branches, accounting periods, accounts, journal entries and lines, source-document metadata and audit events, trial balance, and general ledger.
 
 ## Security model
 
-- RLS is enabled on all exposed public tables.
-- Tenant reads are membership-scoped; payroll-support document metadata is visible only to owner/admin/accountant roles.
-- Browser-facing table privileges are restricted; authenticated users receive read-only table grants.
-- Writes go through authenticated API/RPC operations with explicit organization-role checks.
-- Privileged implementations live in the non-exposed private schema; public RPC wrappers are SECURITY INVOKER.
+- RLS is enabled on exposed application tables.
+- Tenant reads are membership-scoped; payroll-support metadata is restricted to owner/admin/accountant.
+- Browser-facing table privileges are read-only; writes use authenticated API/RPC operations with explicit organization-role checks.
+- Privileged implementations live in the non-exposed `private` schema; public RPC wrappers are SECURITY INVOKER.
 - Never expose service-role, secret, or database-owner credentials to a browser.
-- Storage object policies are separate from application-table RLS. The `accounting-documents` bucket is private, limited to PDF/JPEG/PNG and 15 MiB. INSERT is allowed only for the uploader's exact pending metadata path; SELECT is membership-scoped and payroll metadata remains role-restricted. No UPDATE, DELETE, or upsert policy is defined.
+- The `accounting-documents` bucket is private, limited to PDF/JPEG/PNG and 15 MiB. INSERT is allowed only at the exact pending metadata path for its uploader. A pending object can be read only by its uploader for verification. Verified documents are downloaded through a short-lived signed URL issued by an authenticated Edge Function; direct browser reads are not granted. No client UPDATE, DELETE, or upsert policy is defined.
 
 ## Journal workflow guarantees
 
@@ -33,20 +44,21 @@ Organizations, memberships, companies, branches, accounting periods, accounts, j
 - A creator cannot approve their own entry.
 - Posting requires approval, an open period, active accounts, and balanced totals.
 - Posting and its audit event occur in one database transaction.
-- Posted headers and their lines are immutable. A reversal is created as a separate balanced draft with debit/credit sides swapped, linked to the original, audit-logged, and limited to one reversal per original entry. It must pass the ordinary independent approval and posting workflow.
+- Posted headers and lines are immutable. Corrections use a separate linked reversal draft, which must pass independent approval and posting.
 
-## Document metadata guarantees and limits
+## Document workflow guarantees and limits
 
-- The metadata creation RPC derives organization identity from the company row and the authenticated caller's membership; it does not accept an organization ID from the client.
-- Only owner, admin, and accountant roles can create metadata.
-- Metadata is private and membership-scoped. Payroll-support metadata is further restricted to owner/admin/accountant readers.
-- The declared media type, filename extension, filename characters, category, and 15 MiB metadata size limit are validated in both the API contract and database function.
-- Journal source-document links are constrained by organization and company.
-- The private bucket and tenant-aware Storage INSERT/SELECT policies are applied. Metadata creation reserves an opaque path under organization/company/document IDs. File bytes, signature verification, malware scanning, quarantine, upload-completion state transitions, and OCR are not implemented yet.
+- Metadata creation derives organization identity from the company row and the authenticated caller's membership; the client cannot choose an organization ID or storage path.
+- Only owner, admin, and accountant roles can create metadata and upload.
+- The private bucket accepts PDF, JPEG, and PNG up to 15 MiB. The server-side verifier checks the reserved path, uploader identity, actual size, file signature, and SHA-256 before atomically marking the document uploaded and writing an audit event.
+- Invalid files are deleted where possible or quarantined and hidden from download. Download links expire after 60 seconds and their issuance is audited.
+- Signature checks are not antivirus scanning, deep format parsing, OCR, or accounting extraction. Do not treat a verified file as malware-free.
+- A live end-to-end test with two synthetic identities, including a cross-tenant negative test, is still required.
 
 ## Verification and rollout
 
-- Verify RLS, grants, function execute privileges, triggers, and security advisors after applying.
-- Run backend tests and hosted integration tests with synthetic identities and data.
-- The hosted development project has been iteratively updated and checked; this repository now records the additive SQL source files. A fully clean-room rebuild and end-to-end tenant-isolation test are still required before production.
+- GitHub Actions checks backend tests and Docker image build, frontend type-check/build, and Edge Function tests/type-check.
+- The database migration workflow starts a clean local Supabase stack and applies the complete migration chain.
+- Supabase security, performance, and health advisors must be checked after schema changes.
+- Hosted two-identity tenant-isolation tests, backup/restore rehearsal, monitoring, incident runbooks, and independent security/accounting review remain required before production.
 - Do not use real customer data during development. Do not deploy paid infrastructure without explicit owner approval.
