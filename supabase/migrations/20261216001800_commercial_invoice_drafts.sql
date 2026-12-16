@@ -145,7 +145,7 @@ begin
   if p_document_date is null or (p_due_date is not null and p_due_date<p_document_date) then
     raise exception using errcode='22023',message='Invalid document dates';
   end if;
-  if v_currency is null or v_currency !~ '^[A-Z]{3}
+  if v_currency is null or v_currency !~ '^[A-Z]{3}$' or v_currency<>v_partner.currency then
     raise exception using errcode='22023',message='Document currency must match the partner currency';
   end if;
   if p_external_reference is not null and length(p_external_reference)>120 then
@@ -171,115 +171,6 @@ begin
     end;
     if v_quantity is null or v_unit_price is null or v_line_total is null
       or v_quantity<=0 or v_unit_price<0
-      or v_quantity<>round(v_quantity,4) or v_unit_price<>round(v_unit_price,4)
-      or v_line_total<>round(v_quantity*v_unit_price,4) or v_line_total<=0
-      or length(pg_catalog.btrim(coalesce(v_line->>'description',''))) not between 1 and 500 then
-      raise exception using errcode='22023',message='Invalid quantity, price, description, or line total';
-    end if;
-    select a.account_type into v_account_type from public.accounts a
-      where a.id=v_account_id and a.company_id=p_company_id
-        and a.organization_id=p_organization_id and a.is_active;
-    if not found then
-      raise exception using errcode='22023',message='Line account is unavailable or inactive';
-    end if;
-    if (p_document_type='sales_invoice' and v_account_type<>'revenue')
-      or (p_document_type='purchase_bill' and v_account_type not in ('expense','asset')) then
-      raise exception using errcode='22023',message='Line account type does not match document type';
-    end if;
-    v_total:=v_total+v_line_total;
-    v_count:=v_count+1;
-  end loop;
-  if v_total<=0 or v_total>9999999999999999.9999 then
-    raise exception using errcode='22023',message='Commercial document total is outside supported range';
-  end if;
-
-  insert into public.commercial_invoices(
-    organization_id,company_id,partner_id,document_type,document_number,
-    document_date,due_date,currency,external_reference,notes,total_amount,created_by
-  ) values (
-    p_organization_id,p_company_id,p_partner_id,p_document_type,v_number,
-    p_document_date,p_due_date,v_currency,nullif(pg_catalog.btrim(p_external_reference),''),
-    nullif(pg_catalog.btrim(p_notes),''),v_total,v_actor
-  ) returning id into v_invoice_id;
-
-  v_count:=0;
-  for v_line in select value from pg_catalog.jsonb_array_elements(p_lines)
-  loop
-    v_count:=v_count+1;
-    insert into public.commercial_invoice_lines(
-      organization_id,company_id,invoice_id,line_number,account_id,description,
-      quantity,unit_price,line_total
-    ) values (
-      p_organization_id,p_company_id,v_invoice_id,v_count,
-      (v_line->>'account_id')::uuid,pg_catalog.btrim(v_line->>'description'),
-      (v_line->>'quantity')::numeric,(v_line->>'unit_price')::numeric,
-      (v_line->>'line_total')::numeric
-    );
-  end loop;
-
-  insert into public.audit_events(
-    organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details
-  ) values (
-    p_organization_id,p_company_id,v_actor,'commercial_invoice.draft_created',
-    'commercial_invoice',v_invoice_id,
-    pg_catalog.jsonb_build_object('document_type',p_document_type,
-      'document_number',v_number,'partner_id',p_partner_id,
-      'line_count',v_count,'total_amount',v_total,'currency',v_currency)
-  );
-  return query select v_invoice_id,'draft'::text,v_total,v_count;
-end;
-$function$;
-
-revoke all on function private.create_commercial_invoice_draft(uuid,uuid,uuid,text,text,date,date,text,jsonb,text,text)
-  from public,anon,authenticated;
-grant execute on function private.create_commercial_invoice_draft(uuid,uuid,uuid,text,text,date,date,text,jsonb,text,text)
-  to authenticated;
-
-create or replace function public.create_commercial_invoice_draft(
-  p_organization_id uuid,p_company_id uuid,p_partner_id uuid,p_document_type text,
-  p_document_number text,p_document_date date,p_due_date date,p_currency text,
-  p_lines jsonb,p_external_reference text default null,p_notes text default null
-)
-returns table(invoice_id uuid,status text,total_amount numeric,line_count integer)
-language sql
-security invoker
-set search_path=''
-as $function$
-  select * from private.create_commercial_invoice_draft(
-    p_organization_id,p_company_id,p_partner_id,p_document_type,p_document_number,
-    p_document_date,p_due_date,p_currency,p_lines,p_external_reference,p_notes
-  );
-$function$;
-
-revoke all on function public.create_commercial_invoice_draft(uuid,uuid,uuid,text,text,date,date,text,jsonb,text,text)
-  from public,anon,authenticated;
-grant execute on function public.create_commercial_invoice_draft(uuid,uuid,uuid,text,text,date,date,text,jsonb,text,text)
-  to authenticated;
- or v_currency<>v_partner.currency then
-    raise exception using errcode='22023',message='Document currency must match the partner currency';
-  end if;
-  if p_external_reference is not null and length(p_external_reference)>120 then
-    raise exception using errcode='22023',message='External reference is too long';
-  end if;
-  if p_notes is not null and length(p_notes)>2000 then
-    raise exception using errcode='22023',message='Notes are too long';
-  end if;
-  if p_lines is null or pg_catalog.jsonb_typeof(p_lines)<>'array'
-    or pg_catalog.jsonb_array_length(p_lines)<1 or pg_catalog.jsonb_array_length(p_lines)>200 then
-    raise exception using errcode='22023',message='Document must contain between 1 and 200 lines';
-  end if;
-
-  for v_line in select value from pg_catalog.jsonb_array_elements(p_lines)
-  loop
-    begin
-      v_account_id:=(v_line->>'account_id')::uuid;
-      v_quantity:=(v_line->>'quantity')::numeric;
-      v_unit_price:=(v_line->>'unit_price')::numeric;
-      v_line_total:=(v_line->>'line_total')::numeric;
-    exception when others then
-      raise exception using errcode='22023',message='Invalid commercial invoice line data';
-    end;
-    if v_quantity<=0 or v_unit_price<0
       or v_quantity<>round(v_quantity,4) or v_unit_price<>round(v_unit_price,4)
       or v_line_total<>round(v_quantity*v_unit_price,4) or v_line_total<=0
       or length(pg_catalog.btrim(coalesce(v_line->>'description',''))) not between 1 and 500 then
