@@ -72,6 +72,7 @@ export default function Dashboard({ email }: { email: string }) {
   const [reviewingExtraction, setReviewingExtraction] = useState<InvoiceExtractionRecord | null>(null);
   const [invoiceReviewDraft, setInvoiceReviewDraft] = useState<InvoiceReviewDraft | null>(null);
   const [invoiceReviewLoading, setInvoiceReviewLoading] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentCategory, setDocumentCategory] = useState("other");
   const [documentLoading, setDocumentLoading] = useState(false);
@@ -393,7 +394,7 @@ export default function Dashboard({ email }: { email: string }) {
 
   async function submitInvoiceReview() {
     if (!reviewingExtraction || !invoiceReviewDraft) return;
-    setInvoiceReviewLoading(true); setError("");
+    setInvoiceReviewLoading(true); setError(""); setSuccessMessage("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
@@ -1098,6 +1099,7 @@ export default function Dashboard({ email }: { email: string }) {
         </div>
       </section>}
       {!loading && selectedCompany && <section id="documents" className="accounting-workspace">
+        {successMessage && <p className="field-hint">{successMessage}</p>}
         <div className="section-heading"><div><h2>المستندات والمرفقات</h2><p>رفع ملفات الشركة إلى مساحة تخزين خاصة مع التحقق من النوع والحجم والبصمة الرقمية</p></div><span className="count">{documents.length} مستند</span></div>
         <div className="accounting-grid">
           {canManageAccounting && <form className="company-panel account-create" onSubmit={uploadSourceDocument}>
