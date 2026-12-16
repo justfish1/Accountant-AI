@@ -1,6 +1,6 @@
 begin;
 
-select plan(7);
+select plan(9);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -28,6 +28,7 @@ values
 
 create temporary table journal_workflow_test_ids (entry_id uuid, reversal_id uuid);
 grant select, insert, update on journal_workflow_test_ids to authenticated;
+grant select on journal_workflow_test_ids to service_role;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
@@ -74,6 +75,26 @@ select is(
   'posted',
   'accountant can post an independently approved balanced journal'
 );
+
+set local role service_role;
+select throws_ok(
+  $update public.journal_entries set description = 'tampered' where id = (select entry_id from journal_workflow_test_ids)$,
+  '55000',
+  'Posted journal entries are immutable',
+  'posted journal header cannot be modified even by a privileged database role'
+);
+select throws_ok(
+  $update public.journal_entry_lines set debit = 101, credit = 0 where journal_entry_id = (select entry_id from journal_workflow_test_ids) and line_number = 1$,
+  '55000',
+  'Lines of posted journal entries are immutable',
+  'posted journal lines cannot be modified even by a privileged database role'
+);
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
 
 update journal_workflow_test_ids
 set reversal_id = (
