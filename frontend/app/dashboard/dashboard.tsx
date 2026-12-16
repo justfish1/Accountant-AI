@@ -1046,6 +1046,7 @@ export default function Dashboard({ email }: { email: string }) {
       <a className="nav-item" href="/dashboard/budgets">▤ <span>الموازنات ومقارنة الأداء</span></a>
       <a className="nav-item" href="/dashboard/fixed-assets">▧ <span>الأصول الثابتة والإهلاك</span></a>
       <a className="nav-item" href="/dashboard/cash-flow">▣ <span>التدفقات النقدية</span></a>
+      <a className="nav-item" href="/dashboard/tax-settings">٪ <span>إعدادات الضرائب</span></a>
       <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
       <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
