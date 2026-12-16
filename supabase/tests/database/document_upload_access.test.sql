@@ -1,6 +1,6 @@
 begin;
 
-select plan(3);
+select plan(5);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -95,5 +95,37 @@ select throws_ok(
 );
 
 reset role;
+update public.source_documents
+set status = 'uploaded', uploaded_at = now(), verified_at = now()
+where id = '30000000-0000-4000-8000-000000000201';
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000201', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000201","role":"authenticated"}', true);
+update storage.objects
+set metadata = '{"mimetype":"application/pdf","size":999}'::jsonb
+where id = '40000000-0000-4000-8000-000000000201';
+reset role;
+
+select is(
+  (select metadata->>'size' from storage.objects where id = '40000000-0000-4000-8000-000000000201'),
+  '100',
+  'uploader cannot overwrite a verified stored object'
+);
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000201', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000201","role":"authenticated"}', true);
+delete from storage.objects where id = '40000000-0000-4000-8000-000000000201';
+reset role;
+
+select is(
+  (select count(*) from storage.objects where id = '40000000-0000-4000-8000-000000000201'),
+  1::bigint,
+  'uploader cannot delete a verified stored object'
+);
+
 select * from finish();
 rollback;
