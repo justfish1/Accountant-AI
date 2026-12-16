@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 type Organization = { organization_id: string; organizations?: { name?: string } };
 type Company = { id: string; legal_name: string; base_currency: string };
 type Partner = { id: string; partner_code: string; partner_type: "customer" | "supplier" | "both"; legal_name: string; currency: string };
-type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean; is_cash_bank?: boolean };
 type Balance = { invoice_id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; total_amount: string; settled_amount: string; outstanding_amount: string; days_past_due: number };
 type Allocation = { invoice_id: string; amount: string };
 type Payment = { id: string; partner_id: string; payment_type: "customer_receipt" | "supplier_payment"; payment_number: string; payment_date: string; currency: string; amount: string; status: string; journal_entry_id: string | null; commercial_payment_allocations?: { invoice_id: string; amount: string }[] };
@@ -114,6 +114,22 @@ export default function CommercialPaymentsPage() {
     setAmount(""); setNotice(""); setError("");
   }
 
+  async function toggleCashBank(account: Account) {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await request("/v1/organizations/" + organizationId + "/companies/" + companyId + "/accounts/" + account.id + "/cash-bank", {
+        method: "POST",
+        body: JSON.stringify({ enabled: !account.is_cash_bank }),
+      });
+      setNotice(account.is_cash_bank ? "تم إلغاء تصنيف الحساب كصندوق/بنك." : "تم تصنيف الحساب كصندوق/بنك وتسجيل التغيير في سجل التدقيق.");
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تحديث تصنيف الحساب");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!organizationId || !companyId || !partnerId || !cashAccountId) return;
@@ -179,10 +195,15 @@ export default function CommercialPaymentsPage() {
         <label>الشركة<select value={companyId} onChange={e => setCompanyId(e.target.value)}>{companies.map(c => <option key={c.id} value={c.id}>{c.legal_name} · {c.base_currency}</option>)}</select></label>
       </section>
       <section className="bp-panel">
+        <h2>تصنيف حسابات الصندوق والبنوك</h2>
+        <p>يجب تحديد حسابات النقدية والبنوك صراحةً؛ لا يكفي أن يكون الحساب من نوع الأصول.</p>
+        {!accounts.length ? <p className="bp-empty">لا توجد حسابات أصول نشطة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>كود الحساب</th><th>الحساب</th><th>التصنيف الحالي</th><th>الإجراء</th></tr></thead><tbody>{accounts.map(a => <tr key={a.id}><td>{a.code}</td><td>{a.name}</td><td>{a.is_cash_bank ? "صندوق / بنك" : "أصل آخر"}</td><td><button type="button" className="bp-submit" disabled={saving} onClick={() => void toggleCashBank(a)}>{a.is_cash_bank ? "إلغاء التصنيف" : "تعيين كصندوق / بنك"}</button></td></tr>)}</tbody></table></div>}
+      </section>
+      <section className="bp-panel">
         <div className="bp-list-head"><div><h2>نوع الحركة</h2><p>اختر التحصيل أو السداد</p></div><select value={filter} onChange={e => changeFilter(e.target.value as typeof filter)}><option value="customer_receipt">إيصال تحصيل عميل</option><option value="supplier_payment">مدفوعات مورد</option></select></div>
         <form className="bp-form" onSubmit={submit}>
           <label>العميل / المورد<select required value={partnerId} onChange={e => { setPartnerId(e.target.value); setAllocations([{ invoice_id: "", amount: "" }]); }}><option value="">اختر الطرف التجاري</option>{partners.map(p => <option key={p.id} value={p.id}>{p.partner_code} · {p.legal_name} ({p.currency})</option>)}</select></label>
-          <label>حساب الصندوق / البنك<select required value={cashAccountId} onChange={e => setCashAccountId(e.target.value)}><option value="">اختر حسابًا نقديًا أو بنكيًا</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
+          <label>حساب الصندوق / البنك<select required value={cashAccountId} onChange={e => setCashAccountId(e.target.value)}><option value="">اختر حسابًا نقديًا أو بنكيًا</option>{accounts.filter(a => a.is_cash_bank).map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
           <label>رقم الحركة<input required maxLength={80} value={paymentNumber} onChange={e => setPaymentNumber(e.target.value)} /></label>
           <label>تاريخ الحركة<input required type="date" value={paymentDate} onChange={e => setPaymentDate(e.target.value)} /></label>
           <label>إجمالي المبلغ<input required type="number" min="0.0001" step="0.0001" value={amount} onChange={e => setAmount(e.target.value)} /></label>
