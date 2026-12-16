@@ -1380,4 +1380,33 @@ def list_invoice_extractions(
         raise HTTPException(status_code=502, detail="Invalid invoice extraction response") from exc
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid invoice extraction response")
-    return {"invoice_extractions": rows, "limit": 20, "human_review_required": True}
+
+    try:
+        review_response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/source_document_extraction_reviews",
+            params={
+                "select": "id,extraction_id,source_document_id,review_number,reviewer_user_id,outcome,reviewed_payload,reviewer_notes,created_at",
+                "source_document_id": f"eq.{document_id}",
+                "order": "review_number.desc",
+                "limit": "100",
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice review history temporarily unavailable") from exc
+    if review_response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve invoice review history")
+    try:
+        reviews = review_response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice review response") from exc
+    if not isinstance(reviews, list):
+        raise HTTPException(status_code=502, detail="Invalid invoice review response")
+
+    return {
+        "invoice_extractions": rows,
+        "invoice_reviews": reviews,
+        "limit": 20,
+        "human_review_required": True,
+    }
