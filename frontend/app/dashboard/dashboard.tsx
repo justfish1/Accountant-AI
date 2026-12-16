@@ -14,7 +14,8 @@ type StatementAccount = { account_id: string | null; account_code: string; accou
 type IncomeStatementReport = { accounts: StatementAccount[]; total_revenue: string; total_expenses: string; net_income: string };
 type BalanceSheetReport = { accounts: StatementAccount[]; total_assets: string; total_liabilities: string; total_equity: string; liabilities_and_equity: string; balance_difference: string };
 type JournalLineDraft = { accountId: string; debit: string; credit: string };
-type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };\ntype InvoiceExtractionRecord = { id: string; source_document_id: string; attempt_number: number; provider_name: string; confidence: string | number; created_at: string; extraction_payload: { status?: string; invoice_number?: string | null; supplier_name?: string | null; grand_total?: string | number | null; currency?: string | null; warnings?: string[] } };
+type SourceDocument = { id: string; uploaded_by: string; original_filename: string; declared_media_type: string; byte_size: number; category: string; status: string; storage_bucket: string; storage_path: string; created_at: string; uploaded_at: string | null; verified_at: string | null };
+type InvoiceExtractionRecord = { id: string; source_document_id: string; attempt_number: number; provider_name: string; confidence: string | number; created_at: string; extraction_payload: { status?: string; invoice_number?: string | null; supplier_name?: string | null; grand_total?: string | number | null; currency?: string | null; warnings?: string[] } };
 type AuditEvent = { id: number; organization_id: string; company_id: string | null; actor_user_id: string | null; event_type: string; entity_type: string; entity_id: string | null; details: Record<string, unknown>; occurred_at: string };
 type AuditFinding = { type: string; severity: "medium"; entry_date: string; description: string; entries: { id: string; entry_number: number | null; line_count: number; total_debit: string }[]; explanation: string };
 type AIJournalProposalLine = { account_id: string; account_code: string; account_name: string; account_type: string; debit: string; credit: string; evidence: string };
@@ -52,7 +53,9 @@ export default function Dashboard({ email }: { email: string }) {
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [periods, setPeriods] = useState<Period[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
-  const [documents, setDocuments] = useState<SourceDocument[]>([]);\n  const [invoiceExtractions, setInvoiceExtractions] = useState<Record<string, InvoiceExtractionRecord[]>>({});\n  const [invoiceExtractionLoading, setInvoiceExtractionLoading] = useState("");
+  const [documents, setDocuments] = useState<SourceDocument[]>([]);
+  const [invoiceExtractions, setInvoiceExtractions] = useState<Record<string, InvoiceExtractionRecord[]>>({});
+  const [invoiceExtractionLoading, setInvoiceExtractionLoading] = useState("");
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentCategory, setDocumentCategory] = useState("other");
   const [documentLoading, setDocumentLoading] = useState(false);
