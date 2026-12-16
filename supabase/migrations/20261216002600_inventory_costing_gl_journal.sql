@@ -153,6 +153,9 @@ begin
    or (v_type='issue' and v_cost is not null) then
    raise exception using errcode='22023',message='Receipt lines require a positive unit cost; issue lines use the moving average cost';
   end if;
+  if exists(select 1 from public.inventory_adjustment_lines l where l.adjustment_id=v_id and l.item_id=v_item) then
+   raise exception using errcode='22023',message='An inventory adjustment may contain each item only once';
+  end if;
   insert into public.inventory_adjustment_lines(organization_id,company_id,adjustment_id,item_id,line_number,movement_type,quantity,unit_cost)
   values(p_organization_id,p_company_id,v_id,v_item,v_n+1,v_type,v_qty,v_cost);
   v_n:=v_n+1;
