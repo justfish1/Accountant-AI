@@ -1,0 +1,94 @@
+begin;
+
+select plan(9);
+
+select ok(
+  (
+    select count(*) = 10 and bool_and(c.relrowsecurity)
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+  ),
+  'all ten application tables have row-level security enabled'
+);
+
+select ok(
+  (
+    select bool_and(not has_table_privilege('anon', c.oid, 'select'))
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+  ),
+  'anonymous role cannot read application tables'
+);
+
+select ok(
+  (
+    select bool_and(has_table_privilege('authenticated', c.oid, 'select'))
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+  ),
+  'authenticated role has read access to application tables subject to RLS'
+);
+
+select ok(
+  (
+    select bool_and(
+      not has_table_privilege('authenticated', c.oid, 'insert')
+      and not has_table_privilege('authenticated', c.oid, 'update')
+      and not has_table_privilege('authenticated', c.oid, 'delete')
+    )
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+  ),
+  'authenticated role cannot directly mutate application tables'
+);
+
+select ok(
+  exists (
+    select 1 from storage.buckets
+    where id = 'accounting-documents'
+      and public = false
+      and file_size_limit = 15728640
+  ),
+  'accounting document bucket is private and capped at 15 MiB'
+);
+
+select ok(
+  exists (
+    select 1 from storage.buckets
+    where id = 'accounting-documents'
+      and cardinality(allowed_mime_types) = 3
+      and allowed_mime_types @> array['application/pdf', 'image/jpeg', 'image/png']::text[]
+  ),
+  'accounting document bucket allows only PDF, JPEG, and PNG'
+);
+
+select ok(
+  (
+    select count(*) = 2
+    from pg_policies
+    where schemaname = 'storage'
+      and tablename = 'objects'
+      and policyname like 'accountant_documents_%'
+  ),
+  'document storage has only the reserved-path upload and uploader-verification read policies'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'public.finalize_source_document_upload(uuid,uuid,text,text,text)', 'execute')
+  and has_function_privilege('service_role', 'public.finalize_source_document_upload(uuid,uuid,text,text,text)', 'execute'),
+  'only service_role can execute the public upload-finalization wrapper'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'private.finalize_source_document_upload(uuid,uuid,text,text,text)', 'execute')
+  and has_function_privilege('service_role', 'private.finalize_source_document_upload(uuid,uuid,text,text,text)', 'execute'),
+  'only service_role can execute the private upload-finalization implementation'
+);
+
+select * from finish();
+
+rollback;
