@@ -373,7 +373,7 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   function decimalToUnits(value: string): bigint | null {
-    if (!/^\\d+(?:\\.\\d{1,4})?$/.test(value)) return null;
+    if (!/^\d+(?:\.\d{1,4})?$/.test(value)) return null;
     const [whole, fraction = ""] = value.split(".");
     try { return BigInt(whole) * BigInt(10000) + BigInt(fraction.padEnd(4, "0")); }
     catch { return null; }
