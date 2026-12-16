@@ -1182,7 +1182,7 @@ export default function Dashboard({ email }: { email: string }) {
                       </>}
                       <label>ملاحظات المراجع<textarea value={invoiceReviewDraft.reviewer_notes} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, reviewer_notes: event.target.value } : current)} maxLength={2000} rows={2} /></label>
                       <div className="form-actions">
-                        <button type="button" className="primary-button" disabled={invoiceReviewLoading || (invoiceReviewDraft.outcome === "corrected" && (!invoiceReviewDraft.grand_total.trim() || !/^\d+(\.\d{1,4})?$/.test(invoiceReviewDraft.grand_total.trim()) || (invoiceReviewDraft.currency.trim() && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim()))))} onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
+                        <button type="button" className="primary-button" disabled={invoiceReviewLoading || (invoiceReviewDraft.outcome !== "accepted" && invoiceReviewDraft.reviewer_notes.trim().length < 5) || (invoiceReviewDraft.outcome === "corrected" && (!invoiceReviewDraft.grand_total.trim() || !/^\d+(\.\d{1,4})?$/.test(invoiceReviewDraft.grand_total.trim()) || (invoiceReviewDraft.currency.trim() && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim()))))} onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
                         <button type="button" className="period-action" disabled={invoiceReviewLoading} onClick={() => { setReviewingExtraction(null); setInvoiceReviewDraft(null); }}>إلغاء</button>
                       </div>
                     </div>}
