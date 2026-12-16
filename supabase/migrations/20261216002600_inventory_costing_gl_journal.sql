@@ -143,7 +143,7 @@ begin
  returning id into v_id;
  for v_line in select value from pg_catalog.jsonb_array_elements(p_lines) loop
   begin
-   v_item:=(v_line.data->>'item_id')::uuid; v_type:=v_line->>'movement_type'; v_qty:=(v_line.data->>'quantity')::numeric;
+   v_item:=(v_line->>'item_id')::uuid; v_type:=v_line->>'movement_type'; v_qty:=(v_line->>'quantity')::numeric;
    v_cost:=nullif(v_line->>'unit_cost','')::numeric;
   exception when others then raise exception using errcode='22023',message='Invalid inventory line'; end;
   if v_type not in ('receipt','issue') or v_qty<=0 or v_qty<>round(v_qty,4)
