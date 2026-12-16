@@ -61,6 +61,8 @@ select is((select status from public.approve_inventory_adjustment(
  '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),'approved',
  'separate approver can approve adjustment');
 
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
 select set_config('test.journal_id',(select journal_entry_id::text from public.create_inventory_adjustment_journal(
  '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),true);
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
