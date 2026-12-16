@@ -10,7 +10,7 @@ The backend contains transport-independent Pydantic contracts for ETA eInvoicing
 
 The contracts validate ETA identifiers and preserve the mapping between the ERP `internalId` and the authority-assigned document UUID. They reject duplicate internal IDs in a response page and reject treating HTTP `200` as the submission acknowledgement.
 
-The document-type catalogue foundation models ETA document types and their version metadata, selects a published version active at a timezone-aware instant, and safely decodes the authority-provided Base64 JSON Schema. It does not hard-code a document schema or claim to validate a complete invoice against JSON Schema yet. A live implementation must retrieve the current catalogue and version schema from ETA, persist the exact type/version used for each submission, and validate the generated document against that retrieved schema before signing.
+The document-type catalogue foundation models ETA document types and their version metadata, including the distinct response shape for the full version endpoint (which identifies the type through `typeName` and does not require the catalogue summary `id`). It selects a published version active at a timezone-aware instant, checks the document type's own effective window, and safely decodes the authority-provided Base64 JSON Schema. It does not hard-code a document schema or claim to validate a complete invoice against JSON Schema yet. A live implementation must retrieve the current catalogue and version schema from ETA, persist the exact type/version used for each submission, and validate the generated document against that retrieved schema before signing.
 
 ## Not implemented
 
