@@ -1,10 +1,11 @@
 begin;
-select plan(16);
+select plan(17);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000081','authenticated','authenticated','eta-preflight-admin@example.invalid','',now(),now(),now()),
- ('00000000-0000-4000-8000-000000000082','authenticated','authenticated','eta-preflight-approver@example.invalid','',now(),now(),now());
+ ('00000000-0000-4000-8000-000000000082','authenticated','authenticated','eta-preflight-approver@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000083','authenticated','authenticated','eta-preflight-outsider@example.invalid','',now(),now(),now());
 insert into public.organizations(id,name)
 values ('10000000-0000-4000-8000-000000000081','ETA preflight audit tenant');
 insert into public.organization_members(organization_id,user_id,role)
@@ -208,6 +209,11 @@ select throws_ok(
 
 select is((select count(*)::integer from public.eta_invoice_preflight_runs),2,
  'failed authorization and invalid requests do not add evidence');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000083',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000083","role":"authenticated"}',true);
+select is((select count(*)::integer from public.eta_invoice_preflight_runs),0,
+ 'users outside the company organization cannot read preflight audit history');
 
 select * from finish();
 reset role;
