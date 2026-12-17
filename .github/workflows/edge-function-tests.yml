@@ -9,9 +9,12 @@ on:
       - "frontend/tests/journal-csv.test.ts"
       - ".github/workflows/edge-function-tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feature/supplier-payment-workflow-tests]
     paths:
       - "supabase/functions/**"
+      - "frontend/lib/journal-csv.ts"
+      - "frontend/lib/csv-export.ts"
+      - "frontend/tests/journal-csv.test.ts"
       - ".github/workflows/edge-function-tests.yml"
 
 permissions:
