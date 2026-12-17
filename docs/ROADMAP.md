@@ -104,7 +104,7 @@
 - [ ] Configure and rehearse backup/restore, monitoring, and operational controls (runbook documented in docs/OPERATIONS_RUNBOOK.md; controls not yet verified).
 - [ ] Pilot with professional accounting review.
 
-- [ ] Persist ETA issuer/partner/item/tax mapping records, independent approval workflow, audit events, and exact document-schema version storage (draft PR #37; CI/review pending; not deployed). CI branch filters now include the stacked ETA integration branches.
+- [ ] ETA master-data foundation (draft PR #37): persisted issuer/partner/item/tax mappings, independent approval workflow, audit events, schema-version storage, read/approval API, and review UI are implemented. Backend and frontend CI pass on the latest tested revision; clean-room migration and CodeQL are pending. Mapping create/edit UI, automatic official-schema retrieval, invoice preflight integration, signing, submission, and polling remain outstanding. Not deployed.
 
 ## Current status and limitations
 
