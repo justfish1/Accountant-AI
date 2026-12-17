@@ -100,7 +100,7 @@ begin
     v_item_type := pg_catalog.upper(pg_catalog.btrim(p_payload->>'eta_item_type'));
     v_item_code := pg_catalog.btrim(p_payload->>'eta_item_code');
     v_unit := pg_catalog.btrim(p_payload->>'eta_unit_type');
-    if v_item_type not in ('GS1','EGS') or v_item_code is null or length(v_item_code) not between 1 and 100
+    if v_item_type is null or v_item_type not in ('GS1','EGS') or v_item_code is null or length(v_item_code) not between 1 and 100
       or v_unit is null or length(v_unit) not between 1 and 10
       or not exists(select 1 from public.inventory_items i where i.id=v_item and i.company_id=p_company_id and i.is_active) then
       raise exception using errcode='22023',message='Item mapping must reference an active item in this company and contain explicit ETA codes';
@@ -141,21 +141,21 @@ begin
       raise exception using errcode='42501',message='Only the mapping creator can edit a pending mapping';
     end if;
     if p_mapping_kind='company_profile' then
-      update public.eta_company_profiles set branch_code=v_branch,issuer_type=v_issuer,taxpayer_id=v_taxpayer,
+      update public.eta_company_profiles as target set branch_code=v_branch,issuer_type=v_issuer,taxpayer_id=v_taxpayer,
         legal_name=v_legal,taxpayer_activity_code=v_activity,address=v_address,updated_at=pg_catalog.now()
-        where id=p_mapping_id and company_id=p_company_id and status='pending';
+        where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
     elsif p_mapping_kind='partner' then
-      update public.eta_partner_mappings set partner_id=v_partner,eta_party_type=v_party_type,eta_party_id=v_party_id,
+      update public.eta_partner_mappings as target set partner_id=v_partner,eta_party_type=v_party_type,eta_party_id=v_party_id,
         legal_name=v_legal,address=v_address,updated_at=pg_catalog.now()
-        where id=p_mapping_id and company_id=p_company_id and status='pending';
+        where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
     elsif p_mapping_kind='item' then
-      update public.eta_item_mappings set item_id=v_item,eta_item_type=v_item_type,eta_item_code=v_item_code,
+      update public.eta_item_mappings as target set item_id=v_item,eta_item_type=v_item_type,eta_item_code=v_item_code,
         eta_unit_type=v_unit,updated_at=pg_catalog.now()
-        where id=p_mapping_id and company_id=p_company_id and status='pending';
+        where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
     else
-      update public.eta_tax_mappings set tax_code_id=v_tax,eta_tax_type=v_tax_type,eta_sub_type=v_sub_type,
+      update public.eta_tax_mappings as target set tax_code_id=v_tax,eta_tax_type=v_tax_type,eta_sub_type=v_sub_type,
         updated_at=pg_catalog.now()
-        where id=p_mapping_id and company_id=p_company_id and status='pending';
+        where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
     end if;
     v_id:=p_mapping_id;
   else
