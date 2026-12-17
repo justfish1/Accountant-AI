@@ -244,7 +244,7 @@ export default function EtaMasterDataPage() {
             <label>نوع الربط<select value={mappingKind} disabled={!!editId} onChange={e => { setMappingKind(e.target.value as MappingKind); setDraft(emptyDraft); }}><option value="company_profile">ملف الشركة / الفرع</option><option value="partner">عميل أو مورد</option><option value="item">صنف ووحدة</option><option value="tax">كود ضريبة</option></select></label>
             {mappingKind === "company_profile" && <>
               <label>كود الفرع<input required maxLength={40} value={draft.branch_code} onChange={e => setDraft({...draft,branch_code:e.target.value})}/></label>
-              <label>نوع الممول / المصدر<input required maxLength={10} value={draft.issuer_type} onChange={e => setDraft({...draft,issuer_type:e.target.value})}/></label>
+              <label>نوع الممول / المصدر<select required value={draft.issuer_type} onChange={e => setDraft({...draft,issuer_type:e.target.value})}><option value="B">شركة / نشاط تجاري (B)</option><option value="F">جهة أجنبية (F)</option></select></label>
               <label>رقم التسجيل الضريبي<input required maxLength={80} value={draft.taxpayer_id} onChange={e => setDraft({...draft,taxpayer_id:e.target.value})}/></label>
               <label>الاسم القانوني<input required maxLength={200} value={draft.legal_name} onChange={e => setDraft({...draft,legal_name:e.target.value})}/></label>
               <label>كود النشاط<input required maxLength={20} value={draft.taxpayer_activity_code} onChange={e => setDraft({...draft,taxpayer_activity_code:e.target.value})}/></label>
@@ -252,7 +252,7 @@ export default function EtaMasterDataPage() {
             </>}
             {mappingKind === "partner" && <>
               <label>العميل / المورد<select required value={draft.partner_id} onChange={e => setDraft({...draft,partner_id:e.target.value})}><option value="">اختر من بيانات الشركة</option>{options.partners.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
-              <label>نوع الطرف حسب ETA<input required maxLength={10} value={draft.eta_party_type} onChange={e => setDraft({...draft,eta_party_type:e.target.value})}/></label>
+              <label>نوع الطرف حسب ETA<select required value={draft.eta_party_type} onChange={e => setDraft({...draft,eta_party_type:e.target.value})}><option value="">اختر النوع</option><option value="B">شركة (B)</option><option value="P">شخص (P)</option><option value="F">أجنبي (F)</option></select></label>
               <label>رقم الطرف لدى ETA<input required maxLength={80} value={draft.eta_party_id} onChange={e => setDraft({...draft,eta_party_id:e.target.value})}/></label>
               <label>الاسم القانوني المسجل لدى ETA<input required maxLength={200} value={draft.legal_name} onChange={e => setDraft({...draft,legal_name:e.target.value})}/></label>
               <label>العنوان الرسمي بصيغة JSON<textarea required rows={4} value={draft.address} onChange={e => setDraft({...draft,address:e.target.value})}/></label>
