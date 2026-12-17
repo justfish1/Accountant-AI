@@ -73,7 +73,7 @@ def test_create_commercial_payment_calls_rpc_and_keeps_it_draft(monkeypatch):
         captured["url"] = url
         captured.update(kwargs)
         return SimpleNamespace(status_code=200, json=lambda: [{
-            "payment_id": "payment-1",
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
             "status": "draft",
             "amount": "75.0000",
             "allocated_amount": "75.0000",
@@ -241,7 +241,7 @@ def test_approve_commercial_payment_calls_independent_approval_rpc(monkeypatch):
         captured["url"] = url
         captured.update(kwargs)
         return SimpleNamespace(status_code=200, json=lambda: [{
-            "payment_id": "payment-1", "status": "approved", "approved_by": "approver-id"
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3", "status": "approved", "approved_by": "approver-id"
         }])
 
     monkeypatch.setattr("app.main.httpx.post", fake_post)
@@ -264,7 +264,7 @@ def test_create_payment_journal_draft_never_posts(monkeypatch):
         captured["url"] = url
         captured.update(kwargs)
         return SimpleNamespace(status_code=200, json=lambda: [{
-            "payment_id": "payment-1",
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
             "journal_entry_id": "journal-1",
             "status": "journal_draft_created",
         }])
@@ -291,7 +291,7 @@ def test_void_payment_draft_requires_audit_reason(monkeypatch):
         captured["url"] = url
         captured.update(kwargs)
         return SimpleNamespace(status_code=200, json=lambda: [{
-            "payment_id": "payment-1", "status": "voided"
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3", "status": "voided"
         }])
 
     monkeypatch.setattr("app.main.httpx.post", fake_post)
@@ -425,3 +425,67 @@ def test_invoice_aging_rejects_non_list_upstream_payload(monkeypatch):
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Invalid invoice aging response"
+
+def test_approve_commercial_payment_rejects_wrong_identity_or_state(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "payment_id": "different-payment",
+            "status": "draft",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/approve"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Payment approval could not be confirmed"
+
+
+def test_void_commercial_payment_rejects_wrong_identity_or_state(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
+            "status": "approved",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/void",
+            json={"reason": "Duplicate receipt entry"},
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Payment void could not be confirmed"
+
+
+def test_payment_journal_draft_rejects_wrong_identity_or_missing_journal(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "payment_id": "different-payment",
+            "status": "journal_draft_created",
+            "journal_entry_id": "journal-1",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/journal-draft"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Payment journal draft could not be confirmed"
