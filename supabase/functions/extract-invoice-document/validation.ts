@@ -24,11 +24,19 @@ function optionalMoney(value: unknown, field: string): void {
   if (value === undefined || value === null) return;
   // Keep monetary/quantity values as decimal strings: parsing JSON numbers into
   // JavaScript doubles can silently lose accounting precision.
-  if (typeof value !== "string" ||
-      !/^\d{1,16}(\.\d{1,4})?$/.test(value) ||
-      !Number.isFinite(Number(value))) {
+  if (typeof value !== "string" || !/^\d{1,16}(\.\d{1,4})?$/.test(value)) {
     throw new Error(`Invalid extracted amount: ${field}`);
   }
+}
+
+function decimalToUnits(value: unknown): bigint {
+  if (typeof value !== "string") throw new Error("Expected an exact decimal string");
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole) * 10_000n + BigInt(fraction.padEnd(4, "0"));
+}
+
+function absolute(value: bigint): bigint {
+  return value < 0n ? -value : value;
 }
 
 export function validateInvoiceExtraction(input: unknown): Record<string, unknown> {
@@ -81,7 +89,7 @@ export function validateInvoiceExtraction(input: unknown): Record<string, unknow
     for (const field of ["quantity", "unit_price", "net_amount", "tax_amount"] as const) {
       optionalMoney(line[field], `line.${field}`);
     }
-    if (line.quantity !== undefined && line.quantity !== null && Number(line.quantity) <= 0) {
+    if (line.quantity !== undefined && line.quantity !== null && decimalToUnits(line.quantity) <= 0n) {
       throw new Error("Invoice line quantity must be positive");
     }
     optionalText(line.unit, 40, "line.unit");
@@ -143,19 +151,21 @@ export function validateInvoiceExtraction(input: unknown): Record<string, unknow
   }
 
   const normalizedWarnings = [...warnings] as string[];
-  const amount = (value: unknown) => value === undefined || value === null ? 0 : Number(value);
+  const amount = (value: unknown) => value === undefined || value === null ? 0n : decimalToUnits(value);
+  // Compare in 1/10,000 currency units; 0.02 is the existing warning tolerance.
+  const tolerance = 200n;
   if (input.grand_total !== undefined && input.grand_total !== null) {
     const expected = amount(input.subtotal) - amount(input.discount_total) +
       amount(input.tax_total) + amount(input.other_charges) - amount(input.withholding_tax);
-    if (Math.abs(expected - amount(input.grand_total)) > 0.02 &&
+    if (absolute(expected - amount(input.grand_total)) > tolerance &&
         !normalizedWarnings.includes("invoice_total_mismatch")) {
       normalizedWarnings.push("invoice_total_mismatch");
     }
   }
   if (lines.length > 0 && input.subtotal !== undefined && input.subtotal !== null &&
       lines.every(line => line.net_amount !== undefined && line.net_amount !== null)) {
-    const lineTotal = lines.reduce((sum, line) => sum + amount(line.net_amount), 0);
-    if (Math.abs(lineTotal - amount(input.subtotal)) > 0.02 &&
+    const lineTotal = lines.reduce((sum, line) => sum + amount(line.net_amount), 0n);
+    if (absolute(lineTotal - amount(input.subtotal)) > tolerance &&
         !normalizedWarnings.includes("invoice_lines_subtotal_mismatch")) {
       normalizedWarnings.push("invoice_lines_subtotal_mismatch");
     }
