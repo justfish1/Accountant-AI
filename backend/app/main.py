@@ -20,9 +20,8 @@ from app.agents.provider import AIProviderError, AIProviderNotConfigured, genera
 from app.documents.contracts import DocumentUploadIntent
 from app.documents.extraction import InvoiceExtraction
 from app.integrations.eta.schema_sync import EtaSchemaSyncError, fetch_eta_document_schema
-from app.integrations.eta.invoice_v1 import EtaAddress, EtaIssuer, EtaReceiver
+from app.integrations.eta.invoice_v1 import EtaIssuer, EtaReceiver
 from app.integrations.eta.master_data import (
-    EtaErpInvoiceSnapshot,
     EtaMasterDataMapping,
     EtaItemReference,
     EtaTaxReference,
