@@ -69,6 +69,10 @@ create table public.eta_item_mappings (
       or (status<>'approved' and approved_by is null and approved_at is null))
 );
 
+-- Enable a tenant-preserving composite FK from ETA mappings to tax-code rows.
+alter table public.company_tax_codes
+  add constraint company_tax_codes_company_id_id_key unique (company_id,id);
+
 create table public.eta_tax_mappings (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
