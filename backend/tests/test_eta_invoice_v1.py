@@ -132,10 +132,12 @@ def test_optional_invoice_payment_delivery_and_discount_fields_are_supported():
         "rate": Decimal("5.00"), "amount": Decimal("5.00000")
     }
     source["invoiceLines"][0]["netTotal"] = Decimal("95.00000")
-    source["invoiceLines"][0]["total"] = Decimal("109.00000")
+    source["invoiceLines"][0]["taxableItems"][0]["amount"] = Decimal("13.30000")
+    source["invoiceLines"][0]["total"] = Decimal("108.30000")
     source["totalDiscountAmount"] = Decimal("5.00000")
     source["netAmount"] = Decimal("95.00000")
-    source["totalAmount"] = Decimal("109.00000")
+    source["taxTotals"][0]["amount"] = Decimal("13.30000")
+    source["totalAmount"] = Decimal("108.30000")
     result = build_eta_invoice_v1_document(source)
     assert result["payment"]["bankName"] == "Example Bank"
     assert result["delivery"]["countryOfOrigin"] == "EG"
@@ -217,11 +219,13 @@ def test_validates_document_discount_and_item_discount_aggregates():
     source["invoiceLines"][0]["salesTotal"] = Decimal("100.00000")
     source["invoiceLines"][0]["netTotal"] = Decimal("95.00000")
     source["invoiceLines"][0]["itemsDiscount"] = Decimal("2.00000")
-    source["invoiceLines"][0]["total"] = Decimal("107.00000")
+    source["invoiceLines"][0]["taxableItems"][0]["amount"] = Decimal("13.30000")
+    source["invoiceLines"][0]["total"] = Decimal("106.30000")
     source["totalDiscountAmount"] = Decimal("5.00000")
     source["netAmount"] = Decimal("95.00000")
+    source["taxTotals"][0]["amount"] = Decimal("13.30000")
     source["totalItemsDiscountAmount"] = Decimal("2.00000")
-    source["totalAmount"] = Decimal("107.00000")
+    source["totalAmount"] = Decimal("106.30000")
     result = build_eta_invoice_v1_document(source)
     assert result["totalItemsDiscountAmount"] == Decimal("2.00000")
 
@@ -232,13 +236,15 @@ def test_eta_rounding_tolerance_accepts_small_monetary_differences():
     line["salesTotal"] = Decimal("100.20000")
     line["discount"] = {"rate": Decimal("5.00"), "amount": Decimal("5.01000")}
     line["netTotal"] = Decimal("95.19000")
-    line["total"] = Decimal("109.19000")
+    line["taxableItems"][0]["amount"] = Decimal("13.32660")
+    line["total"] = Decimal("108.51660")
+    source["taxTotals"][0]["amount"] = Decimal("13.32660")
     source["totalSalesAmount"] = Decimal("100.20000")
     source["totalDiscountAmount"] = Decimal("5.01000")
     source["netAmount"] = Decimal("95.19000")
-    source["totalAmount"] = Decimal("109.19000")
+    source["totalAmount"] = Decimal("108.51660")
     result = build_eta_invoice_v1_document(source)
-    assert result["totalAmount"] == Decimal("109.19000")
+    assert result["totalAmount"] == Decimal("108.51660")
 
 
 def test_eta_sales_total_must_match_quantity_times_egp_unit_value():
@@ -308,14 +314,16 @@ def test_eta_table_percentage_tax_uses_published_base_equation():
         {"taxType": "T2", "amount": Decimal("10.60000"), "subType": "TABLE", "rate": Decimal("10.00")},
     ])
     line["totalTaxableFees"] = Decimal("2.00000")
-    line["total"] = Decimal("129.60000")
+    line["taxableItems"][0]["amount"] = Decimal("16.32400")
+    line["total"] = Decimal("131.92400")
+    source["taxTotals"][0]["amount"] = Decimal("16.32400")
     source["taxTotals"].extend([
         {"taxType": "T5", "amount": Decimal("2.00000")},
         {"taxType": "T3", "amount": Decimal("3.00000")},
         {"taxType": "T2", "amount": Decimal("10.60000")},
     ])
-    source["totalAmount"] = Decimal("129.60000")
-    assert build_eta_invoice_v1_document(source)["totalAmount"] == Decimal("129.60000")
+    source["totalAmount"] = Decimal("131.92400")
+    assert build_eta_invoice_v1_document(source)["totalAmount"] == Decimal("131.92400")
 
 
 def test_eta_fixed_amount_tax_rejects_nonzero_rate():
