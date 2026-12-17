@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(42);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -17,9 +17,13 @@ insert into public.accounting_periods(id,organization_id,company_id,name,starts_
  ('25000000-0000-4000-8000-000000000061','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','FY 2026','2026-01-01','2026-12-31','open');
 insert into public.accounts(id,organization_id,company_id,code,name,account_type) values
  ('30000000-0000-4000-8000-000000000061','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','1100','Accounts Receivable','asset'),
- ('30000000-0000-4000-8000-000000000062','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','4100','Sales','revenue');
+ ('30000000-0000-4000-8000-000000000062','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','4100','Sales','revenue'),
+ ('30000000-0000-4000-8000-000000000063','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','2100','Accounts Payable','liability'),
+ ('30000000-0000-4000-8000-000000000064','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','5100','Operating Expense','expense');
 insert into public.business_partners(id,organization_id,company_id,partner_code,partner_type,legal_name,currency)
-values ('40000000-0000-4000-8000-000000000061','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','C-NOTE','customer','Note test customer','EGP');
+values
+ ('40000000-0000-4000-8000-000000000061','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','C-NOTE','customer','Note test customer','EGP'),
+ ('40000000-0000-4000-8000-000000000062','10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061','S-NOTE','supplier','Note test supplier','EGP');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
@@ -165,6 +169,121 @@ select is((select status from public.post_journal_entry(
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.invoice_id')::uuid),80::numeric,
  'posted debit note increases invoice outstanding balance');
+
+
+-- Exercise the supplier/purchase path as well as the customer/sales path.
+select is((select count(*)::integer from public.set_business_partner_control_accounts(
+ '10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061',
+ '40000000-0000-4000-8000-000000000062',null,'30000000-0000-4000-8000-000000000063')),1,
+ 'supplier payable control account configured');
+
+select set_config('test.purchase_invoice_id',(select invoice_id::text from public.create_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061',
+ '40000000-0000-4000-8000-000000000062','purchase_bill','BILL-NOTE-1','2026-06-01','2026-06-30','EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000064","description":"Office supplies","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
+)),true);
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000062","role":"authenticated"}',true);
+select is((select status from public.approve_commercial_invoice(
+ '20000000-0000-4000-8000-000000000061',current_setting('test.purchase_invoice_id')::uuid)),'approved',
+ 'source purchase bill independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000063","role":"authenticated"}',true);
+select is((select status from public.create_commercial_invoice_journal_draft(
+ '20000000-0000-4000-8000-000000000061',current_setting('test.purchase_invoice_id')::uuid)),
+ 'journal_draft_created','source purchase bill journal draft generated');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000062","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000061',(select journal_entry_id from public.commercial_invoices where id=current_setting('test.purchase_invoice_id')::uuid))),
+ 'approved','purchase bill journal independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000063","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000061',(select journal_entry_id from public.commercial_invoices where id=current_setting('test.purchase_invoice_id')::uuid))),
+ 'posted','purchase bill journal posted');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),100::numeric,
+ 'posted purchase bill starts with full outstanding balance');
+
+select is((select status from public.create_commercial_credit_debit_note(
+ '10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061',
+ current_setting('test.purchase_invoice_id')::uuid,'purchase_credit_note','PCN-1','2026-06-05',
+ 'Returned a portion of purchased office supplies',
+ '[{"account_id":"30000000-0000-4000-8000-000000000064","description":"Returned supplies","quantity":"1","unit_price":"30","line_total":"30"}]'::jsonb)),
+ 'draft','purchase credit note created as draft');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),100::numeric,
+ 'purchase credit note draft does not change payable balance');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000062","role":"authenticated"}',true);
+select is((select status from public.approve_commercial_credit_debit_note(
+ '20000000-0000-4000-8000-000000000061',(select id from public.commercial_credit_debit_notes where note_number='PCN-1'))),
+ 'approved','purchase credit note independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000063","role":"authenticated"}',true);
+select is((select status from public.create_commercial_credit_debit_note_journal_draft(
+ '20000000-0000-4000-8000-000000000061',(select id from public.commercial_credit_debit_notes where note_number='PCN-1'))),
+ 'journal_draft_created','purchase credit note journal draft generated');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000062","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000061',(select journal_entry_id from public.commercial_credit_debit_notes where note_number='PCN-1'))),
+ 'approved','purchase credit note journal independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000063","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000061',(select journal_entry_id from public.commercial_credit_debit_notes where note_number='PCN-1'))),
+ 'posted','purchase credit note journal posted');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),70::numeric,
+ 'posted purchase credit note reduces payable balance');
+
+select is((select status from public.create_commercial_credit_debit_note(
+ '10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061',
+ current_setting('test.purchase_invoice_id')::uuid,'purchase_debit_note','PDN-1','2026-06-06',
+ 'Additional supplier charge',
+ '[{"account_id":"30000000-0000-4000-8000-000000000064","description":"Additional supplies","quantity":"1","unit_price":"10","line_total":"10"}]'::jsonb)),
+ 'draft','purchase debit note created as draft');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000062","role":"authenticated"}',true);
+select is((select status from public.approve_commercial_credit_debit_note(
+ '20000000-0000-4000-8000-000000000061',(select id from public.commercial_credit_debit_notes where note_number='PDN-1'))),
+ 'approved','purchase debit note independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000063","role":"authenticated"}',true);
+select is((select status from public.create_commercial_credit_debit_note_journal_draft(
+ '20000000-0000-4000-8000-000000000061',(select id from public.commercial_credit_debit_notes where note_number='PDN-1'))),
+ 'journal_draft_created','purchase debit note journal draft generated');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000062","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000061',(select journal_entry_id from public.commercial_credit_debit_notes where note_number='PDN-1'))),
+ 'approved','purchase debit note journal independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000063","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000061',(select journal_entry_id from public.commercial_credit_debit_notes where note_number='PDN-1'))),
+ 'posted','purchase debit note journal posted');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),80::numeric,
+ 'posted purchase debit note increases payable balance');
 
 select * from finish();
 reset role;
