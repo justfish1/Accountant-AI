@@ -3621,6 +3621,30 @@ def sync_eta_document_schema(
 ) -> dict[str, Any]:
     """Fetch one active published ETA PreProd schema and persist its version/hash."""
     settings = get_settings()
+    if not settings.supabase_url:
+        raise HTTPException(status_code=503, detail="Company authorization service is not configured")
+
+    # Enforce company membership before making any outbound ETA request.
+    try:
+        company_access = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/companies",
+            params={"select": "id", "id": f"eq.{company_id}", "limit": "1"},
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Unable to verify company access") from exc
+    if company_access.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Company access denied")
+    if company_access.status_code != 200:
+        raise HTTPException(status_code=502, detail="Company authorization service failed")
+    try:
+        accessible_companies = company_access.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid company authorization response") from exc
+    if not isinstance(accessible_companies, list) or len(accessible_companies) != 1:
+        raise HTTPException(status_code=404, detail="Company not found")
+
     if not settings.eta_preprod_client_id or not settings.eta_preprod_client_secret:
         raise HTTPException(status_code=503, detail="ETA PreProd credentials are not configured on the server")
 
