@@ -172,3 +172,50 @@ def test_builder_exposes_authority_schema_errors():
     with pytest.raises(EtaInvoiceSchemaValidationError) as exc:
         build_and_validate_eta_invoice_v1_document(source_document(), encoded)
     assert exc.value.errors[0]["keyword"] == "required"
+
+
+def test_rejects_inconsistent_invoice_level_totals():
+    from pydantic import ValidationError
+
+    cases = [
+        ("totalSalesAmount", Decimal("99.00000"), "totalSalesAmount"),
+        ("totalDiscountAmount", Decimal("1.00000"), "totalDiscountAmount"),
+        ("netAmount", Decimal("99.00000"), "netAmount"),
+        ("totalAmount", Decimal("115.00000"), "totalAmount"),
+        ("taxTotals", [{"taxType": "T1", "amount": Decimal("13.00000")}], "taxTotals"),
+    ]
+    for field, value, message in cases:
+        source = source_document()
+        source[field] = value
+        with pytest.raises(ValidationError, match=message):
+            build_eta_invoice_v1_document(source)
+
+
+def test_rejects_inconsistent_line_discount_and_net_total():
+    source = source_document()
+    source["invoiceLines"][0]["discount"] = {
+        "rate": Decimal("5.00"), "amount": Decimal("5.00000")
+    }
+    source["invoiceLines"][0]["netTotal"] = Decimal("96.00000")
+    source["totalDiscountAmount"] = Decimal("5.00000")
+    source["netAmount"] = Decimal("96.00000")
+    source["totalAmount"] = Decimal("110.00000")
+    with pytest.raises(ValidationError, match="netTotal"):
+        build_eta_invoice_v1_document(source)
+
+
+def test_validates_document_discount_and_item_discount_aggregates():
+    source = source_document()
+    source["invoiceLines"][0]["discount"] = {
+        "rate": Decimal("5.00"), "amount": Decimal("5.00000")
+    }
+    source["invoiceLines"][0]["salesTotal"] = Decimal("100.00000")
+    source["invoiceLines"][0]["netTotal"] = Decimal("95.00000")
+    source["invoiceLines"][0]["itemsDiscount"] = Decimal("2.00000")
+    source["totalDiscountAmount"] = Decimal("5.00000")
+    source["netAmount"] = Decimal("95.00000")
+    source["totalItemsDiscountAmount"] = Decimal("2.00000")
+    source["totalAmount"] = Decimal("109.00000")
+    result = build_eta_invoice_v1_document(source)
+    assert result["totalItemsDiscountAmount"] == Decimal("2.00000")
+
