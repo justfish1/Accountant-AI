@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { downloadCsv } from "@/lib/csv-export";
 
 type Organization = { organization_id: string; organizations?: { name?: string } };
 type Company = { id: string; legal_name: string; base_currency: string };
@@ -292,7 +293,7 @@ export default function CommercialInvoicesPage() {
         </form>
       </section>
       <section className="ci-panel">
-        <div className="ci-list-head"><div><h2>المسودات المسجلة</h2><p>{invoices.length} مستند</p></div><button type="button" className="ci-secondary" onClick={() => void loadInvoices()}>تحديث</button></div>
+        <div className="ci-list-head"><div><h2>المسودات المسجلة</h2><p>{invoices.length} مستند</p></div><div className="ci-row-actions"><button type="button" className="ci-secondary" onClick={() => void loadInvoices()}>تحديث</button><button type="button" className="ci-secondary" disabled={!invoices.length} onClick={() => downloadCsv("commercial-invoices.csv", ["رقم المستند", "النوع", "معرف الطرف", "التاريخ", "تاريخ الاستحقاق", "العملة", "الإجمالي", "الحالة", "معرف القيد"], invoices.map(invoice => [invoice.document_number, invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات", invoice.partner_id, invoice.document_date, invoice.due_date || "", invoice.currency, invoice.total_amount, invoiceStatus(invoice), invoice.journal_entry_id || ""]))}>تصدير CSV</button></div></div>
         {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => editInvoice(invoice)}>تعديل</button><button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void voidInvoice(invoice)}>إلغاء المسودة</button></div> : invoice.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button> : invoice.status === "journal_draft_created" ? <span className="ci-complete">بانتظار اعتماد القيد</span> : <span className="ci-status">مغلقة بالإلغاء</span>}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
