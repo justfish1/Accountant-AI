@@ -9,7 +9,7 @@ on:
       - "frontend/tests/journal-csv.test.ts"
       - ".github/workflows/edge-function-tests.yml"
   pull_request:
-    branches: [main, feature/eta-preflight-history]
+    branches: [main, feature/eta-preflight-history, feature/source-document-e2e-tests]
     paths:
       - "supabase/functions/**"
       - ".github/workflows/edge-function-tests.yml"
@@ -29,10 +29,15 @@ jobs:
           deno-version: v2.x
       - name: Run document verification tests
         run: deno test supabase/functions/verify-source-document/verification_test.ts
+      - name: Run invoice extraction safety tests
+        run: deno test supabase/functions/extract-invoice-document/extraction_test.ts supabase/functions/extract-invoice-document/adapter_test.ts
       - name: Type-check Edge Functions
         run: |
           deno check supabase/functions/verify-source-document/index.ts
           deno check supabase/functions/download-source-document/index.ts
+          deno check supabase/functions/extract-invoice-document/index.ts
+          deno check supabase/functions/extract-invoice-document/adapter.ts
+          deno check supabase/functions/extract-invoice-document/validation.ts
       - name: Test journal CSV import parser
         run: deno test frontend/tests/journal-csv.test.ts
       - name: Type-check journal CSV import parser
