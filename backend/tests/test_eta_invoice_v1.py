@@ -266,3 +266,74 @@ def test_eta_discount_percentage_must_match_discount_amount():
     with pytest.raises(ValidationError, match="discount amount must match"):
         build_eta_invoice_v1_document(source)
 
+
+
+def test_eta_taxable_fee_amount_and_total_taxable_fees_are_reconciled():
+    source = source_document()
+    line = source["invoiceLines"][0]
+    line["taxableItems"].append({
+        "taxType": "T5", "amount": Decimal("2.00000"),
+        "subType": "FEE", "rate": Decimal("2.00"),
+    })
+    line["totalTaxableFees"] = Decimal("2.00000")
+    line["total"] = Decimal("116.00000")
+    source["taxTotals"].append({"taxType": "T5", "amount": Decimal("2.00000")})
+    source["totalAmount"] = Decimal("116.00000")
+    assert build_eta_invoice_v1_document(source)["invoiceLines"][0]["total"] == Decimal("116.00000")
+
+
+def test_eta_non_taxable_fee_and_withholding_are_reconciled():
+    source = source_document()
+    line = source["invoiceLines"][0]
+    line["taxableItems"].extend([
+        {"taxType": "T13", "amount": Decimal("3.00000"), "subType": "FEE", "rate": Decimal("3.00")},
+        {"taxType": "T4", "amount": Decimal("1.00000"), "subType": "W001", "rate": Decimal("1.00")},
+    ])
+    line["total"] = Decimal("116.00000")
+    source["taxTotals"].extend([
+        {"taxType": "T13", "amount": Decimal("3.00000")},
+        {"taxType": "T4", "amount": Decimal("1.00000")},
+    ])
+    source["totalAmount"] = Decimal("116.00000")
+    assert build_eta_invoice_v1_document(source)["totalAmount"] == Decimal("116.00000")
+
+
+def test_eta_table_percentage_tax_uses_published_base_equation():
+    source = source_document()
+    line = source["invoiceLines"][0]
+    line["valueDifference"] = Decimal("1.00000")
+    line["taxableItems"].extend([
+        {"taxType": "T5", "amount": Decimal("2.00000"), "subType": "FEE", "rate": Decimal("2.00")},
+        {"taxType": "T3", "amount": Decimal("3.00000"), "subType": "FIXED", "rate": Decimal("0.00")},
+        {"taxType": "T2", "amount": Decimal("10.60000"), "subType": "TABLE", "rate": Decimal("10.00")},
+    ])
+    line["totalTaxableFees"] = Decimal("2.00000")
+    line["total"] = Decimal("130.60000")
+    source["taxTotals"].extend([
+        {"taxType": "T5", "amount": Decimal("2.00000")},
+        {"taxType": "T3", "amount": Decimal("3.00000")},
+        {"taxType": "T2", "amount": Decimal("10.60000")},
+    ])
+    source["totalAmount"] = Decimal("130.60000")
+    assert build_eta_invoice_v1_document(source)["totalAmount"] == Decimal("130.60000")
+
+
+def test_eta_fixed_amount_tax_rejects_nonzero_rate():
+    source = source_document()
+    source["invoiceLines"][0]["taxableItems"].append({
+        "taxType": "T3", "amount": Decimal("3.00000"),
+        "subType": "FIXED", "rate": Decimal("1.00"),
+    })
+    source["invoiceLines"][0]["total"] = Decimal("117.00000")
+    source["taxTotals"].append({"taxType": "T3", "amount": Decimal("3.00000")})
+    source["totalAmount"] = Decimal("117.00000")
+    with pytest.raises(ValidationError, match="fixed-amount tax rate must be zero"):
+        build_eta_invoice_v1_document(source)
+
+
+def test_eta_line_total_must_reconcile_to_tax_items_and_discounts():
+    source = source_document()
+    source["invoiceLines"][0]["total"] = Decimal("113.00000")
+    source["totalAmount"] = Decimal("113.00000")
+    with pytest.raises(ValidationError, match="invoice line total"):
+        build_eta_invoice_v1_document(source)
