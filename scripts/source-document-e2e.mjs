@@ -159,6 +159,7 @@ assert.equal(download.response.status, 200, `Download Edge Function failed: HTTP
 assert.equal(download.data?.document_id, document.id);
 assert.equal(download.data?.expires_in_seconds, 60);
 assert.ok(typeof download.data?.signed_url === "string", "Download endpoint did not return a signed URL");
+assert.equal(new URL(download.data.signed_url).pathname.startsWith("/storage/v1/object/sign/"), true, "Signed URL must include the public Storage API prefix");
 
 const signedDownload = await fetch(download.data.signed_url, {
   headers: { apikey: publishableKey },
