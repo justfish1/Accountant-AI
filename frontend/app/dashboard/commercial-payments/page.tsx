@@ -13,7 +13,7 @@ type Aging = { partner_id: string; document_type: "sales_invoice" | "purchase_bi
 type Allocation = { invoice_id: string; amount: string };
 type Payment = { id: string; partner_id: string; payment_type: "customer_receipt" | "supplier_payment"; payment_number: string; payment_date: string; currency: string; amount: string; status: string; journal_entry_id: string | null; commercial_payment_allocations?: { invoice_id: string; amount: string }[] };
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "";
 const money = (value: string, currency: string) => new Intl.NumberFormat("ar-EG", { style: "currency", currency }).format(Number(value || 0));
 
 export default function CommercialPaymentsPage() {
@@ -42,6 +42,7 @@ export default function CommercialPaymentsPage() {
   const [allocations, setAllocations] = useState<Allocation[]>([{ invoice_id: "", amount: "" }]);
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
+    if (!API) throw new Error("رابط API غير مضبوط. أضف NEXT_PUBLIC_API_BASE_URL إلى إعدادات بيئة التشغيل.");
     const response = await fetch(API + path, {
       ...init,
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) },
