@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { csvAmountUnits, parseJournalImportCsv, type ImportedJournalDraft } from "@/lib/journal-csv";
-import { downloadCsv } from "@/lib/csv-export";
+import { downloadCsv } from "@/lib/csv-download";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string; default_locale?: string } };
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
