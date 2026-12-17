@@ -175,17 +175,17 @@ begin
   if v_creator=v_actor then raise exception using errcode='42501',message='Mapping creator cannot approve their own mapping'; end if;
 
   if p_mapping_kind='company_profile' then
-    update public.eta_company_profiles set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
-      where id=p_mapping_id and company_id=p_company_id and status='pending';
+    update public.eta_company_profiles as target set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
+      where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
   elsif p_mapping_kind='partner' then
-    update public.eta_partner_mappings set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
-      where id=p_mapping_id and company_id=p_company_id and status='pending';
+    update public.eta_partner_mappings as target set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
+      where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
   elsif p_mapping_kind='item' then
-    update public.eta_item_mappings set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
-      where id=p_mapping_id and company_id=p_company_id and status='pending';
+    update public.eta_item_mappings as target set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
+      where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
   else
-    update public.eta_tax_mappings set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
-      where id=p_mapping_id and company_id=p_company_id and status='pending';
+    update public.eta_tax_mappings as target set status='approved',approved_by=v_actor,approved_at=pg_catalog.now(),updated_at=pg_catalog.now()
+      where target.id=p_mapping_id and target.company_id=p_company_id and target.status='pending';
   end if;
 
   insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
