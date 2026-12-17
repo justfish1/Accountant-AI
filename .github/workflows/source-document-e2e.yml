@@ -2,7 +2,7 @@ name: Source document end-to-end checks
 
 on:
   push:
-    branches: [feature/source-document-e2e-tests]
+    branches: [feature/source-document-e2e-tests, feature/invoice-extraction-response-limits]
     paths:
       - "supabase/**"
       - "scripts/source-document-e2e.mjs"
