@@ -60,20 +60,20 @@ def base_rows():
         }],
         "inventory_items": [{"id": ITEM, "sku": "SKU-1", "name": "Test item", "unit_of_measure": "each"}],
         "eta_company_profiles": [{
-            "branch_code": "BR1", "issuer_type": "B", "taxpayer_id": "123456789",
+            "id": "81000000-0000-4000-8000-000000000071", "branch_code": "BR1", "issuer_type": "B", "taxpayer_id": "123456789",
             "legal_name": "Example Issuer", "taxpayer_activity_code": "1234",
             "address": address(),
         }],
         "eta_partner_mappings": [{
-            "partner_id": PARTNER, "eta_party_type": "B", "eta_party_id": "987654321",
+            "id": "82000000-0000-4000-8000-000000000071", "partner_id": PARTNER, "eta_party_type": "B", "eta_party_id": "987654321",
             "legal_name": "Example Customer", "address": address(),
         }],
         "eta_item_mappings": [{
-            "item_id": ITEM, "eta_item_type": "EGS", "eta_item_code": "EG-ITEM-001",
+            "id": "83000000-0000-4000-8000-000000000071", "item_id": ITEM, "eta_item_type": "EGS", "eta_item_code": "EG-ITEM-001",
             "eta_unit_type": "EA",
         }],
         "eta_tax_mappings": [{
-            "tax_code_id": TAX, "eta_tax_type": "T1", "eta_sub_type": "V001",
+            "id": "84000000-0000-4000-8000-000000000071", "tax_code_id": TAX, "eta_tax_type": "T1", "eta_sub_type": "V001",
         }],
         "eta_document_schemas": [{
             "id": "80000000-0000-4000-8000-000000000071", "document_type": "i",
@@ -133,7 +133,11 @@ def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch
     assert writes[0][0].endswith("/rpc/record_eta_invoice_preflight")
     assert writes[0][1]["json"]["p_result_status"] == "valid"
     assert writes[0][1]["json"]["p_schema_id"] == rows["eta_document_schemas"][0]["id"]
-    assert writes[0][1]["json"]["p_mapping_snapshot"]["issuer_profile_id"] == "BR1" if False else True
+    mapping_snapshot = writes[0][1]["json"]["p_mapping_snapshot"]
+    assert mapping_snapshot["issuer_profile_id"] == "81000000-0000-4000-8000-000000000071"
+    assert mapping_snapshot["partner_mapping_id"] == "82000000-0000-4000-8000-000000000071"
+    assert mapping_snapshot["line_mappings"][0]["eta_item_mapping_id"] == "83000000-0000-4000-8000-000000000071"
+    assert mapping_snapshot["line_mappings"][0]["eta_tax_mapping_id"] == "84000000-0000-4000-8000-000000000071"
 
 
 def test_eta_preflight_requires_approved_invoice_before_loading_mappings(monkeypatch):
