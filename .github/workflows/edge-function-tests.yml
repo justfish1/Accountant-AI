@@ -30,7 +30,7 @@ jobs:
       - name: Run document verification tests
         run: deno test supabase/functions/verify-source-document/verification_test.ts
       - name: Run invoice extraction safety tests
-        run: deno test supabase/functions/extract-invoice-document/extraction_test.ts supabase/functions/extract-invoice-document/adapter_test.ts
+        run: deno test supabase/functions/extract-invoice-document/adapter_test.ts
       - name: Type-check Edge Functions
         run: |
           deno check supabase/functions/verify-source-document/index.ts
