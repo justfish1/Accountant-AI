@@ -137,7 +137,7 @@ const pendingRead = await request(`/storage/v1/object/accounting-documents/${sto
 assert.notEqual(pendingRead.response.status, 200, "Pending object must not be readable by browser clients");
 
 const verify = await callFunction("verify-source-document", uploader.accessToken, { document_id: document.id });
-assert.equal(verify.response.status, 200, `Verification Edge Function failed: HTTP ${verify.response.status}`);
+assert.equal(verify.response.status, 200, `Verification Edge Function failed: HTTP ${verify.response.status}; response=${JSON.stringify(verify.data)}`);
 assert.equal(verify.data?.status, "uploaded");
 assert.equal(verify.data?.sha256, createHash("sha256").update(pdfBytes).digest("hex"));
 
