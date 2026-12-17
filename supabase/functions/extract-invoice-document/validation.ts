@@ -22,8 +22,10 @@ function optionalText(value: unknown, max: number, field: string): void {
 
 function optionalMoney(value: unknown, field: string): void {
   if (value === undefined || value === null) return;
-  if ((typeof value !== "string" && typeof value !== "number") ||
-      !/^\d{1,16}(\.\d{1,4})?$/.test(String(value)) ||
+  // Keep monetary/quantity values as decimal strings: parsing JSON numbers into
+  // JavaScript doubles can silently lose accounting precision.
+  if (typeof value !== "string" ||
+      !/^\d{1,16}(\.\d{1,4})?$/.test(value) ||
       !Number.isFinite(Number(value))) {
     throw new Error(`Invalid extracted amount: ${field}`);
   }
