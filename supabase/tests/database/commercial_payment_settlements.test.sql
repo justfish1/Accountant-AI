@@ -185,12 +185,12 @@ select set_config('test.purchase_invoice_id', (select invoice_id::text from publ
 )), true);
 
 select throws_ok(
- $select * from public.create_commercial_payment(
+ $q$select * from public.create_commercial_payment(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','supplier_payment','SPY-WRONG-PARTNER','2026-06-02','EGP',1,
  '30000000-0000-4000-8000-000000000044',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.purchase_invoice_id')::uuid,'amount','1'))
- )$,
+ )$q$,
  '22023','Active partner type does not match payment',
  'customer partner cannot be used for a supplier payment');
 
