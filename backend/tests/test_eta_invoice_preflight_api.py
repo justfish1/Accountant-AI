@@ -84,7 +84,7 @@ def base_rows():
     }
 
 
-def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch):
+def test_eta_preflight_builds_valid_unsigned_document_and_persists_audit(monkeypatch):
     setup_user(monkeypatch)
     rows = base_rows()
     calls = []
@@ -125,7 +125,7 @@ def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch
     assert body["accounting_journal_created"] is False
     assert body["document"]["issuer"]["id"] == "123456789"
     assert body["document"]["invoiceLines"][0]["itemCode"] == "EG-ITEM-001"
-    assert body["document"]["totalAmount"] == 114
+    assert body["document"]["totalAmount"] == "114.0000"
     assert body["preflight"]["preflight_run_id"] == "90000000-0000-4000-8000-000000000071"
     assert len(body["preflight"]["document_sha256"]) == 64
     assert len(calls) == 9
