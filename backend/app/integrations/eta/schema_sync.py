@@ -111,9 +111,9 @@ def fetch_eta_document_schema(
             "effective_from": detail.activeFrom.isoformat(),
             "effective_to": detail.activeTo.isoformat() if detail.activeTo else None,
         }
-    except (httpx.RequestError, ValueError, ValidationError) as exc:
-        if isinstance(exc, EtaSchemaSyncError):
-            raise
+    except httpx.RequestError as exc:
+        raise EtaSchemaSyncError("ETA PreProd is temporarily unavailable", upstream_status=503) from exc
+    except (ValueError, ValidationError) as exc:
         raise EtaSchemaSyncError("Unable to validate ETA PreProd schema response") from exc
     finally:
         if owns_client:
