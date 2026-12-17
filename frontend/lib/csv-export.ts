@@ -25,21 +25,3 @@ export function serializeCsv(
     .map(row => row.map(encodeCell).join(","))
     .join("\r\n");
 }
-
-export function downloadCsv(
-  filename: string,
-  headers: CsvCell[],
-  rows: CsvCell[][],
-): void {
-  const blob = new Blob([serializeCsv(headers, rows)], {
-    type: "text/csv;charset=utf-8",
-  });
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
-}
