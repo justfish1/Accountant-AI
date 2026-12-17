@@ -489,3 +489,24 @@ def test_payment_journal_draft_rejects_wrong_identity_or_missing_journal(monkeyp
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Payment journal draft could not be confirmed"
+
+def test_create_commercial_payment_rejects_missing_payment_identity(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "status": "draft",
+            "amount": "75.0000",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/organizations/org-1/companies/company-1/commercial-payments",
+            json=payment_payload(),
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Commercial payment save could not be confirmed"
