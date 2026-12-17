@@ -3507,3 +3507,81 @@ def approve_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dic
 def post_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     rows = _inventory_rpc(user, "post_inventory_adjustment", {"p_company_id": company_id, "p_adjustment_id": str(adjustment_id)}, "Unable to post inventory adjustment")
     return {"inventory_adjustment": rows[0], "stock_updated": True, "journal_required": True, "journal_posted": True}
+
+
+class SaveEtaMasterDataMappingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mapping_kind: Literal["company_profile", "partner", "item", "tax"]
+    mapping_id: UUID | None = None
+    payload: dict[str, Any]
+
+    @model_validator(mode="after")
+    def validate_eta_mapping_payload(self):
+        required = {
+            "company_profile": {"branch_code", "issuer_type", "taxpayer_id", "legal_name", "taxpayer_activity_code", "address"},
+            "partner": {"partner_id", "eta_party_type", "eta_party_id", "legal_name", "address"},
+            "item": {"item_id", "eta_item_type", "eta_item_code", "eta_unit_type"},
+            "tax": {"tax_code_id", "eta_tax_type", "eta_sub_type"},
+        }[self.mapping_kind]
+        if set(self.payload) != required:
+            raise ValueError("ETA mapping payload fields do not match mapping kind")
+        for field, value in self.payload.items():
+            if field == "address":
+                if not isinstance(value, dict):
+                    raise ValueError("ETA address must be an object")
+                continue
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{field} must be a non-empty string")
+        limits = {
+            "branch_code": 40, "issuer_type": 10, "taxpayer_id": 80, "legal_name": 200,
+            "taxpayer_activity_code": 20, "eta_party_type": 10, "eta_party_id": 80,
+            "eta_item_type": 3, "eta_item_code": 100, "eta_unit_type": 10,
+            "eta_tax_type": 10, "eta_sub_type": 10,
+        }
+        for field, maximum in limits.items():
+            value = self.payload.get(field)
+            if value is not None and len(value.strip()) > maximum:
+                raise ValueError(f"{field} exceeds the allowed length")
+        if self.mapping_kind == "item" and self.payload["eta_item_type"].upper() not in {"GS1", "EGS"}:
+            raise ValueError("eta_item_type must be GS1 or EGS")
+        for field in ("partner_id", "item_id", "tax_code_id"):
+            if field in self.payload:
+                UUID(self.payload[field])
+        return self
+
+
+@app.post("/v1/companies/{company_id}/eta/master-data/save", tags=["ETA"])
+def save_eta_master_data_mapping(
+    company_id: str,
+    payload: SaveEtaMasterDataMappingRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create a pending ETA mapping or edit the caller's own pending draft; approved rows stay immutable."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/save_eta_master_data_mapping",
+            json={
+                "p_company_id": company_id,
+                "p_mapping_kind": payload.mapping_kind,
+                "p_payload": payload.payload,
+                "p_mapping_id": str(payload.mapping_id) if payload.mapping_id else None,
+            },
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="ETA mapping service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="ETA mapping edit permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="ETA mapping was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to save ETA mapping")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid ETA mapping response") from exc
+    if not isinstance(rows, list) or len(rows) != 1 or rows[0].get("status") != "pending":
+        raise HTTPException(status_code=502, detail="ETA mapping save could not be confirmed")
+    return {"mapping": rows[0], "requires_independent_approval": True}
