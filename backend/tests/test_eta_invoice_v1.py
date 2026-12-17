@@ -308,13 +308,13 @@ def test_eta_table_percentage_tax_uses_published_base_equation():
         {"taxType": "T2", "amount": Decimal("10.60000"), "subType": "TABLE", "rate": Decimal("10.00")},
     ])
     line["totalTaxableFees"] = Decimal("2.00000")
-    line["total"] = Decimal("130.60000")
+    line["total"] = Decimal("129.60000")
     source["taxTotals"].extend([
         {"taxType": "T5", "amount": Decimal("2.00000")},
         {"taxType": "T3", "amount": Decimal("3.00000")},
         {"taxType": "T2", "amount": Decimal("10.60000")},
     ])
-    source["totalAmount"] = Decimal("130.60000")
+    source["totalAmount"] = Decimal("129.60000")
     assert build_eta_invoice_v1_document(source)["totalAmount"] == Decimal("130.60000")
 
 
