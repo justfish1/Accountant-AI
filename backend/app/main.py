@@ -3585,3 +3585,34 @@ def save_eta_master_data_mapping(
     if not isinstance(rows, list) or len(rows) != 1 or rows[0].get("status") != "pending":
         raise HTTPException(status_code=502, detail="ETA mapping save could not be confirmed")
     return {"mapping": rows[0], "requires_independent_approval": True}
+
+
+@app.get("/v1/companies/{company_id}/eta/master-data/options", tags=["ETA"])
+def list_eta_master_data_options(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Return same-company source records for selecting explicit taxpayer ETA mappings."""
+    settings = get_settings()
+    base_url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1"
+    resources = {
+        "partners": ("business_partners", "id,partner_code,partner_type,legal_name,tax_registration_number,address", {"is_active": "eq.true", "order": "legal_name.asc", "limit": "500"}),
+        "items": ("inventory_items", "id,sku,name,unit_of_measure", {"is_active": "eq.true", "order": "sku.asc", "limit": "500"}),
+        "tax_codes": ("company_tax_codes", "id,code,name,tax_type,tax_category,rate_percent", {"is_active": "eq.true", "order": "code.asc", "limit": "500"}),
+    }
+    result: dict[str, Any] = {}
+    for key, (table, columns, filters) in resources.items():
+        params = {"select": columns, "company_id": f"eq.{company_id}", **filters}
+        try:
+            response = httpx.get(f"{base_url}/{table}", params=params, headers=_supabase_headers(user), timeout=12.0)
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=503, detail="ETA master-data options temporarily unavailable") from exc
+        if response.status_code in (401, 403):
+            raise HTTPException(status_code=403, detail="ETA master-data options access denied")
+        if response.status_code != 200:
+            raise HTTPException(status_code=502, detail="Unable to retrieve ETA master-data options")
+        try:
+            rows = response.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail="Invalid ETA master-data options response") from exc
+        if not isinstance(rows, list):
+            raise HTTPException(status_code=502, detail="Invalid ETA master-data options response")
+        result[key] = rows
+    return {"options": result}
