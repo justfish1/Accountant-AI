@@ -1,5 +1,5 @@
 begin;
-select plan(44);
+select plan(45);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -124,6 +124,9 @@ select set_config('test.payment_reversal_id', (select entry_id::text from public
  '20000000-0000-4000-8000-000000000041',
  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
  '25000000-0000-4000-8000-000000000041','2026-06-05','Reverse synthetic customer receipt')), true);
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ 60::numeric,'reversal draft does not release the settlement before posting');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000042","role":"authenticated"}',true);
 select is((select status from public.approve_journal_entry(
