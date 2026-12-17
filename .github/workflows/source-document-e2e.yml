@@ -38,7 +38,7 @@ jobs:
           version: v2.stable
       - name: Start isolated local Supabase stack and apply migrations
         run: |
-          supabase start > /tmp/supabase-start.log 2>&1 || {
+          supabase start --exclude realtime,studio,mailpit,logflare,supavisor,vector > /tmp/supabase-start.log 2>&1 || {
             cat /tmp/supabase-start.log
             exit 1
           }
