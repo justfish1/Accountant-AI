@@ -354,15 +354,15 @@ def test_eta_vat_uses_net_total_taxable_fees_value_difference_and_table_tax():
     vat = next(item for item in line["taxableItems"] if item["taxType"] == "T1")
     vat["amount"] = Decimal("16.32400")
     line["totalTaxableFees"] = Decimal("2.00000")
-    line["total"] = Decimal("132.92400")
+    line["total"] = Decimal("131.92400")
     source["taxTotals"] = [
         {"taxType": "T1", "amount": Decimal("16.32400")},
         {"taxType": "T5", "amount": Decimal("2.00000")},
         {"taxType": "T3", "amount": Decimal("3.00000")},
         {"taxType": "T2", "amount": Decimal("10.60000")},
     ]
-    source["totalAmount"] = Decimal("132.92400")
-    assert build_eta_invoice_v1_document(source)["invoiceLines"][0]["total"] == Decimal("132.92400")
+    source["totalAmount"] = Decimal("131.92400")
+    assert build_eta_invoice_v1_document(source)["invoiceLines"][0]["total"] == Decimal("131.92400")
 
 
 def test_eta_vat_rejects_amount_outside_published_base_formula():
