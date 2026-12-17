@@ -88,7 +88,7 @@ begin
       or v_party_id is null or length(v_party_id) not between 1 and 80
       or v_legal is null or length(v_legal) not between 2 and 200
       or v_address is null or pg_catalog.jsonb_typeof(v_address)<>'object'
-      or not exists(select 1 from public.business_partners bp where bp.id=v_partner and bp.company_id=p_company_id) then
+      or not exists(select 1 from public.business_partners bp where bp.id=v_partner and bp.company_id=p_company_id and bp.is_active) then
       raise exception using errcode='22023',message='Partner mapping must reference a partner in this company and include verified ETA party details';
     end if;
   elsif p_mapping_kind='item' then
