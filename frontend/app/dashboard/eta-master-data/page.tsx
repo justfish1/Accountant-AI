@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string } };
@@ -171,7 +171,7 @@ export default function EtaMasterDataPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function saveMapping(event: React.FormEvent<HTMLFormElement>) {
+  async function saveMapping(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true); setError(""); setNotice("");
     try {
@@ -223,7 +223,6 @@ export default function EtaMasterDataPage() {
   const selectedRole = organizations.find(o => o.organization_id === organizationId)?.role || "";
   const mayApprove = ["owner", "admin", "approver"].includes(selectedRole);
   const mayEdit = ["owner", "admin", "accountant"].includes(selectedRole);
-  const sourceOptions = mappingKind === "partner" ? options.partners : mappingKind === "item" ? options.items : options.tax_codes;
 
   return <main className="bp-shell" dir="rtl">
     <header className="bp-header">
