@@ -125,7 +125,7 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 - [x] Select the stored ETA schema active at the supplied UTC issue timestamp and validate the generated unsigned document against it.
 - [x] Add API tests for successful preflight, invoice approval gating, explicit item mapping, and missing approved item mapping.
 - [ ] Persist preflight runs and immutable audit evidence (invoice snapshot, schema ID/hash, actor, timestamp, validation result).
-- [ ] Add the commercial-invoice UI for item selection and preflight review.
+- [x] Add the commercial-invoice UI for item selection and preflight review.
 - [ ] Extend supported invoice types/currencies/tax treatments only after explicit accounting and ETA validation.
 - [ ] Complete full integration testing and qualified Egyptian tax review.
 - [ ] Digital signing and ETA transmission remain separate future phases and are not enabled.
