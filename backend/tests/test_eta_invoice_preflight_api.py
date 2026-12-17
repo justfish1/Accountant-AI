@@ -88,14 +88,23 @@ def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch
     setup_user(monkeypatch)
     rows = base_rows()
     calls = []
+    writes = []
 
     def fake_get(url, **kwargs):
         table = url.rsplit("/", 1)[-1]
         calls.append((table, kwargs))
         return SimpleNamespace(status_code=200, json=lambda: rows.get(table, []))
 
+    def fake_post(url, **kwargs):
+        writes.append((url, kwargs))
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "preflight_run_id": "90000000-0000-4000-8000-000000000071",
+            "result_status": "valid",
+            "created_at": "2026-12-17T10:00:00+00:00",
+        }])
+
     monkeypatch.setattr("app.main.httpx.get", fake_get)
-    monkeypatch.setattr("app.main.httpx.post", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("preflight must not write")))
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
     try:
         response = client.post(
             f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
@@ -117,7 +126,13 @@ def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch
     assert body["document"]["issuer"]["id"] == "123456789"
     assert body["document"]["invoiceLines"][0]["itemCode"] == "EG-ITEM-001"
     assert body["document"]["totalAmount"] == 114
+    assert body["preflight"]["preflight_run_id"] == "90000000-0000-4000-8000-000000000071"
+    assert len(body["preflight"]["document_sha256"]) == 64
     assert len(calls) == 9
+    assert len(writes) == 1
+    assert writes[0][0].endswith("/rpc/record_eta_invoice_preflight")
+    assert writes[0][1]["json"]["p_result_status"] == "valid"
+    assert writes[0][1]["json"]["p_schema_id"] == rows["eta_document_schemas"][0]["id"]
 
 
 def test_eta_preflight_requires_approved_invoice_before_loading_mappings(monkeypatch):
@@ -209,3 +224,31 @@ def test_eta_preflight_rejects_foreign_currency_and_unapproved_roles(monkeypatch
     finally:
         teardown_user()
     assert response.status_code == 422
+
+
+
+def test_eta_preflight_fails_closed_when_audit_evidence_cannot_be_saved(monkeypatch):
+    setup_user(monkeypatch)
+    rows = base_rows()
+    monkeypatch.setattr(
+        "app.main.httpx.get",
+        lambda url, **_kwargs: SimpleNamespace(
+            status_code=200, json=lambda: rows.get(url.rsplit("/", 1)[-1], [])
+        ),
+    )
+    monkeypatch.setattr(
+        "app.main.httpx.post",
+        lambda *_args, **_kwargs: SimpleNamespace(status_code=503, json=lambda: {}),
+    )
+    try:
+        response = client.post(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
+            json={
+                "date_time_issued": "2026-12-16T10:00:00Z",
+                "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Unable to save ETA preflight audit evidence"
