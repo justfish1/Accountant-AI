@@ -69,7 +69,7 @@ def test_fetches_active_published_eta_schema_and_hashes_original_bytes():
     assert client.calls[1][1] == f"{API_BASE}/api/v1.0/documenttypes"
 
 
-def test_intermediary_taxpayer_id_is_forwarded_without_logging_credentials():
+def test_intermediary_taxpayer_id_is_forwarded_only_to_eta_calls():
     schema_bytes = b'{"type":"object"}'
     encoded = base64.b64encode(schema_bytes).decode()
     client = FakeClient([
@@ -95,7 +95,9 @@ def test_intermediary_taxpayer_id_is_forwarded_without_logging_credentials():
 
     assert client.calls[0][2]["headers"]["onbehalfof"] == "123456789"
     assert client.calls[1][2]["headers"]["onbehalfof"] == "123456789"
-    assert "secret" not in repr(client.calls)
+    assert client.calls[0][2]["auth"] == ("client-id", "secret")
+    assert client.calls[1][2]["headers"]["Authorization"] == "Bearer token"
+    assert "secret" not in client.calls[1][2]["headers"]["Authorization"]
 
 
 def test_rejects_eta_authentication_failure():
