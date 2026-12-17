@@ -2011,7 +2011,7 @@ def read_accounting_anomalies(
     try:
         company_response = httpx.get(
             f"{base_url}/companies",
-            params={"select": "id", "id": f"eq.{company_id}", "limit": "1"},
+            params={"select": "id,organization_id", "id": f"eq.{company_id}", "limit": "1"},
             headers=headers,
             timeout=8.0,
         )
@@ -3644,6 +3644,36 @@ def sync_eta_document_schema(
         raise HTTPException(status_code=502, detail="Invalid company authorization response") from exc
     if not isinstance(accessible_companies, list) or len(accessible_companies) != 1:
         raise HTTPException(status_code=404, detail="Company not found")
+    organization_id = accessible_companies[0].get("organization_id") if isinstance(accessible_companies[0], dict) else None
+    actor_id = user.get("id")
+    if not isinstance(organization_id, str) or not isinstance(actor_id, str):
+        raise HTTPException(status_code=403, detail="Company access denied")
+    try:
+        membership_response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/organization_members",
+            params={
+                "select": "role",
+                "organization_id": f"eq.{organization_id}",
+                "user_id": f"eq.{actor_id}",
+                "limit": "1",
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Unable to verify ETA schema permissions") from exc
+    if membership_response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="ETA schema sync permission denied")
+    if membership_response.status_code != 200:
+        raise HTTPException(status_code=502, detail="ETA schema permission service failed")
+    try:
+        membership_rows = membership_response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid ETA schema permission response") from exc
+    if not isinstance(membership_rows, list) or len(membership_rows) != 1:
+        raise HTTPException(status_code=403, detail="ETA schema sync permission denied")
+    if membership_rows[0].get("role") not in ("owner", "admin", "accountant"):
+        raise HTTPException(status_code=403, detail="ETA schema sync permission denied")
 
     if not settings.eta_preprod_client_id or not settings.eta_preprod_client_secret:
         raise HTTPException(status_code=503, detail="ETA PreProd credentials are not configured on the server")
