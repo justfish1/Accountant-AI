@@ -95,3 +95,14 @@ The migration also stores the exact retrieved ETA document-type version, effecti
 - `POST /v1/companies/{company_id}/eta/master-data/approve` invokes the database approval RPC for one mapping kind and ID. The database remains authoritative for organization role checks, pending-state checks, and creator/approver separation.
 - API tests cover tenant-scoped query filters, authenticated forwarding, RLS denial, invalid mapping kinds, approval RPC calls, and transport failures.
 - Mapping create/update API routes and a UI workflow remain outstanding. The read/approval API does not imply that mappings can already be authored through the product UI.
+
+
+## Authenticated ETA mapping authoring (draft PR #38)
+
+The mapping workspace now includes a company-scoped options endpoint for existing active partners, inventory items, and tax codes. The UI uses those records as selectors rather than asking users to paste internal UUIDs. Users can create issuer, partner, item, and tax mappings with explicit ETA-provided values. The UI also allows the original creator to edit their own pending draft.
+
+The database write path is a restricted `SECURITY DEFINER` RPC in the private schema, exposed through an invoker wrapper. It checks the authenticated actor's organization membership and role, verifies the company and same-company source records, rejects unknown payload fields, and writes an audit event. Authenticated users still cannot write mapping tables directly. Pending drafts can only be edited by their creator; approved mappings are not editable. Every saved record remains pending until a different authorized approver approves it. The database remains authoritative; UI role checks are only presentation controls.
+
+The API validates mapping-kind-specific payload fields and UUIDs, forwards the caller's JWT, and handles permission and transport errors. Tests cover strict payload validation, company-scoped source options, save requests, and permission denial. pgTAP tests cover creation, pending-draft edit, audit logging, creator-only edit, unknown-field rejection, and auditor denial. These checks must pass in CI before this feature is considered verified.
+
+This authoring workflow does not retrieve ETA codes automatically and deliberately does not suggest or infer statutory classifications, item codes, unit codes, party types, tax types, or subtypes. A taxpayer must supply verified values from its own approved ETA records. Approved mappings remain immutable to preserve the audit trail.
