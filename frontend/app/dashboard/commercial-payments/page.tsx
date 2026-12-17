@@ -72,6 +72,7 @@ export default function CommercialPaymentsPage() {
     let active = true;
     async function initialize() {
       try {
+        if (!API) throw new Error("رابط API غير مضبوط. أضف NEXT_PUBLIC_API_BASE_URL إلى إعدادات بيئة التشغيل.");
         const { data } = await createClient().auth.getSession();
         if (!data.session) { window.location.href = "/login"; return; }
         if (!active) return;
