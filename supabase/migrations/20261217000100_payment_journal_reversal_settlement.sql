@@ -3,6 +3,18 @@
 alter table public.commercial_payments
   add column if not exists journal_reversed boolean not null default false;
 
+-- Reconcile reversals that may have been posted before this migration.
+update public.commercial_payments p
+set journal_reversed=true
+where p.journal_reversed is false
+  and p.journal_entry_id is not null
+  and exists (
+    select 1 from public.journal_entries r
+    where r.company_id=p.company_id
+      and r.reversal_of_entry_id=p.journal_entry_id
+      and r.status='posted'
+  );
+
 create or replace function private.mark_commercial_payment_journal_reversed()
 returns trigger
 language plpgsql
