@@ -171,6 +171,8 @@ select ok(not has_table_privilege('authenticated','public.commercial_payments','
 
 
 -- Exercise the supplier-payment path end to end against a posted purchase bill.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
 select is((select count(*)::integer from public.set_business_partner_control_accounts(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000042',null,'30000000-0000-4000-8000-000000000042')),1,
