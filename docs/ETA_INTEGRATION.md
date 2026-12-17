@@ -80,3 +80,18 @@ The offline invoice calculation preflight now also checks the published T1 VAT e
 A new offline mapping adapter accepts a normalized ERP invoice snapshot plus explicit, taxpayer-approved ETA mappings for the issuer, receiver by partner ID, item type/code/unit by item ID, and tax type/subtype by internal tax-code ID. It refuses to build a document when any required receiver, item, or tax mapping is missing, and it rejects multiple internal tax codes collapsing to the same ETA tax type on one invoice line. Document tax totals are grouped from the supplied line tax amounts; the adapter does not calculate statutory tax or infer a subtype, item code, unit, taxpayer activity, or party identity.
 
 This is a transport-independent mapping foundation only. It is not connected to the live commercial-invoice database/API, does not persist mapping approvals or schema versions, and does not sign or submit. The generated document must still pass the exact active ETA JSON Schema and qualified Egyptian tax review. The mapping records supplied by the caller must be verified against the taxpayer's approved ETA master data.
+
+
+## Persisted ETA master-data configuration
+
+A new database migration adds company-scoped persistence for issuer profiles, partner-to-ETA receiver mappings, inventory-item-to-ETA item/unit mappings, and internal-tax-code-to-ETA tax mappings. Each mapping begins as pending and can be approved only by a different organization owner, administrator, or approver. Approval is audited. Authenticated members receive read-only access through organization-scoped RLS; direct browser writes are denied and backend service-role writes remain server-side.
+
+The migration also stores the exact retrieved ETA document-type version, effective window, JSON Schema payload, retrieval timestamp, and SHA-256 digest per company. This creates a durable basis for later invoice preflight to record which schema was used. It does not yet fetch the schema, validate persisted invoice snapshots, connect mapping rows to the invoice serializer, or transmit to ETA. All item/tax/party codes remain taxpayer-supplied and require review against the active authority catalogue.
+
+
+### Read and approve API foundation
+
+- `GET /v1/companies/{company_id}/eta/master-data` reads issuer, partner, item, tax, and schema-version records through the caller's JWT and organization-scoped RLS. It deliberately omits raw schema JSON from the listing response.
+- `POST /v1/companies/{company_id}/eta/master-data/approve` invokes the database approval RPC for one mapping kind and ID. The database remains authoritative for organization role checks, pending-state checks, and creator/approver separation.
+- API tests cover tenant-scoped query filters, authenticated forwarding, RLS denial, invalid mapping kinds, approval RPC calls, and transport failures.
+- Mapping create/update API routes and a UI workflow remain outstanding. The read/approval API does not imply that mappings can already be authored through the product UI.

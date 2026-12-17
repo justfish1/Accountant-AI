@@ -104,6 +104,8 @@
 - [ ] Configure and rehearse backup/restore, monitoring, and operational controls (runbook documented in docs/OPERATIONS_RUNBOOK.md; controls not yet verified).
 - [ ] Pilot with professional accounting review.
 
+- [ ] ETA master-data foundation (draft PR #37): persisted issuer/partner/item/tax mappings, independent approval workflow, audit events, schema-version storage, read/approval API, and review UI are implemented. Backend and frontend CI pass on the latest tested revision; clean-room migration and CodeQL are pending. Mapping create/edit UI, automatic official-schema retrieval, invoice preflight integration, signing, submission, and polling remain outstanding. Not deployed.
+
 ## Current status and limitations
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and two deployed Edge Functions: `verify-source-document` and `download-source-document`. The latest Supabase security and health checks returned no findings. The performance advisor no longer reports unindexed foreign keys; it reports informational unused-index notices because the development project has almost no workload.
