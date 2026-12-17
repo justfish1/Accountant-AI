@@ -306,3 +306,37 @@ def test_void_payment_draft_requires_audit_reason(monkeypatch):
     assert response.status_code == 200
     assert captured["url"].endswith("/rpc/void_commercial_payment_draft")
     assert captured["json"]["p_reason"] == "Duplicate receipt entry"
+
+def test_create_commercial_payment_rejects_unconfirmed_rpc_result(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/organizations/org-1/companies/company-1/commercial-payments",
+            json=payment_payload(),
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Commercial payment save could not be confirmed"
+
+
+def test_list_commercial_payments_rejects_non_list_upstream_payload(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_get(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: {"unexpected": "object"})
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/commercial-payments")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Invalid commercial payment response"
