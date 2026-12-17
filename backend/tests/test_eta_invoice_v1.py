@@ -199,7 +199,7 @@ def test_rejects_inconsistent_line_discount_and_net_total():
     source["invoiceLines"][0]["netTotal"] = Decimal("96.00000")
     source["totalDiscountAmount"] = Decimal("5.00000")
     source["netAmount"] = Decimal("96.00000")
-    source["totalAmount"] = Decimal("110.00000")
+    source["totalAmount"] = Decimal("114.00000")
     with pytest.raises(ValidationError, match="netTotal"):
         build_eta_invoice_v1_document(source)
 
@@ -212,6 +212,7 @@ def test_validates_document_discount_and_item_discount_aggregates():
     source["invoiceLines"][0]["salesTotal"] = Decimal("100.00000")
     source["invoiceLines"][0]["netTotal"] = Decimal("95.00000")
     source["invoiceLines"][0]["itemsDiscount"] = Decimal("2.00000")
+    source["invoiceLines"][0]["total"] = Decimal("109.00000")
     source["totalDiscountAmount"] = Decimal("5.00000")
     source["netAmount"] = Decimal("95.00000")
     source["totalItemsDiscountAmount"] = Decimal("2.00000")
