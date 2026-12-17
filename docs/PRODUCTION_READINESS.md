@@ -18,15 +18,15 @@ The repository and stacked development branches contain the following foundation
 - Egyptian tax-code/mapping foundations, invoice tax calculations and draft journals, ETA schema validation and master-data mapping/review, schema synchronization, invoice preflight and read-only preflight history (PRs #35–41). ETA submission/signing is not implemented or enabled.
 - Private source-document upload, server-side verification, tenant-scoped verified reads, audited short-lived signed downloads, and end-to-end security tests using synthetic documents (PR #42).
 - Bounded source-file download and invoice extraction response parsing, strict size limits, extraction evidence validation, decimal-safe financial arithmetic, and review-only OCR extraction gates (PRs #43–44). OCR remains unavailable unless a provider is deliberately configured and approved.
-- Customer receipt/supplier payment settlement foundations with draft-first allocations, independent approval and linked journal workflow. PR #45 adds supplier-payment lifecycle tests; its latest clean-room database run must pass before treating those assertions as verified.
+- Customer receipt/supplier payment settlement foundations with draft-first allocations, independent approval and linked journal workflow. PR #45 adds supplier-payment lifecycle tests; its clean-room migration and database assertions passed on exact head `2d015392f7905be63e9a31aaef588ec1a3ccb7a8` (run `50062771541`). The PR remains draft/open and is not merged.
 
 ## Verification evidence and limits
 
 - Earlier development milestones have passed backend, frontend, CodeQL, Edge Function, clean-room migration, and synthetic document E2E checks. The evidence is commit-specific; re-run required checks against the exact release candidate.
 - PR #26's backend, frontend, CodeQL and clean-room database checks passed on its recorded head.
-- PR #42's source-document E2E, backend, Edge Function and CodeQL checks passed on its recorded head.
+- PR #42's source-document E2E, backend, and CodeQL checks passed on its application-code head; a workflow-only correction then made the Edge Function checks pass on `518b71d698d6cc664e706677e1a53516268ae9b6` (run `50062981217`).
 - PR #44's Edge Function tests/type checks and isolated local Supabase E2E checks passed on its recorded head.
-- PR #45's earlier clean-room run exposed a test-fixture identity issue, then a SQL dollar-quote syntax error. Both have been corrected in later commits. The latest clean-room run must complete successfully on the latest PR head; do not infer success from the earlier runs.
+- PR #45's earlier clean-room runs exposed a test-fixture identity issue, SQL dollar-quote syntax error, and an incorrect pgTAP plan. These were corrected; the exact latest head passed the full clean-room migration and database assertion workflow (`50062771541`).
 - Stacked PRs remain drafts/open/unmerged unless their current GitHub state says otherwise. Review and merge order must respect their base-branch dependencies. No CI result should be attributed to a different commit SHA.
 
 ## Required before a controlled pilot
