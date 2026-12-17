@@ -107,7 +107,7 @@ const createdDocument = await request("/rest/v1/rpc/create_source_document", {
     p_company_id: tenant.companyId,
     p_original_filename: "e2e-source.pdf",
     p_declared_media_type: "application/pdf",
-    p_byte_size: 39,
+    p_byte_size: 34,
     p_category: "invoice",
   }),
 });
@@ -118,7 +118,7 @@ assert.equal(document.status, "pending_upload");
 
 const storagePath = `${tenant.organizationId}/${tenant.companyId}/${document.id}/original`;
 const pdfBytes = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF", "utf8");
-assert.equal(pdfBytes.byteLength, 39, "PDF fixture byte length changed");
+assert.equal(pdfBytes.byteLength, 34, "PDF fixture byte length changed");
 
 const upload = await request(`/storage/v1/object/accounting-documents/${storagePath}`, {
   method: "POST",
