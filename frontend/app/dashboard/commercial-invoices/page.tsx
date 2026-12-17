@@ -12,6 +12,9 @@ type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 type TaxCode = { id: string; code: string; name: string; tax_type: "output" | "input" | "both"; tax_category: string; rate_percent: string; effective_from: string; effective_to: string | null; is_active: boolean };
 type Line = { account_id: string; description: string; quantity: string; unit_price: string; tax_code_id: string };
+type InventoryItem = { id: string; sku: string; name: string; unit_of_measure: string };
+type EtaProfile = { branch_code: string; status: string };
+type PreflightResult = { preflight: { valid: boolean; document_type_version: string; schema_sha256: string; errors: unknown[] }; document: Record<string, unknown> | null };
 
 export default function CommercialInvoicesPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -37,6 +40,14 @@ export default function CommercialInvoicesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [approvedEtaItemIds, setApprovedEtaItemIds] = useState<string[]>([]);
+  const [etaProfiles, setEtaProfiles] = useState<EtaProfile[]>([]);
+  const [preflightInvoice, setPreflightInvoice] = useState<Invoice | null>(null);
+  const [preflightItemMappings, setPreflightItemMappings] = useState<{ line_id: string; item_id: string }[]>([]);
+  const [preflightIssueTime, setPreflightIssueTime] = useState("");
+  const [preflightBranchCode, setPreflightBranchCode] = useState("");
+  const [preflightResult, setPreflightResult] = useState<PreflightResult | null>(null);
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
     const response = await fetch(API + path, {
@@ -93,21 +104,32 @@ export default function CommercialInvoicesPage() {
   }, [organizationId, request, token]);
 
   useEffect(() => {
-    if (!companyId || !token) { setPartners([]); setAccounts([]); setTaxCodes([]); setInvoices([]); return; }
+    if (!companyId || !token) { setPartners([]); setAccounts([]); setTaxCodes([]); setInvoices([]); setInventoryItems([]); setApprovedEtaItemIds([]); setEtaProfiles([]); setPreflightInvoice(null); setPreflightResult(null); return; }
     let active = true;
     async function load() {
       try {
-        const [partnerResult, accountResult, taxResult] = await Promise.all([
+        const [partnerResult, accountResult, taxResult, etaOptionsResult, etaMasterResult, invoiceResult] = await Promise.all([
           request("/v1/companies/" + companyId + "/business-partners?partner_type=" + (documentType === "sales_invoice" ? "customer" : "supplier") + "&active_only=true"),
           request("/v1/companies/" + companyId + "/accounts"),
           request("/v1/companies/" + companyId + "/tax-codes"),
+          request("/v1/companies/" + companyId + "/eta/master-data/options"),
+          request("/v1/companies/" + companyId + "/eta/master-data"),
+          request("/v1/companies/" + companyId + "/commercial-invoices"),
         ]);
         if (!active) return;
         setPartners(partnerResult.business_partners || []);
         setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active));
         setTaxCodes((taxResult.tax_codes || []) as TaxCode[]);
+        setInventoryItems((etaOptionsResult.options?.items || []) as InventoryItem[]);
+        setApprovedEtaItemIds((etaMasterResult.eta_master_data?.item_mappings || [])
+          .filter((mapping: { status: string }) => mapping.status === "approved")
+          .map((mapping: { item_id: string }) => mapping.item_id));
+        const profiles = (etaMasterResult.eta_master_data?.company_profiles || [])
+          .filter((profile: EtaProfile) => profile.status === "approved") as EtaProfile[];
+        setEtaProfiles(profiles);
+        setPreflightBranchCode(profiles.length === 1 ? profiles[0].branch_code : "");
         if (!editingInvoiceId) setPartnerId("");
-        setInvoices((await request("/v1/companies/" + companyId + "/commercial-invoices")).commercial_invoices || []);
+        setInvoices(invoiceResult.commercial_invoices || []);
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : "تعذر تحميل بيانات الشركة");
       }
@@ -224,6 +246,59 @@ export default function CommercialInvoicesPage() {
     setNotice("تم إلغاء وضع التعديل.");
   }
 
+
+  function startEtaPreflight(invoice: Invoice) {
+    const invoiceLines = invoice.commercial_invoice_lines || [];
+    if (!invoiceLines.length) {
+      setError("لا يمكن فحص الفاتورة لأن بنودها غير متاحة.");
+      return;
+    }
+    setPreflightInvoice(invoice);
+    setPreflightItemMappings(invoiceLines.map(line => ({ line_id: line.id, item_id: "" })));
+    setPreflightIssueTime("");
+    setPreflightResult(null);
+    setError("");
+    setNotice("اختر الصنف المقابل لكل بند وحدد وقت الإصدار الفعلي بتوقيت جهازك؛ سيُحوّل إلى UTC قبل الفحص.");
+  }
+
+  async function submitEtaPreflight() {
+    if (!preflightInvoice || !preflightIssueTime) {
+      setError("حدد وقت الإصدار قبل تشغيل الفحص.");
+      return;
+    }
+    if (preflightItemMappings.some(mapping => !mapping.item_id)) {
+      setError("اختر صنفًا معتمد الربط لكل بند.");
+      return;
+    }
+    const issueDate = new Date(preflightIssueTime);
+    if (!Number.isFinite(issueDate.getTime())) {
+      setError("وقت الإصدار غير صالح.");
+      return;
+    }
+    setSaving(true); setError(""); setPreflightResult(null);
+    try {
+      const result = await request(
+        "/v1/companies/" + companyId + "/commercial-invoices/" + preflightInvoice.id + "/eta-preflight",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            date_time_issued: issueDate.toISOString(),
+            branch_code: preflightBranchCode || null,
+            line_item_mappings: preflightItemMappings,
+          }),
+        },
+      );
+      setPreflightResult(result as PreflightResult);
+      setNotice(result.preflight?.valid
+        ? "نجح الفحص الفني وفق مخطط ETA المحفوظ. المستند ما زال غير موقّع وغير مُرسل."
+        : "اكتمل الفحص وظهرت ملاحظات من مخطط ETA؛ راجع الأخطاء قبل أي خطوة لاحقة.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر فحص الفاتورة مع ETA");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function voidInvoice(invoice: Invoice) {
     const reason = window.prompt("اكتب سبب إلغاء المسودة (من 5 إلى 500 حرف):");
     if (reason === null) return;
@@ -326,8 +401,37 @@ export default function CommercialInvoicesPage() {
       </section>
       <section className="ci-panel">
         <div className="ci-list-head"><div><h2>المسودات المسجلة</h2><p>{invoices.length} مستند</p></div><button type="button" className="ci-secondary" onClick={() => void loadInvoices()}>تحديث</button></div>
-        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>قبل الضريبة</th><th>الضريبة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.subtotal_amount || invoice.total_amount, invoice.currency)}</td><td>{formatAmount(invoice.tax_total_amount || "0", invoice.currency)}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => editInvoice(invoice)}>تعديل</button><button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void voidInvoice(invoice)}>إلغاء المسودة</button></div> : invoice.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button> : invoice.status === "journal_draft_created" ? <span className="ci-complete">بانتظار اعتماد القيد</span> : <span className="ci-status">مغلقة بالإلغاء</span>}</td></tr>)}</tbody></table></div>}
+        {!invoices.length ? <p className="ci-empty">لا توجد مسودات لهذه الشركة.</p> : <div className="ci-table-wrap"><table><thead><tr><th>رقم المستند</th><th>النوع</th><th>التاريخ</th><th>الحالة</th><th>قبل الضريبة</th><th>الضريبة</th><th>الإجمالي</th><th>الإجراء</th></tr></thead><tbody>{invoices.map(invoice => <tr key={invoice.id}><td>{invoice.document_number}</td><td>{invoice.document_type === "sales_invoice" ? "مبيعات" : "مشتريات"}</td><td>{invoice.document_date}</td><td><span className="ci-status">{invoiceStatus(invoice)}</span>{invoice.journal_entry_id && <small className="ci-journal-id">قيد: {invoice.journal_entry_id}</small>}</td><td>{formatAmount(invoice.subtotal_amount || invoice.total_amount, invoice.currency)}</td><td>{formatAmount(invoice.tax_total_amount || "0", invoice.currency)}</td><td>{formatAmount(invoice.total_amount, invoice.currency)}</td><td>{invoice.status === "draft" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => editInvoice(invoice)}>تعديل</button><button type="button" className="ci-row-action" disabled={saving} onClick={() => void approveInvoice(invoice)}>اعتماد الفاتورة</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void voidInvoice(invoice)}>إلغاء المسودة</button></div> : invoice.status === "approved" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => startEtaPreflight(invoice)}>فحص ETA</button><button type="button" className="ci-row-action" disabled={saving} onClick={() => void createJournalDraft(invoice)}>إنشاء مسودة القيد</button></div> : invoice.status === "journal_draft_created" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => startEtaPreflight(invoice)}>فحص ETA</button><span className="ci-complete">بانتظار اعتماد القيد</span></div> : <span className="ci-status">مغلقة بالإلغاء</span>}</td></tr>)}</tbody></table></div>}
       </section>
+
+      {preflightInvoice && <section className="ci-panel">
+        <div className="ci-list-head">
+          <div><h2>فحص فاتورة مع ETA</h2><p>المستند {preflightInvoice.document_number} · فحص فقط دون توقيع أو إرسال.</p></div>
+          <button type="button" className="ci-secondary" onClick={() => { setPreflightInvoice(null); setPreflightResult(null); }}>إغلاق</button>
+        </div>
+        <label>وقت إصدار الفاتورة الفعلي<input required type="datetime-local" value={preflightIssueTime} onChange={e => setPreflightIssueTime(e.target.value)} /><small className="ci-hint">أدخل الوقت الحقيقي المسجل للمستند. لا تتركه فارغًا ولا تستخدم وقتًا تقديريًا.</small></label>
+        {etaProfiles.length > 1
+          ? <label>فرع المُصدر<select required value={preflightBranchCode} onChange={e => setPreflightBranchCode(e.target.value)}><option value="">اختر فرعًا معتمدًا</option>{etaProfiles.map(profile => <option key={profile.branch_code} value={profile.branch_code}>{profile.branch_code}</option>)}</select></label>
+          : <p className="ci-hint">فرع المُصدر: {etaProfiles[0]?.branch_code || "لا يوجد ملف مُصدر معتمد بعد"}</p>}
+        <h3>ربط بنود الفاتورة بأصناف المخزون</h3>
+        {preflightItemMappings.map((mapping, index) => {
+          const invoiceLine = preflightInvoice.commercial_invoice_lines?.find(line => line.id === mapping.line_id);
+          return <label key={mapping.line_id}>البند {invoiceLine?.line_number || index + 1} · {invoiceLine?.description || ""}
+            <select required value={mapping.item_id} onChange={e => setPreflightItemMappings(current => current.map(row => row.line_id === mapping.line_id ? { ...row, item_id: e.target.value } : row))}>
+              <option value="">اختر صنفًا له ربط ETA معتمد</option>
+              {inventoryItems.filter(item => approvedEtaItemIds.includes(item.id)).map(item => <option key={item.id} value={item.id}>{item.sku} · {item.name} · {item.unit_of_measure}</option>)}
+            </select>
+          </label>;
+        })}
+        {!inventoryItems.some(item => approvedEtaItemIds.includes(item.id)) && <p className="ci-hint">لا توجد أصناف نشطة لها ربط ETA معتمد. أكمل إعداد واعتماد ربط الأصناف والوحدات أولًا.</p>}
+        <div className="ci-row-actions"><button type="button" className="ci-submit" disabled={saving || !preflightIssueTime || !preflightItemMappings.length || preflightItemMappings.some(row => !row.item_id) || etaProfiles.length === 0 || (etaProfiles.length > 1 && !preflightBranchCode)} onClick={() => void submitEtaPreflight()}>{saving ? "جارٍ الفحص..." : "تشغيل فحص ETA"}</button></div>
+        {preflightResult && <div className={preflightResult.preflight.valid ? "ci-notice" : "ci-error"} role="status">
+          <strong>{preflightResult.preflight.valid ? "الفحص الفني ناجح" : "الفحص يحتاج مراجعة"}</strong>
+          <p>إصدار المخطط: {preflightResult.preflight.document_type_version} · SHA-256: {preflightResult.preflight.schema_sha256}</p>
+          {preflightResult.preflight.errors?.length > 0 && <pre>{JSON.stringify(preflightResult.preflight.errors, null, 2)}</pre>}
+          {preflightResult.document && <details><summary>عرض مستند ETA غير الموقّع</summary><pre>{JSON.stringify(preflightResult.document, null, 2)}</pre></details>}
+        </div>}
+      </section>}
     </>}
   </main>;
 }
