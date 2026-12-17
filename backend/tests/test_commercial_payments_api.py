@@ -340,3 +340,57 @@ def test_list_commercial_payments_rejects_non_list_upstream_payload(monkeypatch)
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Invalid commercial payment response"
+
+def test_approve_commercial_payment_rejects_unconfirmed_rpc_result(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/approve"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Payment approval could not be confirmed"
+
+
+def test_void_commercial_payment_rejects_unconfirmed_rpc_result(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/void",
+            json={"reason": "Duplicate receipt entry"},
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Payment void could not be confirmed"
+
+
+def test_create_payment_journal_draft_rejects_unconfirmed_rpc_result(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: [])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/journal-draft"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Payment journal draft could not be confirmed"
