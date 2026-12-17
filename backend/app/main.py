@@ -3542,8 +3542,22 @@ class SaveEtaMasterDataMappingRequest(BaseModel):
             value = self.payload.get(field)
             if value is not None and len(value.strip()) > maximum:
                 raise ValueError(f"{field} exceeds the allowed length")
+        if self.mapping_kind == "company_profile" and self.payload["issuer_type"].upper() not in {"B", "F"}:
+            raise ValueError("issuer_type must be B or F")
+        if self.mapping_kind == "partner" and self.payload["eta_party_type"].upper() not in {"B", "F", "P"}:
+            raise ValueError("eta_party_type must be B, F, or P")
         if self.mapping_kind == "item" and self.payload["eta_item_type"].upper() not in {"GS1", "EGS"}:
             raise ValueError("eta_item_type must be GS1 or EGS")
+        if self.mapping_kind in {"company_profile", "partner"}:
+            address = self.payload["address"]
+            if len(address) > 24 or any(
+                not isinstance(key, str) or not key.strip() or len(key) > 64
+                or not isinstance(value, str) or not value.strip() or len(value) > 500
+                for key, value in address.items()
+            ):
+                raise ValueError("address must contain at most 24 short, non-empty string fields")
+            if len(str(address).encode("utf-8")) > 8192:
+                raise ValueError("address exceeds the maximum size")
         for field in ("partner_id", "item_id", "tax_code_id"):
             if field in self.payload:
                 UUID(self.payload[field])
@@ -3576,13 +3590,17 @@ def save_eta_master_data_mapping(
         raise HTTPException(status_code=403, detail="ETA mapping edit permission denied")
     if response.status_code == 400:
         raise HTTPException(status_code=422, detail="ETA mapping was rejected")
+    if response.status_code == 404:
+        raise HTTPException(status_code=404, detail="Pending ETA mapping was not found")
+    if response.status_code == 409:
+        raise HTTPException(status_code=409, detail="ETA mapping conflicts with an existing company mapping")
     if response.status_code not in (200, 201):
         raise HTTPException(status_code=502, detail="Unable to save ETA mapping")
     try:
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid ETA mapping response") from exc
-    if not isinstance(rows, list) or len(rows) != 1 or rows[0].get("status") != "pending":
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict) or rows[0].get("status") != "pending":
         raise HTTPException(status_code=502, detail="ETA mapping save could not be confirmed")
     return {"mapping": rows[0], "requires_independent_approval": True}
 
@@ -3593,9 +3611,9 @@ def list_eta_master_data_options(company_id: str, user: dict = Depends(get_curre
     settings = get_settings()
     base_url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1"
     resources = {
-        "partners": ("business_partners", "id,partner_code,partner_type,legal_name,tax_registration_number,address", {"is_active": "eq.true", "order": "legal_name.asc", "limit": "500"}),
+        "partners": ("business_partners", "id,partner_code,legal_name,address", {"is_active": "eq.true", "order": "legal_name.asc", "limit": "500"}),
         "items": ("inventory_items", "id,sku,name,unit_of_measure", {"is_active": "eq.true", "order": "sku.asc", "limit": "500"}),
-        "tax_codes": ("company_tax_codes", "id,code,name,tax_type,tax_category,rate_percent", {"is_active": "eq.true", "order": "code.asc", "limit": "500"}),
+        "tax_codes": ("company_tax_codes", "id,code,name,tax_category", {"is_active": "eq.true", "order": "code.asc", "limit": "500"}),
     }
     result: dict[str, Any] = {}
     for key, (table, columns, filters) in resources.items():
