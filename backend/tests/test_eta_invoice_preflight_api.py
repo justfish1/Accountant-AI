@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import httpx
+
 from fastapi.testclient import TestClient
 
 from app.main import app, get_current_user
@@ -325,3 +327,99 @@ def test_eta_preflight_history_does_not_query_runs_for_another_company_invoice(m
 
     assert response.status_code == 404
     assert calls == ["companies", "commercial_invoices"]
+
+
+def test_eta_preflight_history_rejects_limits_outside_supported_range(monkeypatch):
+    setup_user(monkeypatch)
+    calls = []
+    monkeypatch.setattr("app.main.httpx.get", lambda *args, **kwargs: calls.append(args))
+    try:
+        too_small = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs?limit=0"
+        )
+        too_large = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs?limit=101"
+        )
+    finally:
+        teardown_user()
+    assert too_small.status_code == 422
+    assert too_large.status_code == 422
+    assert calls == []
+
+
+def test_eta_preflight_history_stops_when_company_access_is_denied(monkeypatch):
+    setup_user(monkeypatch)
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append(url.rsplit("/", 1)[-1])
+        return SimpleNamespace(status_code=403, json=lambda: [])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs"
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 403
+    assert calls == ["companies"]
+
+
+def test_eta_preflight_history_fails_closed_when_history_service_is_unavailable(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_get(url, **kwargs):
+        table = url.rsplit("/", 1)[-1]
+        if table == "eta_invoice_preflight_runs":
+            return SimpleNamespace(status_code=503, json=lambda: [])
+        rows = {"companies": [{"id": COMPANY}], "commercial_invoices": [{"id": INVOICE}]}
+        return SimpleNamespace(status_code=200, json=lambda: rows[table])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs"
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Unable to retrieve ETA preflight history"
+
+
+def test_eta_preflight_history_rejects_malformed_history_payload(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_get(url, **kwargs):
+        table = url.rsplit("/", 1)[-1]
+        if table == "eta_invoice_preflight_runs":
+            return SimpleNamespace(status_code=200, json=lambda: {"unexpected": "object"})
+        rows = {"companies": [{"id": COMPANY}], "commercial_invoices": [{"id": INVOICE}]}
+        return SimpleNamespace(status_code=200, json=lambda: rows[table])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs"
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Invalid ETA preflight history response"
+
+
+def test_eta_preflight_history_returns_service_unavailable_on_network_failure(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fail_get(url, **kwargs):
+        raise httpx.ConnectError("synthetic connection failure", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr("app.main.httpx.get", fail_get)
+    try:
+        response = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs"
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 503
+    assert response.json()["detail"] == "ETA preflight history service temporarily unavailable"
