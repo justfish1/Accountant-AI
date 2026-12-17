@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { downloadCsv } from "@/lib/csv-export";
 
 type Organization = { organization_id: string; organizations?: { name?: string } };
 type Company = { id: string; legal_name: string; base_currency: string };
@@ -228,16 +229,16 @@ export default function CommercialPaymentsPage() {
         </form>
       </section>
       <section className="bp-panel">
-        <h2>أرصدة الفواتير المفتوحة</h2>
+        <div className="bp-list-head"><h2>أرصدة الفواتير المفتوحة</h2><button type="button" className="bp-submit" disabled={!balances.length} onClick={() => downloadCsv("open-invoice-balances.csv", ["رقم الفاتورة", "معرف الطرف", "النوع", "التاريخ", "الاستحقاق", "العملة", "الإجمالي", "المسدد", "المتبقي", "محجوز", "متاح للتوزيع", "أيام التأخير"], balances.map(b => [b.document_number, b.partner_id, b.document_type, b.document_date, b.due_date || "", b.currency, b.total_amount, b.settled_amount, b.outstanding_amount, b.reserved_amount, b.available_to_allocate, b.days_past_due]))}>تصدير CSV</button></div>
         {!eligibleInvoices.length ? <p className="bp-empty">اختر عميلًا أو موردًا لعرض فواتيره المفتوحة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>الاستحقاق</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي محاسبيًا</th><th>محجوز بمسودات</th><th>متاح للتوزيع</th><th>تأخير بالأيام</th></tr></thead><tbody>{eligibleInvoices.map(b => <tr key={b.invoice_id}><td>{b.document_number}</td><td>{b.document_date}</td><td>{b.due_date || "—"}</td><td>{money(b.total_amount,b.currency)}</td><td>{money(b.settled_amount,b.currency)}</td><td>{money(b.outstanding_amount,b.currency)}</td><td>{money(b.reserved_amount,b.currency)}</td><td>{money(b.available_to_allocate,b.currency)}</td><td>{b.days_past_due}</td></tr>)}</tbody></table></div>}
       </section>
       <section className="bp-panel">
-        <h2>تقرير أعمار الديون</h2>
+        <div className="bp-list-head"><div><h2>تقرير أعمار الديون</h2><p>الأرصدة المفتوحة موزعة حسب مدة التأخير، مع فصل العملة ونوع المستند.</p></div><button type="button" className="bp-submit" disabled={!aging.length} onClick={() => downloadCsv("invoice-aging.csv", ["معرف الطرف", "نوع المستند", "العملة", "عدد الفواتير", "غير مستحق", "1-30 يوم", "31-60 يوم", "61-90 يوم", "أكثر من 90 يوم", "إجمالي المستحق"], aging.map(a => [a.partner_id, a.document_type, a.currency, a.invoice_count, a.current_amount, a.overdue_1_30, a.overdue_31_60, a.overdue_61_90, a.overdue_over_90, a.total_outstanding]))}>تصدير CSV</button></div>
         <p>الأرصدة المفتوحة موزعة حسب مدة التأخير، مع فصل العملة ونوع المستند.</p>
         {!partnerId || !aging.some(a => a.partner_id === partnerId && a.document_type === (filter === "customer_receipt" ? "sales_invoice" : "purchase_bill")) ? <p className="bp-empty">اختر عميلًا أو موردًا لعرض شرائح أعمار الديون.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>العملة</th><th>غير مستحق</th><th>1–30 يوم</th><th>31–60 يوم</th><th>61–90 يوم</th><th>أكثر من 90 يوم</th><th>الإجمالي</th><th>عدد الفواتير</th></tr></thead><tbody>{aging.filter(a => a.partner_id === partnerId && a.document_type === (filter === "customer_receipt" ? "sales_invoice" : "purchase_bill")).map(a => <tr key={a.currency}><td>{a.currency}</td><td>{money(a.current_amount,a.currency)}</td><td>{money(a.overdue_1_30,a.currency)}</td><td>{money(a.overdue_31_60,a.currency)}</td><td>{money(a.overdue_61_90,a.currency)}</td><td>{money(a.overdue_over_90,a.currency)}</td><td>{money(a.total_outstanding,a.currency)}</td><td>{a.invoice_count}</td></tr>)}</tbody></table></div>}
       </section>
       <section className="bp-panel">
-        <h2>سجل التحصيلات والمدفوعات</h2>
+        <div className="bp-list-head"><h2>سجل التحصيلات والمدفوعات</h2><button type="button" className="bp-submit" disabled={!payments.length} onClick={() => downloadCsv("commercial-payments.csv", ["رقم الحركة", "النوع", "معرف الطرف", "التاريخ", "العملة", "المبلغ", "الحالة", "معرف القيد"], payments.map(p => [p.payment_number, p.payment_type, p.partner_id, p.payment_date, p.currency, p.amount, p.status, p.journal_entry_id || ""]))}>تصدير CSV</button></div>
         {!payments.length ? <p className="bp-empty">لا توجد حركات مسجلة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الحركة</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>{payments.map(p => <tr key={p.id}><td>{p.payment_number}</td><td>{p.payment_type === "customer_receipt" ? "تحصيل عميل" : "سداد مورد"}</td><td>{p.payment_date}</td><td>{money(p.amount,p.currency)}</td><td>{p.status === "draft" ? "مسودة" : p.status === "approved" ? "معتمدة" : p.status === "journal_draft_created" ? "مسودة قيد" : "ملغاة"}</td><td>{p.status === "draft" ? <div className="bp-actions"><button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"approve")}>اعتماد</button><button type="button" className="bp-remove" disabled={saving} onClick={() => void action(p,"void")}>إلغاء</button></div> : p.status === "approved" ? <button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"journal-draft")}>إنشاء مسودة القيد</button> : p.journal_entry_id ? <small>القيد: {p.journal_entry_id}</small> : "—"}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
