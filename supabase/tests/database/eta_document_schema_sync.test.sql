@@ -40,26 +40,26 @@ select is((select inserted::text from public.store_eta_document_schema(
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
 select throws_ok(
- $$select * from public.store_eta_document_schema(
+ $case$select * from public.store_eta_document_schema(
  '20000000-0000-4000-8000-000000000071','i','1.0',
  'b1d7d51f459e411d3ee5b61a48e2e18277a4680741a8f9bfefc0228446e4e421',
  '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpZCI6eyJ0eXBlIjoic3RyaW5nIn19fQ==','2026-01-01T00:00:00Z',null
- )$$,'42501','ETA schema sync permission required','auditor cannot persist schema versions');
+ )$case$,'42501','ETA schema sync permission required','auditor cannot persist schema versions');
 
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
 select throws_ok(
- $$select * from public.store_eta_document_schema(
+ $case$select * from public.store_eta_document_schema(
  '20000000-0000-4000-8000-000000000071','i','1.0','not-a-digest',
- '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpZCI6eyJ0eXBlIjoic3RyaW5nIn19fQ==','2026-01-01T00:00:00Z',null
- )$$,'22023','Invalid ETA document schema payload','malformed schema digest is rejected');
-
+ '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ )$case$,'22023','Invalid ETA document schema payload','malformed schema digest is rejected');
 
 select throws_ok(
- $select * from public.store_eta_document_schema(
+ $case$select * from public.store_eta_document_schema(
  '20000000-0000-4000-8000-000000000071','i','1.0',
- 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
- '{"type":"object"}'::jsonb,
- 'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
- )$,'22023','ETA schema payload integrity check failed','mismatched JSON and original schema bytes are rejected');
+ 'a2c799262a3ce3c19ef5cdd983bf3d12b43ab3c426227091b909dcb7054738c0',
+ '{"type":"string"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ )$case$,'22023','ETA schema payload integrity check failed','mismatched JSON and original schema bytes are rejected');
 
 select * from finish();
 reset role;
