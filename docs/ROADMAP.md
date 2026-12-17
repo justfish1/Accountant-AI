@@ -104,7 +104,7 @@
 - [ ] Configure and rehearse backup/restore, monitoring, and operational controls (runbook documented in docs/OPERATIONS_RUNBOOK.md; controls not yet verified).
 - [ ] Pilot with professional accounting review.
 
-- [ ] ETA master-data foundation (draft PR #37): persisted issuer/partner/item/tax mappings, independent approval workflow, audit events, schema-version storage, read/approval API, and review UI are implemented. Backend and frontend CI pass on the latest tested revision; clean-room migration and CodeQL are pending. Mapping create/edit UI, automatic official-schema retrieval, invoice preflight integration, signing, submission, and polling remain outstanding. Not deployed.
+- [ ] ETA master-data foundation (draft PR #37): persisted issuer/partner/item/tax mappings, independent approval workflow, audit events, schema-version storage, read/approval API, and review UI are implemented. On commit fcdb9da, backend, frontend, CodeQL, and clean-room migration checks passed.\n- [ ] ETA mapping authoring (draft PR #38): tenant-scoped source options, guarded create and creator-only pending-draft edit RPC, strict API validation, Arabic create/edit UI, and audit events are implemented in code; PR CI and review are pending. Approved mappings remain immutable and require independent approval before use.\n- [ ] Automatic official-schema retrieval, invoice preflight integration, signature creation, ETA sandbox submission, status polling, and production credentials remain outstanding. Not deployed.
 
 ## Current status and limitations
 
