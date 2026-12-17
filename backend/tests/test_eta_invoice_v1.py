@@ -225,3 +225,44 @@ def test_validates_document_discount_and_item_discount_aggregates():
     result = build_eta_invoice_v1_document(source)
     assert result["totalItemsDiscountAmount"] == Decimal("2.00000")
 
+
+def test_eta_rounding_tolerance_accepts_small_monetary_differences():
+    source = source_document()
+    line = source["invoiceLines"][0]
+    line["salesTotal"] = Decimal("100.20000")
+    line["discount"] = {"rate": Decimal("5.00"), "amount": Decimal("5.01000")}
+    line["netTotal"] = Decimal("95.19000")
+    line["total"] = Decimal("109.19000")
+    source["totalSalesAmount"] = Decimal("100.20000")
+    source["totalDiscountAmount"] = Decimal("5.01000")
+    source["netAmount"] = Decimal("95.19000")
+    source["totalAmount"] = Decimal("109.19000")
+    result = build_eta_invoice_v1_document(source)
+    assert result["totalAmount"] == Decimal("109.19000")
+
+
+def test_eta_sales_total_must_match_quantity_times_egp_unit_value():
+    source = source_document()
+    source["invoiceLines"][0]["salesTotal"] = Decimal("101.00000")
+    source["totalSalesAmount"] = Decimal("101.00000")
+    source["netAmount"] = Decimal("101.00000")
+    source["invoiceLines"][0]["netTotal"] = Decimal("101.00000")
+    source["invoiceLines"][0]["total"] = Decimal("115.00000")
+    source["totalAmount"] = Decimal("115.00000")
+    with pytest.raises(ValidationError, match="salesTotal must equal quantity"):
+        build_eta_invoice_v1_document(source)
+
+
+def test_eta_discount_percentage_must_match_discount_amount():
+    source = source_document()
+    source["invoiceLines"][0]["discount"] = {
+        "rate": Decimal("10.00"), "amount": Decimal("5.00000")
+    }
+    source["totalDiscountAmount"] = Decimal("5.00000")
+    source["invoiceLines"][0]["netTotal"] = Decimal("95.00000")
+    source["netAmount"] = Decimal("95.00000")
+    source["invoiceLines"][0]["total"] = Decimal("109.00000")
+    source["totalAmount"] = Decimal("109.00000")
+    with pytest.raises(ValidationError, match="discount amount must match"):
+        build_eta_invoice_v1_document(source)
+
