@@ -67,11 +67,15 @@ begin
     v_activity := pg_catalog.btrim(p_payload->>'taxpayer_activity_code');
     v_address := p_payload->'address';
     if v_branch is null or length(v_branch) not between 1 and 40
-      or v_issuer is null or length(v_issuer) not between 1 and 10
+      or v_issuer is null or v_issuer not in ('B','F')
       or v_taxpayer is null or length(v_taxpayer) not between 1 and 80
       or v_legal is null or length(v_legal) not between 2 and 200
       or v_activity is null or length(v_activity) not between 1 and 20
-      or v_address is null or pg_catalog.jsonb_typeof(v_address)<>'object' then
+      or v_address is null or pg_catalog.jsonb_typeof(v_address)<>'object'
+      or pg_catalog.jsonb_object_length(v_address)>24
+      or exists(select 1 from pg_catalog.jsonb_each(v_address) a
+        where length(a.key) not between 1 and 64 or pg_catalog.jsonb_typeof(a.value)<>'string'
+          or length(pg_catalog.btrim(a.value #>> '{}')) not between 1 and 500) then
       raise exception using errcode='22023',message='Invalid company profile values';
     end if;
   elsif p_mapping_kind='partner' then
@@ -88,6 +92,11 @@ begin
       or v_party_id is null or length(v_party_id) not between 1 and 80
       or v_legal is null or length(v_legal) not between 2 and 200
       or v_address is null or pg_catalog.jsonb_typeof(v_address)<>'object'
+      or pg_catalog.jsonb_object_length(v_address)>24
+      or exists(select 1 from pg_catalog.jsonb_each(v_address) a
+        where length(a.key) not between 1 and 64 or pg_catalog.jsonb_typeof(a.value)<>'string'
+          or length(pg_catalog.btrim(a.value #>> '{}')) not between 1 and 500)
+      or v_party_type not in ('B','F','P')
       or not exists(select 1 from public.business_partners bp where bp.id=v_partner and bp.company_id=p_company_id and bp.is_active) then
       raise exception using errcode='22023',message='Partner mapping must reference a partner in this company and include verified ETA party details';
     end if;
