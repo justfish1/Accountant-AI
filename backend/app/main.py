@@ -4157,8 +4157,13 @@ def list_commercial_invoice_eta_preflight_runs(
             raise HTTPException(status_code=403, detail="Company access denied")
         if company_response.status_code != 200:
             raise HTTPException(status_code=502, detail="Unable to verify company access")
-        company_rows = company_response.json()
-        if not isinstance(company_rows, list) or len(company_rows) != 1:
+        try:
+            company_rows = company_response.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail="Invalid company authorization response") from exc
+        if not isinstance(company_rows, list):
+            raise HTTPException(status_code=502, detail="Invalid company authorization response")
+        if len(company_rows) != 1:
             raise HTTPException(status_code=404, detail="Company not found")
 
         invoice_response = httpx.get(
@@ -4176,8 +4181,13 @@ def list_commercial_invoice_eta_preflight_runs(
             raise HTTPException(status_code=403, detail="Commercial invoice access denied")
         if invoice_response.status_code != 200:
             raise HTTPException(status_code=502, detail="Unable to verify commercial invoice access")
-        invoice_rows = invoice_response.json()
-        if not isinstance(invoice_rows, list) or len(invoice_rows) != 1:
+        try:
+            invoice_rows = invoice_response.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail="Invalid commercial invoice authorization response") from exc
+        if not isinstance(invoice_rows, list):
+            raise HTTPException(status_code=502, detail="Invalid commercial invoice authorization response")
+        if len(invoice_rows) != 1:
             raise HTTPException(status_code=404, detail="Commercial invoice not found")
 
         history_response = httpx.get(
