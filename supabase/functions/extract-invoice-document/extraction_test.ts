@@ -164,3 +164,37 @@ Deno.test("invoice extraction rejects evidence for absent fields", () => {
   } catch { rejected = true; }
   if (!rejected) throw new Error("orphan evidence was accepted");
 });
+
+
+Deno.test("invoice extraction rejects JSON numbers for exact financial values", () => {
+  for (const field of ["subtotal", "tax_total", "grand_total"]) {
+    let rejected = false;
+    try {
+      validateInvoiceExtraction({ [field]: 12.34, confidence: 0.9 });
+    } catch { rejected = true; }
+    if (!rejected) throw new Error(`numeric ${field} bypassed exact decimal-string validation`);
+  }
+});
+
+Deno.test("invoice line quantity and amounts must use exact decimal strings", () => {
+  let rejected = false;
+  try {
+    validateInvoiceExtraction({
+      lines: [{
+        description: "Consulting",
+        quantity: 2,
+        unit_price: "50.00",
+        net_amount: "100.00",
+        confidence: 0.9,
+      }],
+      confidence: 0.9,
+      evidence: [
+        { field_path: "lines.0.description", excerpt: "Consulting" },
+        { field_path: "lines.0.quantity", excerpt: "2" },
+        { field_path: "lines.0.unit_price", excerpt: "50.00" },
+        { field_path: "lines.0.net_amount", excerpt: "100.00" },
+      ],
+    });
+  } catch { rejected = true; }
+  if (!rejected) throw new Error("numeric invoice-line quantity was accepted");
+});
