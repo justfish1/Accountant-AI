@@ -1,5 +1,5 @@
 begin;
-select plan(38);
+select plan(44);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -119,6 +119,38 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='RCT-1'))),
  'posted','receipt journal posted through existing journal workflow');
+
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000041',
+ (select entry_id from public.create_journal_reversal(
+  '20000000-0000-4000-8000-000000000041',
+  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
+  '25000000-0000-4000-8000-000000000041','2026-06-05','Reverse synthetic customer receipt')))),
+ 'approved','payment journal reversal requires independent approval');
+
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.journal_entries where reversal_of_entry_id=
+  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1')))),
+ 'posted','posted payment journal reversal releases the settlement');
+
+select ok((select journal_reversed from public.commercial_payments where payment_number='RCT-1'),
+ 'payment is marked reversed only after its reversal journal posts');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ 100::numeric,'reversing a posted receipt restores the invoice outstanding balance');
+
+select is((select reserved_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ 0::numeric,'reversing a posted receipt releases its reserved allocation');
+
+select is((select status from public.create_commercial_payment(
+ '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
+ '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-REPLACEMENT','2026-06-06','EGP',40,
+ '30000000-0000-4000-8000-000000000044',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','40'))
+)), 'draft','reversed receipt allocation can be reallocated to a replacement payment');
 
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=(select id from public.commercial_invoices where document_number='INV-PAY-1')),
