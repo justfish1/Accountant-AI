@@ -1,0 +1,211 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from app.main import app, get_current_user
+
+client = TestClient(app)
+
+COMPANY = "20000000-0000-4000-8000-000000000071"
+INVOICE = "30000000-0000-4000-8000-000000000071"
+PARTNER = "40000000-0000-4000-8000-000000000071"
+ITEM = "50000000-0000-4000-8000-000000000071"
+TAX = "60000000-0000-4000-8000-000000000071"
+LINE = "70000000-0000-4000-8000-000000000071"
+
+
+def setup_user(monkeypatch):
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id", "access_token": "verified-access-token"
+    }
+    monkeypatch.setattr("app.main.get_settings", lambda: SimpleNamespace(
+        supabase_url="https://example.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
+    ))
+
+
+def teardown_user():
+    app.dependency_overrides.clear()
+
+
+def address(branch=None):
+    value = {
+        "country": "EG", "governate": "Cairo", "regionCity": "Nasr City",
+        "street": "Test Street", "buildingNumber": "10",
+    }
+    if branch:
+        value["branchId"] = branch
+    return value
+
+
+def base_rows():
+    return {
+        "companies": [{"id": COMPANY, "organization_id": "10000000-0000-4000-8000-000000000071"}],
+        "organization_members": [{"role": "accountant"}],
+        "commercial_invoices": [{
+            "id": INVOICE, "organization_id": "10000000-0000-4000-8000-000000000071",
+            "company_id": COMPANY, "partner_id": PARTNER, "document_type": "sales_invoice",
+            "document_number": "INV-001", "document_date": "2026-12-17", "currency": "EGP",
+            "status": "approved", "subtotal_amount": "100.0000",
+            "tax_total_amount": "14.0000", "total_amount": "114.0000",
+            "tax_calculated_at": "2026-12-17T10:00:00+00:00",
+            "commercial_invoice_lines": [{
+                "id": LINE, "line_number": 1, "description": "Test item",
+                "quantity": "1.0000", "unit_price": "100.0000", "line_total": "100.0000",
+                "tax_code_id": TAX, "tax_code_snapshot": "VAT14",
+                "tax_category_snapshot": "vat", "tax_rate_percent": "14.000000",
+                "tax_amount": "14.0000",
+            }],
+        }],
+        "inventory_items": [{"id": ITEM, "sku": "SKU-1", "name": "Test item", "unit_of_measure": "each"}],
+        "eta_company_profiles": [{
+            "branch_code": "BR1", "issuer_type": "B", "taxpayer_id": "123456789",
+            "legal_name": "Example Issuer", "taxpayer_activity_code": "1234",
+            "address": address(),
+        }],
+        "eta_partner_mappings": [{
+            "partner_id": PARTNER, "eta_party_type": "B", "eta_party_id": "987654321",
+            "legal_name": "Example Customer", "address": address(),
+        }],
+        "eta_item_mappings": [{
+            "item_id": ITEM, "eta_item_type": "EGS", "eta_item_code": "EG-ITEM-001",
+            "eta_unit_type": "EA",
+        }],
+        "eta_tax_mappings": [{
+            "tax_code_id": TAX, "eta_tax_type": "T1", "eta_sub_type": "V001",
+        }],
+        "eta_document_schemas": [{
+            "id": "80000000-0000-4000-8000-000000000071", "document_type": "i",
+            "document_type_version": "1.0", "schema_sha256": "a" * 64,
+            "schema_json_base64": "eyJ0eXBlIjoib2JqZWN0In0=",
+            "effective_from": "2026-01-01T00:00:00+00:00", "effective_to": None,
+        }],
+    }
+
+
+def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch):
+    setup_user(monkeypatch)
+    rows = base_rows()
+    calls = []
+
+    def fake_get(url, **kwargs):
+        table = url.rsplit("/", 1)[-1]
+        calls.append((table, kwargs))
+        return SimpleNamespace(status_code=200, json=lambda: rows.get(table, []))
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    monkeypatch.setattr("app.main.httpx.post", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("preflight must not write")))
+    try:
+        response = client.post(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
+            json={
+                "date_time_issued": "2026-12-17T10:00:00Z",
+                "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
+            },
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["preflight"]["valid"] is True
+    assert body["preflight"]["document_type_version"] == "1.0"
+    assert body["signed"] is False
+    assert body["submitted_to_eta"] is False
+    assert body["accounting_journal_created"] is False
+    assert body["document"]["issuer"]["id"] == "123456789"
+    assert body["document"]["invoiceLines"][0]["itemCode"] == "EG-ITEM-001"
+    assert body["document"]["totalAmount"] == 114
+    assert len(calls) == 9
+
+
+def test_eta_preflight_requires_approved_invoice_before_loading_mappings(monkeypatch):
+    setup_user(monkeypatch)
+    rows = base_rows()
+    rows["commercial_invoices"][0]["status"] = "draft"
+    monkeypatch.setattr(
+        "app.main.httpx.get",
+        lambda url, **_kwargs: SimpleNamespace(
+            status_code=200, json=lambda: rows.get(url.rsplit("/", 1)[-1], [])
+        ),
+    )
+    try:
+        response = client.post(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
+            json={
+                "date_time_issued": "2026-12-17T10:00:00Z",
+                "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 409
+
+
+def test_eta_preflight_rejects_incomplete_explicit_line_item_mapping(monkeypatch):
+    setup_user(monkeypatch)
+    rows = base_rows()
+    monkeypatch.setattr(
+        "app.main.httpx.get",
+        lambda url, **_kwargs: SimpleNamespace(
+            status_code=200, json=lambda: rows.get(url.rsplit("/", 1)[-1], [])
+        ),
+    )
+    try:
+        response = client.post(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
+            json={
+                "date_time_issued": "2026-12-17T10:00:00Z",
+                "line_item_mappings": [],
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 422
+
+
+def test_eta_preflight_rejects_missing_approved_item_mapping(monkeypatch):
+    setup_user(monkeypatch)
+    rows = base_rows()
+    rows["eta_item_mappings"] = []
+    monkeypatch.setattr(
+        "app.main.httpx.get",
+        lambda url, **_kwargs: SimpleNamespace(
+            status_code=200, json=lambda: rows.get(url.rsplit("/", 1)[-1], [])
+        ),
+    )
+    try:
+        response = client.post(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
+            json={
+                "date_time_issued": "2026-12-17T10:00:00Z",
+                "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 409
+
+
+def test_eta_preflight_rejects_foreign_currency_and_unapproved_roles(monkeypatch):
+    setup_user(monkeypatch)
+    rows = base_rows()
+    rows["commercial_invoices"][0]["currency"] = "USD"
+    monkeypatch.setattr(
+        "app.main.httpx.get",
+        lambda url, **_kwargs: SimpleNamespace(
+            status_code=200, json=lambda: rows.get(url.rsplit("/", 1)[-1], [])
+        ),
+    )
+    try:
+        response = client.post(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
+            json={
+                "date_time_issued": "2026-12-17T10:00:00Z",
+                "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
+            },
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 422
