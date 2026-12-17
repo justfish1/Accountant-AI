@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { downloadCsv } from "@/lib/csv-export";
+import { downloadCsv } from "@/lib/csv-download";
 
 type Organization = { organization_id: string; organizations?: { name?: string } };
 type Company = { id: string; legal_name: string; base_currency: string };
