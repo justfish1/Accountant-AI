@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from math import isfinite
 from typing import Any, Literal
@@ -20,6 +20,15 @@ from app.agents.provider import AIProviderError, AIProviderNotConfigured, genera
 from app.documents.contracts import DocumentUploadIntent
 from app.documents.extraction import InvoiceExtraction
 from app.integrations.eta.schema_sync import EtaSchemaSyncError, fetch_eta_document_schema
+from app.integrations.eta.invoice_v1 import EtaAddress, EtaIssuer, EtaReceiver
+from app.integrations.eta.master_data import (
+    EtaErpInvoiceSnapshot,
+    EtaMasterDataMapping,
+    EtaItemReference,
+    EtaTaxReference,
+    build_eta_invoice_from_snapshot,
+)
+from app.integrations.eta.schema_validation import validate_eta_document
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
@@ -3628,7 +3637,7 @@ def sync_eta_document_schema(
     try:
         company_access = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/companies",
-            params={"select": "id", "id": f"eq.{company_id}", "limit": "1"},
+            params={"select": "id,organization_id", "id": f"eq.{company_id}", "limit": "1"},
             headers=_supabase_headers(user),
             timeout=10.0,
         )
@@ -3801,3 +3810,261 @@ def list_eta_master_data_options(company_id: str, user: dict = Depends(get_curre
             raise HTTPException(status_code=502, detail="Invalid ETA master-data options response")
         result[key] = rows
     return {"options": result}
+
+
+
+class EtaInvoiceLineItemMappingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    line_id: UUID
+    item_id: UUID
+
+
+class EtaInvoicePreflightRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date_time_issued: datetime
+    branch_code: str | None = Field(default=None, min_length=1, max_length=40)
+    line_item_mappings: list[EtaInvoiceLineItemMappingRequest] = Field(min_length=1, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_preflight_request(self):
+        if self.date_time_issued.tzinfo is None or self.date_time_issued.utcoffset() != timezone.utc.utcoffset(self.date_time_issued):
+            raise ValueError("date_time_issued must be timezone-aware UTC")
+        line_ids = [line.line_id for line in self.line_item_mappings]
+        if len(line_ids) != len(set(line_ids)):
+            raise ValueError("Each invoice line must have exactly one unique item mapping")
+        return self
+
+
+@app.post("/v1/companies/{company_id}/commercial-invoices/{invoice_id}/eta-preflight", tags=["ETA"])
+def preflight_commercial_invoice_for_eta(
+    company_id: str,
+    invoice_id: UUID,
+    payload: EtaInvoicePreflightRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Read-only ETA Invoice v1.0 preflight. It never signs or submits a document."""
+    settings = get_settings()
+    if not settings.supabase_url:
+        raise HTTPException(status_code=503, detail="Company authorization service is not configured")
+    base_url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1"
+    headers = _supabase_headers(user)
+
+    def read_rows(table: str, params: dict[str, str], label: str) -> list[dict[str, Any]]:
+        try:
+            response = httpx.get(f"{base_url}/{table}", params=params, headers=headers, timeout=12.0)
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=503, detail=f"{label} service temporarily unavailable") from exc
+        if response.status_code in (401, 403):
+            raise HTTPException(status_code=403, detail=f"{label} access denied")
+        if response.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Unable to retrieve {label}")
+        try:
+            rows = response.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail=f"Invalid {label} response") from exc
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise HTTPException(status_code=502, detail=f"Invalid {label} response")
+        return rows
+
+    companies = read_rows("companies", {
+        "select": "id,organization_id", "id": f"eq.{company_id}", "limit": "1"
+    }, "Company authorization")
+    if len(companies) != 1:
+        raise HTTPException(status_code=404, detail="Company not found")
+    organization_id = companies[0].get("organization_id")
+    actor_id = user.get("id")
+    if not isinstance(organization_id, str) or not isinstance(actor_id, str):
+        raise HTTPException(status_code=403, detail="Company access denied")
+
+    memberships = read_rows("organization_members", {
+        "select": "role", "organization_id": f"eq.{organization_id}",
+        "user_id": f"eq.{actor_id}", "limit": "1"
+    }, "ETA preflight permissions")
+    if len(memberships) != 1 or memberships[0].get("role") not in ("owner", "admin", "accountant"):
+        raise HTTPException(status_code=403, detail="ETA preflight permission denied")
+
+    invoice_rows = read_rows("commercial_invoices", {
+        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,currency,status,subtotal_amount,tax_total_amount,total_amount,tax_calculated_at,commercial_invoice_lines(id,line_number,description,quantity,unit_price,line_total,tax_code_id,tax_code_snapshot,tax_category_snapshot,tax_rate_percent,tax_amount)",
+        "id": f"eq.{invoice_id}", "company_id": f"eq.{company_id}", "limit": "1"
+    }, "Commercial invoice")
+    if len(invoice_rows) != 1:
+        raise HTTPException(status_code=404, detail="Commercial invoice not found")
+    invoice = invoice_rows[0]
+    if invoice.get("organization_id") != organization_id:
+        raise HTTPException(status_code=403, detail="Commercial invoice company mismatch")
+    if invoice.get("document_type") != "sales_invoice":
+        raise HTTPException(status_code=422, detail="ETA Invoice v1.0 preflight currently supports sales invoices only")
+    if invoice.get("status") not in ("approved", "journal_draft_created"):
+        raise HTTPException(status_code=409, detail="Invoice must be independently approved before ETA preflight")
+    if invoice.get("currency") != "EGP":
+        raise HTTPException(status_code=422, detail="ETA preflight currently supports EGP invoices only")
+    if not invoice.get("tax_calculated_at"):
+        raise HTTPException(status_code=409, detail="Invoice tax calculation must be completed before ETA preflight")
+    lines = invoice.get("commercial_invoice_lines")
+    if not isinstance(lines, list) or not lines or len(lines) > 1000:
+        raise HTTPException(status_code=422, detail="Invoice must contain between 1 and 1000 lines")
+    if payload.date_time_issued.date().isoformat() != invoice.get("document_date"):
+        raise HTTPException(status_code=422, detail="ETA issue date must match the commercial invoice date")
+
+    line_to_item = {str(row.line_id): str(row.item_id) for row in payload.line_item_mappings}
+    actual_line_ids = {str(line.get("id")) for line in lines}
+    if set(line_to_item) != actual_line_ids:
+        raise HTTPException(status_code=422, detail="Every invoice line must have exactly one explicit inventory item mapping")
+    item_ids = sorted(set(line_to_item.values()))
+    item_filter = "in.(" + ",".join(item_ids) + ")"
+    inventory_items = read_rows("inventory_items", {
+        "select": "id,sku,name,unit_of_measure", "company_id": f"eq.{company_id}",
+        "id": item_filter, "is_active": "eq.true", "limit": str(len(item_ids))
+    }, "Inventory items")
+    if {str(row.get("id")) for row in inventory_items} != set(item_ids):
+        raise HTTPException(status_code=422, detail="Every selected inventory item must be active and belong to this company")
+
+    profiles = read_rows("eta_company_profiles", {
+        "select": "branch_code,issuer_type,taxpayer_id,legal_name,taxpayer_activity_code,address",
+        "company_id": f"eq.{company_id}", "status": "eq.approved", "limit": "100"
+    }, "Approved ETA issuer profiles")
+    if payload.branch_code:
+        profiles = [row for row in profiles if row.get("branch_code") == payload.branch_code]
+    if len(profiles) != 1:
+        raise HTTPException(status_code=409, detail="Select a branch with exactly one approved ETA issuer profile")
+    profile = profiles[0]
+
+    partner_rows = read_rows("eta_partner_mappings", {
+        "select": "partner_id,eta_party_type,eta_party_id,legal_name,address",
+        "company_id": f"eq.{company_id}", "partner_id": f"eq.{invoice.get('partner_id')}",
+        "status": "eq.approved", "limit": "2"
+    }, "Approved ETA receiver mapping")
+    if len(partner_rows) != 1:
+        raise HTTPException(status_code=409, detail="Invoice partner requires exactly one approved ETA receiver mapping")
+    partner = partner_rows[0]
+
+    item_mappings = read_rows("eta_item_mappings", {
+        "select": "item_id,eta_item_type,eta_item_code,eta_unit_type",
+        "company_id": f"eq.{company_id}", "item_id": item_filter,
+        "status": "eq.approved", "limit": str(len(item_ids))
+    }, "Approved ETA item mappings")
+    item_map_rows = {str(row.get("item_id")): row for row in item_mappings}
+    if set(item_map_rows) != set(item_ids):
+        raise HTTPException(status_code=409, detail="Every invoice line requires an approved ETA item and unit mapping")
+
+    tax_code_ids = sorted({str(line.get("tax_code_id")) for line in lines if line.get("tax_code_id")})
+    if len(tax_code_ids) != len(lines):
+        raise HTTPException(status_code=409, detail="Every invoice line requires a saved tax code before ETA preflight")
+    tax_filter = "in.(" + ",".join(tax_code_ids) + ")"
+    tax_mappings = read_rows("eta_tax_mappings", {
+        "select": "tax_code_id,eta_tax_type,eta_sub_type",
+        "company_id": f"eq.{company_id}", "tax_code_id": tax_filter,
+        "status": "eq.approved", "limit": str(len(tax_code_ids))
+    }, "Approved ETA tax mappings")
+    tax_map_rows = {str(row.get("tax_code_id")): row for row in tax_mappings}
+    if set(tax_map_rows) != set(tax_code_ids):
+        raise HTTPException(status_code=409, detail="Every invoice tax code requires an approved ETA tax mapping")
+
+    issued_at = payload.date_time_issued.isoformat()
+    schema_rows = read_rows("eta_document_schemas", {
+        "select": "id,document_type,document_type_version,schema_sha256,schema_json_base64,effective_from,effective_to",
+        "company_id": f"eq.{company_id}", "document_type": "eq.i",
+        "effective_from": f"lte.{issued_at}",
+        "or": f"(effective_to.is.null,effective_to.gt.{issued_at})",
+        "order": "effective_from.desc,retrieved_at.desc", "limit": "20"
+    }, "Active ETA document schema")
+    if not schema_rows:
+        raise HTTPException(status_code=409, detail="No stored ETA Invoice schema is active for the requested issue time")
+    versions = {str(row.get("document_type_version")) for row in schema_rows}
+    if len(versions) != 1:
+        raise HTTPException(status_code=409, detail="Multiple ETA schema versions overlap the requested issue time")
+    schema = schema_rows[0]
+    encoded_schema = schema.get("schema_json_base64")
+    if not isinstance(encoded_schema, str) or not encoded_schema:
+        raise HTTPException(status_code=502, detail="Stored ETA schema payload is unavailable")
+
+    issuer_address = dict(profile.get("address") or {})
+    if issuer_address.get("branchId") not in (None, profile.get("branch_code")):
+        raise HTTPException(status_code=409, detail="Approved issuer address branch does not match the selected branch")
+    issuer_address["branchId"] = profile.get("branch_code")
+    try:
+        issuer = EtaIssuer.model_validate({
+            "type": profile.get("issuer_type"), "id": profile.get("taxpayer_id"),
+            "name": profile.get("legal_name"), "address": issuer_address,
+        })
+        receiver = EtaReceiver.model_validate({
+            "type": partner.get("eta_party_type"), "id": partner.get("eta_party_id"),
+            "name": partner.get("legal_name"), "address": partner.get("address"),
+        })
+        mapping = EtaMasterDataMapping(
+            issuer=issuer,
+            taxpayer_activity_code=profile.get("taxpayer_activity_code"),
+            receivers_by_partner_id={str(invoice.get("partner_id")): receiver},
+            items_by_item_id={
+                item_id: EtaItemReference(
+                    item_type=row.get("eta_item_type"), item_code=row.get("eta_item_code"),
+                    unit_type=row.get("eta_unit_type")
+                )
+                for item_id, row in item_map_rows.items()
+            },
+            taxes_by_tax_code_id={
+                tax_id: EtaTaxReference(tax_type=row.get("eta_tax_type"), sub_type=row.get("eta_sub_type"))
+                for tax_id, row in tax_map_rows.items()
+            },
+        )
+        snapshot_lines = []
+        for line in sorted(lines, key=lambda row: int(row.get("line_number") or 0)):
+            tax_id = str(line.get("tax_code_id"))
+            if line.get("tax_category_snapshot") == "reverse_charge":
+                raise ValueError("Reverse-charge tax is not supported by this preflight")
+            amount = Decimal(str(line.get("tax_amount") or "0"))
+            rate = Decimal(str(line.get("tax_rate_percent") or "0"))
+            line_total = Decimal(str(line.get("line_total")))
+            quantity = Decimal(str(line.get("quantity")))
+            unit_price = Decimal(str(line.get("unit_price")))
+            snapshot_lines.append({
+                "item_id": line_to_item[str(line.get("id"))],
+                "description": line.get("description"),
+                "quantity": quantity,
+                "unit_value": {"currencySold": "EGP", "amountEGP": unit_price},
+                "sales_total": line_total,
+                "total": line_total + amount,
+                "net_total": line_total,
+                "taxable_items": [{
+                    "tax_code_id": tax_id, "amount": amount, "rate": rate
+                }],
+            })
+        subtotal = Decimal(str(invoice.get("subtotal_amount")))
+        tax_total = Decimal(str(invoice.get("tax_total_amount")))
+        total = Decimal(str(invoice.get("total_amount")))
+        if sum((row["sales_total"] for row in snapshot_lines), Decimal("0")) != subtotal:
+            raise ValueError("Invoice subtotal does not reconcile with saved invoice lines")
+        if sum((row["taxable_items"][0]["amount"] for row in snapshot_lines), Decimal("0")) != tax_total:
+            raise ValueError("Invoice tax total does not reconcile with saved invoice lines")
+        if subtotal + tax_total != total:
+            raise ValueError("Invoice gross total does not reconcile with subtotal and tax")
+        snapshot = {
+            "partner_id": str(invoice.get("partner_id")),
+            "date_time_issued": issued_at,
+            "internal_id": str(invoice.get("document_number")),
+            "invoice_lines": snapshot_lines,
+            "total_sales_amount": subtotal,
+            "total_discount_amount": Decimal("0"),
+            "net_amount": subtotal,
+            "total_amount": total,
+        }
+        document = build_eta_invoice_from_snapshot(snapshot, mapping)
+        schema_errors = validate_eta_document(document, encoded_schema)
+    except (ValueError, ValidationError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"ETA preflight validation failed: {str(exc)[:500]}") from exc
+
+    return {
+        "preflight": {
+            "valid": not schema_errors,
+            "document_type": schema.get("document_type"),
+            "document_type_version": schema.get("document_type_version"),
+            "schema_sha256": schema.get("schema_sha256"),
+            "issue_time": issued_at,
+            "errors": schema_errors[:50],
+        },
+        "document": document if not schema_errors else None,
+        "read_only": True,
+        "signed": False,
+        "submitted_to_eta": False,
+        "accounting_journal_created": False,
+    }
