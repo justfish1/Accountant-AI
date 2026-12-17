@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(38);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -21,9 +21,12 @@ insert into public.accounts(id,organization_id,company_id,code,name,account_type
  ('30000000-0000-4000-8000-000000000042','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','2100','Accounts Payable','liability'),
  ('30000000-0000-4000-8000-000000000043','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','4100','Sales','revenue'),
  ('30000000-0000-4000-8000-000000000044','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','1000','Bank','asset'),
- ('30000000-0000-4000-8000-000000000045','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','1001','Unclassified asset','asset');
+ ('30000000-0000-4000-8000-000000000045','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','1001','Unclassified asset','asset'),
+ ('30000000-0000-4000-8000-000000000046','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','5100','Office Supplies Expense','expense');
 insert into public.business_partners(id,organization_id,company_id,partner_code,partner_type,legal_name,currency)
-values ('40000000-0000-4000-8000-000000000041','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','C-1','customer','Test customer','EGP');
+values
+ ('40000000-0000-4000-8000-000000000041','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','C-1','customer','Test customer','EGP'),
+ ('40000000-0000-4000-8000-000000000042','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041','S-1','supplier','Test supplier','EGP');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
@@ -165,6 +168,90 @@ select is((select count(*)::integer from public.commercial_payments),0,
 select ok(not has_table_privilege('authenticated','public.commercial_payments','INSERT')
   and not has_table_privilege('authenticated','public.commercial_payment_allocations','INSERT'),
  'authenticated clients cannot directly insert payment or allocation rows');
+
+
+-- Exercise the supplier-payment path end to end against a posted purchase bill.
+select is((select count(*)::integer from public.set_business_partner_control_accounts(
+ '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
+ '40000000-0000-4000-8000-000000000042',null,'30000000-0000-4000-8000-000000000042')),1,
+ 'supplier payable account configured');
+
+select set_config('test.purchase_invoice_id', (select invoice_id::text from public.create_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
+ '40000000-0000-4000-8000-000000000042','purchase_bill','BILL-PAY-1','2026-06-01','2026-06-30','EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000046","description":"Office supplies","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
+)), true);
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000042","role":"authenticated"}',true);
+select is((select status from public.approve_commercial_invoice(
+ '20000000-0000-4000-8000-000000000041',current_setting('test.purchase_invoice_id')::uuid)),
+ 'approved','independent approver approves purchase bill');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
+select is((select status from public.create_commercial_invoice_journal_draft(
+ '20000000-0000-4000-8000-000000000041',current_setting('test.purchase_invoice_id')::uuid)),
+ 'journal_draft_created','purchase bill journal draft generated');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000042","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_invoices where id=current_setting('test.purchase_invoice_id')::uuid))),
+ 'approved','purchase bill journal independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_invoices where id=current_setting('test.purchase_invoice_id')::uuid))),
+ 'posted','purchase bill journal posted');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),100::numeric,
+ 'posted purchase bill starts with full payable balance');
+
+select is((select status from public.create_commercial_payment(
+ '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
+ '40000000-0000-4000-8000-000000000042','supplier_payment','SPY-1','2026-06-02','EGP',40,
+ '30000000-0000-4000-8000-000000000044',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.purchase_invoice_id')::uuid,'amount','40'))
+ )), 'draft','supplier payment created as draft with allocation');
+
+select is((select reserved_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),
+ 40::numeric,'draft supplier payment reserves allocation without reducing settled balance');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
+select is((select status from public.approve_commercial_payment(
+ '20000000-0000-4000-8000-000000000041',(select id from public.commercial_payments where payment_number='SPY-1'))),
+ 'approved','independent approver approves supplier payment');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
+select is((select status from public.create_commercial_payment_journal_draft(
+ '20000000-0000-4000-8000-000000000041',(select id from public.commercial_payments where payment_number='SPY-1'))),
+ 'journal_draft_created','supplier payment generates linked journal draft');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='SPY-1'))),
+ 'approved','supplier payment journal independently approved');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='SPY-1'))),
+ 'posted','supplier payment journal posted through existing journal workflow');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),60::numeric,
+ 'posted supplier payment reduces payable balance');
+
+select is((select overdue_over_90 from public.commercial_invoice_aging
+ where partner_id='40000000-0000-4000-8000-000000000042' and document_type='purchase_bill' and currency='EGP'),
+ 60::numeric,'supplier aging report reflects posted payment in over-90-day bucket');
 
 select * from finish();
 reset role;
