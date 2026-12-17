@@ -87,3 +87,11 @@ This is a transport-independent mapping foundation only. It is not connected to 
 A new database migration adds company-scoped persistence for issuer profiles, partner-to-ETA receiver mappings, inventory-item-to-ETA item/unit mappings, and internal-tax-code-to-ETA tax mappings. Each mapping begins as pending and can be approved only by a different organization owner, administrator, or approver. Approval is audited. Authenticated members receive read-only access through organization-scoped RLS; direct browser writes are denied and backend service-role writes remain server-side.
 
 The migration also stores the exact retrieved ETA document-type version, effective window, JSON Schema payload, retrieval timestamp, and SHA-256 digest per company. This creates a durable basis for later invoice preflight to record which schema was used. It does not yet fetch the schema, validate persisted invoice snapshots, connect mapping rows to the invoice serializer, or transmit to ETA. All item/tax/party codes remain taxpayer-supplied and require review against the active authority catalogue.
+
+
+### Read and approve API foundation
+
+- `GET /v1/companies/{company_id}/eta/master-data` reads issuer, partner, item, tax, and schema-version records through the caller's JWT and organization-scoped RLS. It deliberately omits raw schema JSON from the listing response.
+- `POST /v1/companies/{company_id}/eta/master-data/approve` invokes the database approval RPC for one mapping kind and ID. The database remains authoritative for organization role checks, pending-state checks, and creator/approver separation.
+- API tests cover tenant-scoped query filters, authenticated forwarding, RLS denial, invalid mapping kinds, approval RPC calls, and transport failures.
+- Mapping create/update API routes and a UI workflow remain outstanding. The read/approval API does not imply that mappings can already be authored through the product UI.
