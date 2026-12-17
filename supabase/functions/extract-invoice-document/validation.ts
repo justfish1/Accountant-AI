@@ -112,14 +112,31 @@ export function validateInvoiceExtraction(input: unknown): Record<string, unknow
   }
 
   const evidencePaths = new Set(evidence.map(item => (item as Record<string, unknown>).field_path));
-  for (const field of ["supplier_name", "supplier_tax_id", "invoice_number", "issue_date", "due_date", "currency", "grand_total"]) {
-    if (input[field] !== undefined && input[field] !== null && !evidencePaths.has(field)) {
-      throw new Error(`Missing evidence for extracted field: ${field}`);
-    }
+  const requiredEvidencePaths: string[] = [];
+  for (const field of [
+    "supplier_name", "supplier_tax_id", "invoice_number", "issue_date", "due_date",
+    "currency", ...MONEY_KEYS,
+  ]) {
+    if (input[field] !== undefined && input[field] !== null) requiredEvidencePaths.push(field);
   }
   for (const [index, line] of lines.entries()) {
-    if (!evidencePaths.has(`lines.${index}.description`)) {
-      throw new Error(`Missing evidence for invoice line ${index} description`);
+    for (const field of [
+      "description", "quantity", "unit", "unit_price", "net_amount",
+      "tax_rate_percent", "tax_amount",
+    ]) {
+      if (line[field] !== undefined && line[field] !== null) {
+        requiredEvidencePaths.push(`lines.${index}.${field}`);
+      }
+    }
+  }
+  for (const path of requiredEvidencePaths) {
+    if (!evidencePaths.has(path)) {
+      throw new Error(`Missing evidence for extracted field: ${path}`);
+    }
+  }
+  for (const path of evidencePaths) {
+    if (!requiredEvidencePaths.includes(String(path))) {
+      throw new Error(`Evidence references an absent or unsupported extracted field: ${path}`);
     }
   }
 
