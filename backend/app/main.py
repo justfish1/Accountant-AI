@@ -3062,6 +3062,87 @@ def apply_commercial_invoice_tax(
     return {"tax_calculation": rows[0], "journal_created": False, "journal_posted": False}
 
 
+class ApproveEtaMasterDataMappingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mapping_kind: Literal["company_profile", "partner", "item", "tax"]
+    mapping_id: UUID
+
+
+@app.get("/v1/companies/{company_id}/eta/master-data", tags=["ETA"])
+def list_eta_master_data(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Read taxpayer-configured ETA mappings through the caller's organization-scoped RLS."""
+    settings = get_settings()
+    base_url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1"
+    resources = {
+        "company_profiles": ("eta_company_profiles", "id,branch_code,issuer_type,taxpayer_id,legal_name,taxpayer_activity_code,address,status,created_by,approved_by,approved_at,updated_at"),
+        "partner_mappings": ("eta_partner_mappings", "id,partner_id,eta_party_type,eta_party_id,legal_name,address,status,created_by,approved_by,approved_at,updated_at"),
+        "item_mappings": ("eta_item_mappings", "id,item_id,eta_item_type,eta_item_code,eta_unit_type,status,created_by,approved_by,approved_at,updated_at"),
+        "tax_mappings": ("eta_tax_mappings", "id,tax_code_id,eta_tax_type,eta_sub_type,status,created_by,approved_by,approved_at,updated_at"),
+        "document_schemas": ("eta_document_schemas", "id,document_type,document_type_version,schema_sha256,effective_from,effective_to,retrieved_at,retrieved_by"),
+    }
+    result: dict[str, Any] = {}
+    for key, (table, columns) in resources.items():
+        try:
+            response = httpx.get(
+                f"{base_url}/{table}",
+                params={"select": columns, "company_id": f"eq.{company_id}", "order": "created_at.desc", "limit": "500"}
+                if key != "document_schemas" else
+                {"select": columns, "company_id": f"eq.{company_id}", "order": "retrieved_at.desc", "limit": "200"},
+                headers=_supabase_headers(user),
+                timeout=12.0,
+            )
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=503, detail="ETA master-data service temporarily unavailable") from exc
+        if response.status_code in (401, 403):
+            raise HTTPException(status_code=403, detail="ETA master-data access denied")
+        if response.status_code != 200:
+            raise HTTPException(status_code=502, detail="Unable to retrieve ETA master data")
+        try:
+            rows = response.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail="Invalid ETA master-data response") from exc
+        if not isinstance(rows, list):
+            raise HTTPException(status_code=502, detail="Invalid ETA master-data response")
+        result[key] = rows
+    return {"eta_master_data": result, "read_only": True}
+
+
+@app.post("/v1/companies/{company_id}/eta/master-data/approve", tags=["ETA"])
+def approve_eta_master_data_mapping(
+    company_id: str,
+    payload: ApproveEtaMasterDataMappingRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Request an independent approval; database authorization and self-approval checks are authoritative."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/approve_eta_master_data_mapping",
+            json={
+                "p_company_id": company_id,
+                "p_mapping_kind": payload.mapping_kind,
+                "p_mapping_id": str(payload.mapping_id),
+            },
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="ETA mapping approval service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="ETA mapping approval permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="ETA mapping approval was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to approve ETA mapping")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid ETA mapping approval response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="ETA mapping approval could not be confirmed")
+    return {"approval": rows[0]}
+
+
 @app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
 def list_fixed_assets(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
