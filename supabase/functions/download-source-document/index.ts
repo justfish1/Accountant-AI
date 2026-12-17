@@ -127,7 +127,7 @@ Deno.serve(async (req: Request) => {
   try {
     const auditResponse = await fetch(`${baseUrl}/rest/v1/rpc/log_source_document_download`, {
       method: "POST",
-      headers: { apikey: secretKey, "Content-Type": "application/json" },
+      headers: { apikey: secretKey, Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         p_document_id: sourceDocument.id,
         p_actor_user_id: userId,
