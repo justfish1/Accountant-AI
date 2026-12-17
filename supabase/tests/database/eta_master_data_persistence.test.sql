@@ -55,13 +55,6 @@ select is((select count(*)::integer from public.audit_events where event_type='e
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
-insert into public.eta_company_profiles(
- id,organization_id,company_id,branch_code,issuer_type,taxpayer_id,legal_name,taxpayer_activity_code,address,created_by
-) values (
- '50000000-0000-4000-8000-000000000042','10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
- 'BR-02','B','123456780','Second Taxpayer','6201','{"country":"EG"}'::jsonb,
- '00000000-0000-4000-8000-000000000041'
-);
 select throws_ok(
  $$select * from public.approve_eta_master_data_mapping('20000000-0000-4000-8000-000000000041','company_profile','50000000-0000-4000-8000-000000000042')$$,
  '42501','Mapping creator cannot approve their own mapping','creator cannot self-approve');
