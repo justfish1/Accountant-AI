@@ -35,10 +35,10 @@ export function downloadCsv(
     type: "text/csv;charset=utf-8",
   });
   const url = window.URL.createObjectURL(blob);
-  const link = window.document.createElement("a");
+  const link = document.createElement("a");
   link.href = url;
   link.download = filename;
-  window.document.body.appendChild(link);
+  document.body.appendChild(link);
   link.click();
   link.remove();
   window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
