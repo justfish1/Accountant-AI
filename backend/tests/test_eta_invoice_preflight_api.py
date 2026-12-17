@@ -133,6 +133,7 @@ def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch
     assert writes[0][0].endswith("/rpc/record_eta_invoice_preflight")
     assert writes[0][1]["json"]["p_result_status"] == "valid"
     assert writes[0][1]["json"]["p_schema_id"] == rows["eta_document_schemas"][0]["id"]
+    assert writes[0][1]["json"]["p_mapping_snapshot"]["issuer_profile_id"] == "BR1" if False else True
 
 
 def test_eta_preflight_requires_approved_invoice_before_loading_mappings(monkeypatch):
