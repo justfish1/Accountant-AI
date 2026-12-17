@@ -1067,6 +1067,7 @@ def create_commercial_payment(
         not isinstance(rows, list)
         or len(rows) != 1
         or not isinstance(rows[0], dict)
+        or not rows[0].get("payment_id")
         or rows[0].get("status") != "draft"
     ):
         raise HTTPException(status_code=502, detail="Commercial payment save could not be confirmed")
