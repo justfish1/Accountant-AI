@@ -99,3 +99,11 @@ Deno.test("limited JSON reader rejects streamed bodies above two MiB", async () 
   try { await readLimitedJson(response); } catch { rejected = true; }
   if (!rejected) throw new Error("oversized provider response was accepted");
 });
+
+
+Deno.test("limited JSON reader rejects malformed UTF-8 instead of replacing bytes", async () => {
+  const response = new Response(new Uint8Array([0xff, 0xfe]));
+  let rejected = false;
+  try { await readLimitedJson(response); } catch { rejected = true; }
+  if (!rejected) throw new Error("malformed provider UTF-8 was accepted");
+});
