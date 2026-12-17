@@ -162,6 +162,24 @@ class CreateCommercialInvoiceDraftRequest(BaseModel):
         return self
 
 
+class CommercialInvoiceLineTaxInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    line_id: UUID
+    tax_code_id: UUID
+
+
+class ApplyCommercialInvoiceTaxRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lines: list[CommercialInvoiceLineTaxInput] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_unique_invoice_lines(self):
+        line_ids = [line.line_id for line in self.lines]
+        if len(line_ids) != len(set(line_ids)):
+            raise ValueError("Each invoice line must have exactly one tax mapping")
+        return self
+
+
 class SetBusinessPartnerControlAccountsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -262,6 +280,38 @@ class SetCashFlowAccountMappingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     account_id: UUID
     activity: Literal["cash", "operating", "investing", "financing", "unclassified"]
+
+
+class SetCompanyTaxCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tax_code_id: UUID | None = None
+    code: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
+    name: str = Field(min_length=1, max_length=160)
+    tax_type: Literal["output", "input", "both"]
+    tax_category: Literal["standard", "reduced", "zero_rated", "exempt", "out_of_scope", "reverse_charge"]
+    rate_percent: Decimal = Field(ge=0, le=100, max_digits=9, decimal_places=6)
+    output_tax_account_id: UUID | None = None
+    input_tax_account_id: UUID | None = None
+    effective_from: date
+    effective_to: date | None = None
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def validate_tax_configuration(self):
+        if self.effective_to is not None and self.effective_to < self.effective_from:
+            raise ValueError("Tax code end date cannot precede its start date")
+        if self.tax_type in ("output", "both") and self.output_tax_account_id is None:
+            raise ValueError("Output tax requires a liability account")
+        if self.tax_type == "input" and self.output_tax_account_id is not None:
+            raise ValueError("Input-only tax code cannot have an output account")
+        if self.tax_type in ("input", "both") and self.input_tax_account_id is None:
+            raise ValueError("Input tax requires an asset account")
+        if self.tax_type == "output" and self.input_tax_account_id is not None:
+            raise ValueError("Output-only tax code cannot have an input account")
+        if self.tax_category in ("zero_rated", "exempt", "out_of_scope") and self.rate_percent != 0:
+            raise ValueError("Zero-rated, exempt, and out-of-scope tax codes must have a zero rate")
+        return self
 
 
 class CreateFixedAssetRequest(BaseModel):
@@ -756,7 +806,7 @@ def list_commercial_invoices(
     """List draft sales invoices and purchase bills visible through caller RLS."""
     settings = get_settings()
     params = {
-        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,total_amount,created_by,approved_by,approved_at,journal_entry_id,created_at,commercial_invoice_lines(id,account_id,description,quantity,unit_price,line_total)",
+        "select": "id,organization_id,company_id,partner_id,document_type,document_number,document_date,due_date,currency,external_reference,notes,status,subtotal_amount,tax_total_amount,total_amount,tax_calculated_at,created_by,approved_by,approved_at,journal_entry_id,created_at,commercial_invoice_lines(id,line_number,account_id,description,quantity,unit_price,line_total,tax_code_id,tax_code_snapshot,tax_category_snapshot,tax_rate_percent,tax_amount,tax_account_id)",
         "company_id": f"eq.{company_id}",
         "order": "document_date.desc,created_at.desc",
         "limit": str(limit),
@@ -2904,6 +2954,112 @@ def set_cash_flow_account_mapping(
         "p_account_id": str(payload.account_id), "p_activity": payload.activity,
     })
     return {"cash_flow_account_mapping": rows[0]}
+
+
+@app.get("/v1/companies/{company_id}/tax-codes", tags=["tax"])
+def list_company_tax_codes(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/company_tax_codes",
+            params={"select": "id,code,name,tax_type,tax_category,rate_percent,output_tax_account_id,input_tax_account_id,effective_from,effective_to,is_active,updated_at",
+                    "company_id": f"eq.{company_id}", "order": "code.asc,effective_from.desc", "limit": "1000"},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Tax configuration service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve tax codes")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid tax code response")
+    return {"tax_codes": rows, "rates_are_company_configured": True}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/tax-codes", tags=["tax"])
+def set_company_tax_code(
+    organization_id: str, company_id: str, payload: SetCompanyTaxCodeRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/set_company_tax_code",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_tax_code_id": str(payload.tax_code_id) if payload.tax_code_id else None,
+                "p_code": payload.code.upper(),
+                "p_name": payload.name.strip(),
+                "p_tax_type": payload.tax_type,
+                "p_tax_category": payload.tax_category,
+                "p_rate_percent": str(payload.rate_percent),
+                "p_output_tax_account_id": str(payload.output_tax_account_id) if payload.output_tax_account_id else None,
+                "p_input_tax_account_id": str(payload.input_tax_account_id) if payload.input_tax_account_id else None,
+                "p_effective_from": payload.effective_from.isoformat(),
+                "p_effective_to": payload.effective_to.isoformat() if payload.effective_to else None,
+                "p_is_active": payload.is_active,
+            },
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Tax configuration service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Tax configuration permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Tax code configuration was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to save tax code configuration")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid tax code save response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Tax code save could not be confirmed")
+    return {"tax_code": rows[0], "rates_are_company_configured": True}
+
+
+@app.post(
+    "/v1/companies/{company_id}/commercial-invoices/{invoice_id}/tax",
+    tags=["commercial invoices"],
+)
+def apply_commercial_invoice_tax(
+    company_id: str,
+    invoice_id: UUID,
+    payload: ApplyCommercialInvoiceTaxRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Apply effective-dated company tax codes to every draft invoice line."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/apply_commercial_invoice_tax",
+            json={
+                "p_company_id": company_id,
+                "p_invoice_id": str(invoice_id),
+                "p_line_tax": [
+                    {"line_id": str(line.line_id), "tax_code_id": str(line.tax_code_id)}
+                    for line in payload.lines
+                ],
+            },
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice tax calculation service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Invoice tax calculation permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Invoice tax calculation was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to calculate invoice tax")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice tax calculation response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Invoice tax calculation could not be confirmed")
+    return {"tax_calculation": rows[0], "journal_created": False, "journal_posted": False}
 
 
 @app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
