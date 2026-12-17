@@ -1,0 +1,57 @@
+begin;
+select plan(7);
+
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
+values
+ ('00000000-0000-4000-8000-000000000071','authenticated','authenticated','eta-schema-admin@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000072','authenticated','authenticated','eta-schema-auditor@example.invalid','',now(),now(),now());
+insert into public.organizations(id,name) values ('10000000-0000-4000-8000-000000000071','ETA schema tenant');
+insert into public.organization_members(organization_id,user_id,role) values
+ ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071','admin'),
+ ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000072','auditor');
+insert into public.companies(id,organization_id,legal_name) values
+ ('20000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','ETA schema company');
+
+select ok(has_function_privilege('authenticated','public.store_eta_document_schema(uuid,text,text,text,jsonb,text,timestamptz,timestamptz)','EXECUTE'),
+  'authenticated role can call the guarded schema persistence RPC');
+select ok(not has_table_privilege('authenticated','public.eta_document_schemas','INSERT'),
+  'authenticated role cannot write schema rows directly');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+
+select is((select inserted::text from public.store_eta_document_schema(
+ '20000000-0000-4000-8000-000000000071','i','1.0',
+ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+ '{"type":"object","properties":{"id":{"type":"string"}}}'::jsonb,
+ 'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+)),'true','authorized company admin persists an official schema version');
+select is((select schema_json_base64 from public.eta_document_schemas where company_id='20000000-0000-4000-8000-000000000071'),
+ 'eyJ0eXBlIjoib2JqZWN0In0=','original base64 schema payload is preserved');
+select is((select inserted::text from public.store_eta_document_schema(
+ '20000000-0000-4000-8000-000000000071','i','1.0',
+ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+ '{"type":"object","properties":{"id":{"type":"string"}}}'::jsonb,
+ 'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+)),'false','repeated schema sync is idempotent');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select throws_ok(
+ $$select * from public.store_eta_document_schema(
+ '20000000-0000-4000-8000-000000000071','i','1.0',
+ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+ '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ )$$,'42501','ETA schema sync permission required','auditor cannot persist schema versions');
+
+select throws_ok(
+ $$select * from public.store_eta_document_schema(
+ '20000000-0000-4000-8000-000000000071','i','1.0','not-a-digest',
+ '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ )$$,'22023','Invalid ETA document schema payload','malformed schema digest is rejected');
+
+select * from finish();
+reset role;
+rollback;
