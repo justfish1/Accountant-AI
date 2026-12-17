@@ -14,7 +14,7 @@ type TaxCode = { id: string; code: string; name: string; tax_type: "output" | "i
 type Line = { account_id: string; description: string; quantity: string; unit_price: string; tax_code_id: string };
 type InventoryItem = { id: string; sku: string; name: string; unit_of_measure: string };
 type EtaProfile = { branch_code: string; status: string };
-type PreflightResult = { preflight: { valid: boolean; document_type_version: string; schema_sha256: string; errors: unknown[] }; document: Record<string, unknown> | null };
+type PreflightResult = { preflight: { valid: boolean; document_type_version: string; schema_sha256: string; preflight_run_id: string; document_sha256: string; errors: unknown[] }; document: Record<string, unknown> | null };
 
 export default function CommercialInvoicesPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -427,7 +427,7 @@ export default function CommercialInvoicesPage() {
         <div className="ci-row-actions"><button type="button" className="ci-submit" disabled={saving || !preflightIssueTime || !preflightItemMappings.length || preflightItemMappings.some(row => !row.item_id) || etaProfiles.length === 0 || (etaProfiles.length > 1 && !preflightBranchCode)} onClick={() => void submitEtaPreflight()}>{saving ? "جارٍ الفحص..." : "تشغيل فحص ETA"}</button></div>
         {preflightResult && <div className={preflightResult.preflight.valid ? "ci-notice" : "ci-error"} role="status">
           <strong>{preflightResult.preflight.valid ? "الفحص الفني ناجح" : "الفحص يحتاج مراجعة"}</strong>
-          <p>إصدار المخطط: {preflightResult.preflight.document_type_version} · SHA-256: {preflightResult.preflight.schema_sha256}</p>
+          <p>إصدار المخطط: {preflightResult.preflight.document_type_version}</p><p>رقم سجل الفحص: {preflightResult.preflight.preflight_run_id}</p><p>بصمة المستند: {preflightResult.preflight.document_sha256}</p><p>بصمة مخطط ETA: {preflightResult.preflight.schema_sha256}</p>
           {preflightResult.preflight.errors?.length > 0 && <pre>{JSON.stringify(preflightResult.preflight.errors, null, 2)}</pre>}
           {preflightResult.document && <details><summary>عرض مستند ETA غير الموقّع</summary><pre>{JSON.stringify(preflightResult.document, null, 2)}</pre></details>}
         </div>}
