@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(8);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -24,17 +24,17 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 
 select is((select inserted::text from public.store_eta_document_schema(
  '20000000-0000-4000-8000-000000000071','i','1.0',
- 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+ 'b1d7d51f459e411d3ee5b61a48e2e18277a4680741a8f9bfefc0228446e4e421',
  '{"type":"object","properties":{"id":{"type":"string"}}}'::jsonb,
- 'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ 'eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpZCI6eyJ0eXBlIjoic3RyaW5nIn19fQ==','2026-01-01T00:00:00Z',null
 )),'true','authorized company admin persists an official schema version');
 select is((select schema_json_base64 from public.eta_document_schemas where company_id='20000000-0000-4000-8000-000000000071'),
- 'eyJ0eXBlIjoib2JqZWN0In0=','original base64 schema payload is preserved');
+ 'eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpZCI6eyJ0eXBlIjoic3RyaW5nIn19fQ==','original base64 schema payload is preserved');
 select is((select inserted::text from public.store_eta_document_schema(
  '20000000-0000-4000-8000-000000000071','i','1.0',
- 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+ 'b1d7d51f459e411d3ee5b61a48e2e18277a4680741a8f9bfefc0228446e4e421',
  '{"type":"object","properties":{"id":{"type":"string"}}}'::jsonb,
- 'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ 'eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpZCI6eyJ0eXBlIjoic3RyaW5nIn19fQ==','2026-01-01T00:00:00Z',null
 )),'false','repeated schema sync is idempotent');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
@@ -42,15 +42,24 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select throws_ok(
  $$select * from public.store_eta_document_schema(
  '20000000-0000-4000-8000-000000000071','i','1.0',
- 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
- '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ 'b1d7d51f459e411d3ee5b61a48e2e18277a4680741a8f9bfefc0228446e4e421',
+ '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpZCI6eyJ0eXBlIjoic3RyaW5nIn19fQ==','2026-01-01T00:00:00Z',null
  )$$,'42501','ETA schema sync permission required','auditor cannot persist schema versions');
 
 select throws_ok(
  $$select * from public.store_eta_document_schema(
  '20000000-0000-4000-8000-000000000071','i','1.0','not-a-digest',
- '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ '{"type":"object"}'::jsonb,'eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpZCI6eyJ0eXBlIjoic3RyaW5nIn19fQ==','2026-01-01T00:00:00Z',null
  )$$,'22023','Invalid ETA document schema payload','malformed schema digest is rejected');
+
+
+select throws_ok(
+ $select * from public.store_eta_document_schema(
+ '20000000-0000-4000-8000-000000000071','i','1.0',
+ 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+ '{"type":"object"}'::jsonb,
+ 'eyJ0eXBlIjoib2JqZWN0In0=','2026-01-01T00:00:00Z',null
+ )$,'22023','ETA schema payload integrity check failed','mismatched JSON and original schema bytes are rejected');
 
 select * from finish();
 reset role;
