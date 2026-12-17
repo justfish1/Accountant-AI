@@ -1,4 +1,7 @@
 -- Immutable, tenant-scoped evidence for completed ETA invoice preflight checks.
+create unique index if not exists eta_document_schemas_company_id_id_key
+  on public.eta_document_schemas(company_id,id);
+
 -- Stores hashes and bounded validation messages, never the full taxpayer document.
 create table public.eta_invoice_preflight_runs (
   id uuid primary key default gen_random_uuid(),
@@ -82,7 +85,7 @@ begin
   if not found or v_invoice.document_type<>'sales_invoice'
     or v_invoice.currency<>'EGP'
     or v_invoice.status not in ('approved','journal_draft_created')
-    or v_invoice.document_date<>p_issue_time::date then
+    or v_invoice.document_date<>(p_issue_time at time zone 'UTC')::date then
     raise exception using errcode='22023',message='Invoice is not eligible for ETA preflight';
   end if;
 
