@@ -17,11 +17,37 @@ Deno.test("bounded source reader rejects an oversized Content-Length", async () 
   if (!rejected) throw new Error("oversized declared source was accepted");
 });
 
+Deno.test("bounded source reader rejects malformed Content-Length", async () => {
+  const response = new Response("x", {
+    headers: { "content-length": "not-a-number" },
+  });
+  let rejected = false;
+  try { await readLimitedBytes(response, 32); } catch { rejected = true; }
+  if (!rejected) throw new Error("malformed declared source length was accepted");
+});
+
 Deno.test("bounded source reader rejects streamed content above the ceiling", async () => {
   const response = new Response(new Uint8Array(33));
   let rejected = false;
   try { await readLimitedBytes(response, 32); } catch { rejected = true; }
   if (!rejected) throw new Error("oversized streamed source was accepted");
+});
+
+Deno.test("bounded source reader cancels the stream after crossing the ceiling", async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(33));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  let rejected = false;
+  try { await readLimitedBytes(new Response(body), 32); } catch { rejected = true; }
+  if (!rejected || !cancelled) {
+    throw new Error("oversized source stream was not rejected and cancelled");
+  }
 });
 
 Deno.test("bounded source reader rejects invalid byte ceilings", async () => {
