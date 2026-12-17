@@ -1063,7 +1063,12 @@ def create_commercial_payment(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid commercial payment response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or rows[0].get("status") != "draft"
+    ):
         raise HTTPException(status_code=502, detail="Commercial payment save could not be confirmed")
     return {"commercial_payment": rows[0], "draft_only": True, "journal_created": False, "journal_posted": False}
 
@@ -1095,7 +1100,13 @@ def approve_commercial_payment(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid payment approval response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or str(rows[0].get("payment_id")) != str(payment_id)
+        or rows[0].get("status") != "approved"
+    ):
         raise HTTPException(status_code=502, detail="Payment approval could not be confirmed")
     return {"commercial_payment": rows[0], "journal_created": False, "journal_posted": False}
 
@@ -1128,7 +1139,13 @@ def void_commercial_payment_draft(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid payment void response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or str(rows[0].get("payment_id")) != str(payment_id)
+        or rows[0].get("status") != "voided"
+    ):
         raise HTTPException(status_code=502, detail="Payment void could not be confirmed")
     return {"commercial_payment": rows[0], "journal_created": False, "journal_posted": False}
 
@@ -1160,7 +1177,14 @@ def create_commercial_payment_journal_draft(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid payment journal response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or str(rows[0].get("payment_id")) != str(payment_id)
+        or rows[0].get("status") != "journal_draft_created"
+        or not rows[0].get("journal_entry_id")
+    ):
         raise HTTPException(status_code=502, detail="Payment journal draft could not be confirmed")
     return {"commercial_payment_journal": rows[0], "journal_posted": False}
 
