@@ -10,7 +10,7 @@ type Partner = { id: string; partner_code: string; partner_type: "customer" | "s
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; due_date: string | null; currency: string; external_reference?: string | null; notes?: string | null; status: string; total_amount: string; approved_by: string | null; approved_at: string | null; journal_entry_id: string | null; commercial_invoice_lines?: { account_id: string; description: string; quantity: string; unit_price: string }[] };
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "";
 type Line = { account_id: string; description: string; quantity: string; unit_price: string };
 
 export default function CommercialInvoicesPage() {
@@ -38,6 +38,7 @@ export default function CommercialInvoicesPage() {
   const [notice, setNotice] = useState("");
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
+    if (!API) throw new Error("رابط API غير مضبوط. أضف NEXT_PUBLIC_API_BASE_URL إلى إعدادات بيئة التشغيل.");
     const response = await fetch(API + path, {
       ...init,
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) },
@@ -58,6 +59,7 @@ export default function CommercialInvoicesPage() {
     let active = true;
     async function initialize() {
       try {
+        if (!API) throw new Error("رابط API غير مضبوط. أضف NEXT_PUBLIC_API_BASE_URL إلى إعدادات بيئة التشغيل.");
         const { data } = await createClient().auth.getSession();
         if (!data.session) { window.location.href = "/login"; return; }
         if (!active) return;
