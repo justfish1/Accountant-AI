@@ -60,7 +60,11 @@ Deno.test("invoice extraction detects arithmetic inconsistencies without auto-co
     grand_total: "120.00",
     confidence: 0.9,
     status: "needs_review",
-    evidence: [\n      { field_path: "subtotal", excerpt: "Subtotal 100.00" },\n      { field_path: "tax_total", excerpt: "Tax 14.00" },\n      { field_path: "grand_total", excerpt: "Total 120.00" },\n    ],
+    evidence: [
+      { field_path: "subtotal", excerpt: "Subtotal 100.00" },
+      { field_path: "tax_total", excerpt: "Tax 14.00" },
+      { field_path: "grand_total", excerpt: "Total 120.00" },
+    ],
   });
   const warnings = result.warnings as string[];
   if (!warnings.includes("invoice_total_mismatch")) {
