@@ -117,3 +117,15 @@ The document upload path creates tenant-checked metadata, uploads bytes directly
 The repository now contains an ordered, timestamped Supabase migration chain mirroring the database source files, plus a GitHub Actions clean-room migration workflow. The hosted development database was provisioned iteratively; the new workflow must pass on a fresh local Supabase stack before reproducibility can be claimed. Full hosted API/Storage integration tests, backup/restore rehearsal, monitoring, operational runbooks, and independent security/accounting review remain required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
 
 The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only journal proposal specialist with exact evidence and balance validation, and a read-only financial analysis specialist. Financial analysis reads posted-only statements, computes metrics server-side, and validates that model narratives reference only available metric keys without introducing numbers. Both model-backed features remain disabled until an approved provider, budget, and data-processing terms are configured. OCR, malware scanning, tax/legal knowledge retrieval, and the remaining specialist agents are not yet implemented.
+
+
+## Phase 4 — Egyptian e-invoicing preflight
+- [x] Add a read-only ETA Invoice v1.0 preflight endpoint for independently approved EGP sales invoices.
+- [x] Require explicit per-line inventory item selection and approved issuer, receiver, item/unit, and tax mappings.
+- [x] Select the stored ETA schema active at the supplied UTC issue timestamp and validate the generated unsigned document against it.
+- [x] Add API tests for successful preflight, invoice approval gating, explicit item mapping, and missing approved item mapping.
+- [ ] Persist preflight runs and immutable audit evidence (invoice snapshot, schema ID/hash, actor, timestamp, validation result).
+- [ ] Add the commercial-invoice UI for item selection and preflight review.
+- [ ] Extend supported invoice types/currencies/tax treatments only after explicit accounting and ETA validation.
+- [ ] Complete full integration testing and qualified Egyptian tax review.
+- [ ] Digital signing and ETA transmission remain separate future phases and are not enabled.
