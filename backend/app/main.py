@@ -4127,3 +4127,82 @@ def preflight_commercial_invoice_for_eta(
         "submitted_to_eta": False,
         "accounting_journal_created": False,
     }
+
+
+@app.get(
+    "/v1/companies/{company_id}/commercial-invoices/{invoice_id}/eta-preflight-runs",
+    tags=["ETA"],
+)
+def list_commercial_invoice_eta_preflight_runs(
+    company_id: str,
+    invoice_id: UUID,
+    limit: int = Query(default=50, ge=1, le=100),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Read immutable ETA preflight audit history through the caller's RLS context."""
+    settings = get_settings()
+    if not settings.supabase_url:
+        raise HTTPException(status_code=503, detail="Company authorization service is not configured")
+    base_url = f"{str(settings.supabase_url).rstrip('/')}/rest/v1"
+    headers = _supabase_headers(user)
+
+    try:
+        company_response = httpx.get(
+            f"{base_url}/companies",
+            params={"select": "id", "id": f"eq.{company_id}", "limit": "1"},
+            headers=headers,
+            timeout=10.0,
+        )
+        if company_response.status_code in (401, 403):
+            raise HTTPException(status_code=403, detail="Company access denied")
+        if company_response.status_code != 200:
+            raise HTTPException(status_code=502, detail="Unable to verify company access")
+        company_rows = company_response.json()
+        if not isinstance(company_rows, list) or len(company_rows) != 1:
+            raise HTTPException(status_code=404, detail="Company not found")
+
+        invoice_response = httpx.get(
+            f"{base_url}/commercial_invoices",
+            params={
+                "select": "id",
+                "id": f"eq.{invoice_id}",
+                "company_id": f"eq.{company_id}",
+                "limit": "1",
+            },
+            headers=headers,
+            timeout=10.0,
+        )
+        if invoice_response.status_code in (401, 403):
+            raise HTTPException(status_code=403, detail="Commercial invoice access denied")
+        if invoice_response.status_code != 200:
+            raise HTTPException(status_code=502, detail="Unable to verify commercial invoice access")
+        invoice_rows = invoice_response.json()
+        if not isinstance(invoice_rows, list) or len(invoice_rows) != 1:
+            raise HTTPException(status_code=404, detail="Commercial invoice not found")
+
+        history_response = httpx.get(
+            f"{base_url}/eta_invoice_preflight_runs",
+            params={
+                "select": "id,schema_id,schema_sha256,issue_time,result_status,document_sha256,validation_errors,created_at",
+                "company_id": f"eq.{company_id}",
+                "invoice_id": f"eq.{invoice_id}",
+                "order": "created_at.desc",
+                "limit": str(limit),
+            },
+            headers=headers,
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="ETA preflight history service temporarily unavailable") from exc
+
+    if history_response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="ETA preflight history access denied")
+    if history_response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve ETA preflight history")
+    try:
+        rows = history_response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid ETA preflight history response") from exc
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(status_code=502, detail="Invalid ETA preflight history response")
+    return {"preflight_runs": rows, "limit": limit, "read_only": True}
