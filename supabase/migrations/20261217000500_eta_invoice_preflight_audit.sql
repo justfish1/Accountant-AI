@@ -210,7 +210,7 @@ begin
   ) values (
     v_org,p_company_id,p_invoice_id,p_schema_id,p_schema_sha256,p_issue_time,
     p_result_status,p_document_sha256,p_mapping_snapshot,p_validation_errors,v_actor
-  ) returning id,created_at into v_id,v_created;
+  ) returning eta_invoice_preflight_runs.id,eta_invoice_preflight_runs.created_at into v_id,v_created;
 
   insert into public.audit_events(
     organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details
