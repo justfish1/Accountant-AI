@@ -9,7 +9,7 @@ on:
       - "frontend/tests/journal-csv.test.ts"
       - ".github/workflows/edge-function-tests.yml"
   pull_request:
-    branches: [main, feature/eta-preflight-history, feature/source-document-e2e-tests]
+    branches: [main, feature/eta-preflight-history, feature/source-document-e2e-tests, feature/invoice-extraction-response-limits]
     paths:
       - "supabase/functions/**"
       - ".github/workflows/edge-function-tests.yml"
