@@ -234,3 +234,24 @@ def test_save_eta_mapping_maps_database_permission_denial(monkeypatch):
     finally:
         teardown_user()
     assert response.status_code == 403
+
+
+
+def test_eta_master_data_options_are_company_scoped(monkeypatch):
+    setup_user(monkeypatch)
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        return SimpleNamespace(status_code=200, json=lambda: [{"id": "row-1"}])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/eta/master-data/options")
+    finally:
+        teardown_user()
+    assert response.status_code == 200
+    assert set(response.json()["options"]) == {"partners", "items", "tax_codes"}
+    assert len(calls) == 3
+    assert all(call[1]["params"]["company_id"] == "eq.company-1" for call in calls)
+    assert all(call[1]["headers"]["Authorization"] == "Bearer verified-access-token" for call in calls)
