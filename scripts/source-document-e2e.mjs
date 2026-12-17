@@ -161,7 +161,12 @@ assert.equal(download.data?.expires_in_seconds, 60);
 assert.ok(typeof download.data?.signed_url === "string", "Download endpoint did not return a signed URL");
 assert.equal(new URL(download.data.signed_url).pathname.startsWith("/storage/v1/object/sign/"), true, "Signed URL must include the public Storage API prefix");
 
-const signedDownload = await fetch(download.data.signed_url, {
+// The Edge Runtime uses its internal Kong URL as SUPABASE_URL in local CLI runs.
+// Keep the signed path and query, but request it through the public API origin used
+// by this harness, just as a browser outside the Docker network would.
+const signedUrl = new URL(download.data.signed_url);
+const publicSignedUrl = new URL(`${signedUrl.pathname}${signedUrl.search}`, baseUrl);
+const signedDownload = await fetch(publicSignedUrl, {
   headers: { apikey: publishableKey },
 });
 assert.equal(signedDownload.status, 200, "Short-lived signed URL did not return the stored object");
