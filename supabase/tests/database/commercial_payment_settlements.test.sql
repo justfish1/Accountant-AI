@@ -120,18 +120,21 @@ select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='RCT-1'))),
  'posted','receipt journal posted through existing journal workflow');
 
-select is((select status from public.approve_journal_entry(
+select set_config('test.payment_reversal_id', (select entry_id::text from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000041',
- (select entry_id from public.create_journal_reversal(
-  '20000000-0000-4000-8000-000000000041',
-  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
-  '25000000-0000-4000-8000-000000000041','2026-06-05','Reverse synthetic customer receipt')))),
+ (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041','2026-06-05','Reverse synthetic customer receipt')), true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000042',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000042","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000041',current_setting('test.payment_reversal_id')::uuid)),
  'approved','payment journal reversal requires independent approval');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
 
 select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',
- (select id from public.journal_entries where reversal_of_entry_id=
-  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1')))),
+ current_setting('test.payment_reversal_id')::uuid)),
  'posted','posted payment journal reversal releases the settlement');
 
 select ok((select journal_reversed from public.commercial_payments where payment_number='RCT-1'),
