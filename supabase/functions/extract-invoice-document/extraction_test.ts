@@ -84,3 +84,18 @@ Deno.test("invoice extraction rejects unknown provider fields", () => {
   try { validateInvoiceExtraction({ confidence: 0.9, auto_post: true }); } catch { rejected = true; }
   if (!rejected) throw new Error("unknown provider field was accepted");
 });
+
+
+Deno.test("limited JSON reader rejects malformed declared lengths", async () => {
+  const response = new Response("{}", { headers: { "content-length": "not-a-number" } });
+  let rejected = false;
+  try { await readLimitedJson(response); } catch { rejected = true; }
+  if (!rejected) throw new Error("malformed provider content-length was accepted");
+});
+
+Deno.test("limited JSON reader rejects streamed bodies above two MiB", async () => {
+  const response = new Response(new Uint8Array(2 * 1024 * 1024 + 1));
+  let rejected = false;
+  try { await readLimitedJson(response); } catch { rejected = true; }
+  if (!rejected) throw new Error("oversized provider response was accepted");
+});
