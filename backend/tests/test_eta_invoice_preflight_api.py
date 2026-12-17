@@ -46,10 +46,10 @@ def base_rows():
         "commercial_invoices": [{
             "id": INVOICE, "organization_id": "10000000-0000-4000-8000-000000000071",
             "company_id": COMPANY, "partner_id": PARTNER, "document_type": "sales_invoice",
-            "document_number": "INV-001", "document_date": "2026-12-17", "currency": "EGP",
+            "document_number": "INV-001", "document_date": "2026-12-16", "currency": "EGP",
             "status": "approved", "subtotal_amount": "100.0000",
             "tax_total_amount": "14.0000", "total_amount": "114.0000",
-            "tax_calculated_at": "2026-12-17T10:00:00+00:00",
+            "tax_calculated_at": "2026-12-16T10:00:00+00:00",
             "commercial_invoice_lines": [{
                 "id": LINE, "line_number": 1, "description": "Test item",
                 "quantity": "1.0000", "unit_price": "100.0000", "line_total": "100.0000",
@@ -100,7 +100,7 @@ def test_eta_preflight_builds_valid_unsigned_document_without_writes(monkeypatch
         response = client.post(
             f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
             json={
-                "date_time_issued": "2026-12-17T10:00:00Z",
+                "date_time_issued": "2026-12-16T10:00:00Z",
                 "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
             },
         )
@@ -134,7 +134,7 @@ def test_eta_preflight_requires_approved_invoice_before_loading_mappings(monkeyp
         response = client.post(
             f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
             json={
-                "date_time_issued": "2026-12-17T10:00:00Z",
+                "date_time_issued": "2026-12-16T10:00:00Z",
                 "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
             },
         )
@@ -156,7 +156,7 @@ def test_eta_preflight_rejects_incomplete_explicit_line_item_mapping(monkeypatch
         response = client.post(
             f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
             json={
-                "date_time_issued": "2026-12-17T10:00:00Z",
+                "date_time_issued": "2026-12-16T10:00:00Z",
                 "line_item_mappings": [],
             },
         )
@@ -179,7 +179,7 @@ def test_eta_preflight_rejects_missing_approved_item_mapping(monkeypatch):
         response = client.post(
             f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
             json={
-                "date_time_issued": "2026-12-17T10:00:00Z",
+                "date_time_issued": "2026-12-16T10:00:00Z",
                 "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
             },
         )
@@ -202,7 +202,7 @@ def test_eta_preflight_rejects_foreign_currency_and_unapproved_roles(monkeypatch
         response = client.post(
             f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight",
             json={
-                "date_time_issued": "2026-12-17T10:00:00Z",
+                "date_time_issued": "2026-12-16T10:00:00Z",
                 "line_item_mappings": [{"line_id": LINE, "item_id": ITEM}],
             },
         )
