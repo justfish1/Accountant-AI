@@ -2,14 +2,14 @@ name: Edge function checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/source-document-e2e-tests]
     paths:
       - "supabase/functions/**"
       - "frontend/lib/journal-csv.ts"
       - "frontend/tests/journal-csv.test.ts"
       - ".github/workflows/edge-function-tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feature/eta-preflight-history]
     paths:
       - "supabase/functions/**"
       - ".github/workflows/edge-function-tests.yml"
