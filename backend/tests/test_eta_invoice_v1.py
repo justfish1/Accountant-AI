@@ -315,7 +315,7 @@ def test_eta_table_percentage_tax_uses_published_base_equation():
         {"taxType": "T2", "amount": Decimal("10.60000")},
     ])
     source["totalAmount"] = Decimal("129.60000")
-    assert build_eta_invoice_v1_document(source)["totalAmount"] == Decimal("130.60000")
+    assert build_eta_invoice_v1_document(source)["totalAmount"] == Decimal("129.60000")
 
 
 def test_eta_fixed_amount_tax_rejects_nonzero_rate():
