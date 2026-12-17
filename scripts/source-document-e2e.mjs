@@ -155,6 +155,17 @@ const verifiedRead = await request(`/storage/v1/object/accounting-documents/${st
 });
 assert.equal(verifiedRead.response.status, 200, "Uploader should read the verified object");
 
+// OCR must remain unavailable until an operator explicitly configures and approves a provider.
+const unauthenticatedExtraction = await request("/functions/v1/extract-invoice-document", {
+  method: "POST",
+  headers: { apikey: publishableKey, "Content-Type": "application/json" },
+  body: JSON.stringify({ document_id: document.id }),
+});
+assert.equal(unauthenticatedExtraction.response.status, 401, "Invoice extraction must require a user session");
+const gatedExtraction = await callFunction("extract-invoice-document", uploader.accessToken, { document_id: document.id });
+assert.equal(gatedExtraction.response.status, 503, "OCR must remain disabled without provider configuration");
+assert.equal(gatedExtraction.data?.code, "invoice_ocr_not_configured", "OCR configuration gate returned an unexpected response");
+
 const download = await callFunction("download-source-document", uploader.accessToken, { document_id: document.id });
 assert.equal(download.response.status, 200, `Download Edge Function failed: HTTP ${download.response.status}`);
 assert.equal(download.data?.document_id, document.id);
