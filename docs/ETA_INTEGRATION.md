@@ -130,7 +130,7 @@ A read-only endpoint now prepares an approved EGP sales invoice for ETA Invoice 
 - Selects the stored ETA Invoice schema active at the caller-supplied UTC issue timestamp, which must match the invoice's document date.
 - Restricts this first iteration to EGP sales invoices. Purchase bills, foreign currency conversion, reverse charge, discounts, and unsupported ETA tax treatments remain out of scope.
 - The commercial-invoice screen lets an authorized user select active inventory items with approved ETA mappings, enter the actual issue timestamp, choose an approved issuer branch, and review the unsigned document or schema errors.
-- Persists each completed schema check as an immutable, tenant-scoped audit record containing the invoice/schema references, schema and generated-document SHA-256 hashes, issue timestamp, result, bounded validation messages, actor, and timestamp. The full taxpayer document is not stored in the audit table.
+- Persists each completed schema check as an immutable, tenant-scoped audit record containing the invoice/schema references, explicit approved issuer/partner/item/tax mapping IDs, schema and generated-document SHA-256 hashes, issue timestamp, result, bounded validation messages, actor, and timestamp. The full taxpayer document is not stored in the audit table.
 - Returns the unsigned document preview and schema validation errors. It does not create an accounting journal, sign, transmit, or poll ETA.
 
 This is a validation aid, not an invoice submission workflow or tax/legal approval. A qualified Egyptian accountant/tax reviewer must verify the taxpayer's mappings and the result. The exact active ETA schema remains authoritative.
