@@ -193,6 +193,12 @@ class EtaInvoiceV1Document(EtaStrictModel):
     @model_validator(mode="after")
     def validate_document_totals(self):
         zero = Decimal("0")
+        tolerance = Decimal("0.5")
+
+        def matches(actual: Decimal, expected: Decimal) -> bool:
+            # ETA's published main-calculation rules allow a +/- 0.5 tolerance.
+            return abs(actual - expected) <= tolerance
+
         line_sales = sum((line.salesTotal for line in self.invoiceLines), zero)
         line_discounts = sum(
             (line.discount.amount for line in self.invoiceLines if line.discount and line.discount.amount is not None),
@@ -205,27 +211,35 @@ class EtaInvoiceV1Document(EtaStrictModel):
         line_total = sum((line.total for line in self.invoiceLines), zero)
         extra_discount = self.extraDiscountAmount or zero
 
-        if self.totalSalesAmount != line_sales:
-            raise ValueError("totalSalesAmount must equal the sum of invoice line salesTotal")
-        if self.totalDiscountAmount != line_discounts:
-            raise ValueError("totalDiscountAmount must equal the sum of invoice line discount amounts")
-        if self.netAmount != line_net:
-            raise ValueError("netAmount must equal the sum of invoice line netTotal")
-        if self.totalItemsDiscountAmount is not None and self.totalItemsDiscountAmount != item_discounts:
-            raise ValueError("totalItemsDiscountAmount must equal the sum of invoice line itemsDiscount")
-        if self.totalAmount != line_total - extra_discount:
-            raise ValueError("totalAmount must equal the sum of invoice line total minus extraDiscountAmount")
+        if not matches(self.totalSalesAmount, line_sales):
+            raise ValueError("totalSalesAmount must equal the sum of invoice line salesTotal within ETA tolerance")
+        if not matches(self.totalDiscountAmount, line_discounts):
+            raise ValueError("totalDiscountAmount must equal the sum of invoice line discount amounts within ETA tolerance")
+        if not matches(self.netAmount, line_net):
+            raise ValueError("netAmount must equal the sum of invoice line netTotal within ETA tolerance")
+        if self.totalItemsDiscountAmount is not None and not matches(self.totalItemsDiscountAmount, item_discounts):
+            raise ValueError("totalItemsDiscountAmount must equal the sum of invoice line itemsDiscount within ETA tolerance")
+        if not matches(self.totalAmount, line_total - extra_discount):
+            raise ValueError("totalAmount must equal the sum of invoice line total minus extraDiscountAmount within ETA tolerance")
 
         for line in self.invoiceLines:
+            expected_sales = line.quantity * line.unitValue.amountEGP
+            if not matches(line.salesTotal, expected_sales):
+                raise ValueError("invoice line salesTotal must equal quantity multiplied by unitValue.amountEGP within ETA tolerance")
+
             discount_amount = (
                 line.discount.amount
                 if line.discount is not None and line.discount.amount is not None
                 else zero
             )
-            if discount_amount > line.salesTotal:
+            if discount_amount - line.salesTotal > tolerance:
                 raise ValueError("invoice line discount amount cannot exceed salesTotal")
-            if line.netTotal != line.salesTotal - discount_amount:
-                raise ValueError("invoice line netTotal must equal salesTotal minus discount amount")
+            if line.discount is not None and line.discount.rate is not None and line.discount.rate > 0:
+                expected_discount = line.salesTotal * line.discount.rate / Decimal("100")
+                if not matches(discount_amount, expected_discount):
+                    raise ValueError("invoice line discount amount must match its percentage rate within ETA tolerance")
+            if not matches(line.netTotal, line.salesTotal - discount_amount):
+                raise ValueError("invoice line netTotal must equal salesTotal minus discount amount within ETA tolerance")
 
         expected_tax_totals: dict[str, Decimal] = {}
         for line in self.invoiceLines:
@@ -234,9 +248,13 @@ class EtaInvoiceV1Document(EtaStrictModel):
                     expected_tax_totals.get(taxable_item.taxType, zero) + taxable_item.amount
                 )
         supplied_tax_totals = {item.taxType: item.amount for item in self.taxTotals}
-        if supplied_tax_totals != expected_tax_totals:
-            raise ValueError("taxTotals must equal taxableItems amounts grouped by taxType")
+        if set(supplied_tax_totals) != set(expected_tax_totals) or any(
+            not matches(supplied_tax_totals[tax_type], expected_tax_totals[tax_type])
+            for tax_type in expected_tax_totals
+        ):
+            raise ValueError("taxTotals must equal taxableItems amounts grouped by taxType within ETA tolerance")
         return self
+
 
 
 def build_eta_invoice_v1_document(source: dict) -> dict:
