@@ -104,7 +104,7 @@
 - [ ] Configure and rehearse backup/restore, monitoring, and operational controls (runbook documented in docs/OPERATIONS_RUNBOOK.md; controls not yet verified).
 - [ ] Pilot with professional accounting review.
 
-- [ ] Persist ETA issuer/partner/item/tax mapping records, independent approval workflow, audit events, and exact document-schema version storage (draft PR #37; CI/review pending; not deployed).
+- [ ] Persist ETA issuer/partner/item/tax mapping records, independent approval workflow, audit events, and exact document-schema version storage (draft PR #37; CI/review pending; not deployed). CI branch filters now include the stacked ETA integration branches.
 
 ## Current status and limitations
 
