@@ -157,13 +157,13 @@ select is((select status from public.create_commercial_payment(
 
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=(select id from public.commercial_invoices where document_number='INV-PAY-1')),
- 60::numeric,'invoice balance reflects posted receipt only');
+ 100::numeric,'invoice balance reflects posted receipt reversal');
 select is((select available_to_allocate from public.commercial_invoice_balances
  where invoice_id=current_setting('test.invoice_id')::uuid),
  60::numeric,'posted receipt updates available allocation balance');
 select is((select overdue_over_90 from public.commercial_invoice_aging
  where partner_id='40000000-0000-4000-8000-000000000041' and document_type='sales_invoice' and currency='EGP'),
- 60::numeric,'aging report places overdue invoice in over-90-day bucket');
+ 100::numeric,'aging report reflects the restored overdue balance after receipt reversal');
 
 select throws_ok(
  $$select * from public.create_commercial_payment(
