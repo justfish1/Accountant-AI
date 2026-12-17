@@ -287,7 +287,10 @@ class EtaInvoiceV1Document(EtaStrictModel):
             withholding_amount = withholding.amount if withholding is not None else zero
             expected_line_total = (
                 line.netTotal
-                + sum((item.amount for item in line.taxableItems), zero)
+                + sum(
+                    (item.amount for item in line.taxableItems if item.taxType != "T4"),
+                    zero,
+                )
                 - (line.itemsDiscount or zero)
                 - withholding_amount
             )
