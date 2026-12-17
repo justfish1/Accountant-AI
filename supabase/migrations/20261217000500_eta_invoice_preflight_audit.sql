@@ -85,7 +85,8 @@ begin
     raise exception using errcode='42501',message='Authentication required';
   end if;
 
-  select c.organization_id into v_org from public.companies c where c.id=p_company_id;
+  select c.organization_id into v_org
+    from public.companies c where c.id=p_company_id;
   if v_org is null then
     raise exception using errcode='42501',message='Company access denied';
   end if;
@@ -114,7 +115,8 @@ begin
     raise exception using errcode='22023',message='ETA schema is not active for this invoice issue time';
   end if;
 
-  if p_mapping_snapshot is null or pg_catalog.jsonb_typeof(p_mapping_snapshot)<>'object'
+  if p_mapping_snapshot is null
+    or pg_catalog.jsonb_typeof(p_mapping_snapshot)<>'object'
     or pg_catalog.octet_length(p_mapping_snapshot::text)>20000
     or pg_catalog.jsonb_typeof(p_mapping_snapshot->'line_mappings')<>'array' then
     raise exception using errcode='22023',message='Invalid ETA mapping snapshot';
@@ -170,6 +172,7 @@ begin
     if not found or v_actual_tax_code_id is null then
       raise exception using errcode='22023',message='ETA tax mapping does not match invoice line';
     end if;
+
     if not exists(select 1 from public.inventory_items i
       where i.id=v_item_id and i.company_id=p_company_id and i.is_active) then
       raise exception using errcode='22023',message='Active same-company inventory item is required';
@@ -191,62 +194,8 @@ begin
     raise exception using errcode='22023',message='ETA mapping snapshot does not cover every invoice line';
   end if;
 
-  if p_result_status not in ('valid','invalid')
-    or p_document_sha256 is null or p_document_sha256 !~ '^[a-f0-9]{64}  insert into public.eta_invoice_preflight_runs(
-    organization_id,company_id,invoice_id,schema_id,schema_sha256,issue_time,
-    result_status,document_sha256,mapping_snapshot,validation_errors,actor_user_id
-  ) values (
-    v_org,p_company_id,p_invoice_id,p_schema_id,p_schema_sha256,p_issue_time,
-    p_result_status,p_document_sha256,p_mapping_snapshot,p_validation_errors,v_actor
-  ) returning id,created_at into v_id,v_created;
-
-  insert into public.audit_events(
-    organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details
-  ) values (
-    v_org,p_company_id,v_actor,'eta.invoice_preflight.completed',
-    'eta_invoice_preflight_run',v_id,
-    pg_catalog.jsonb_build_object(
-      'invoice_id',p_invoice_id,'schema_id',p_schema_id,
-      'schema_sha256',p_schema_sha256,'document_sha256',p_document_sha256,
-      'result_status',p_result_status,'issue_time',p_issue_time,
-      'mapping_snapshot_sha256',
-      pg_catalog.encode(extensions.digest(pg_catalog.convert_to(p_mapping_snapshot::text,'UTF8'),'sha256'),'hex')
-    )
-  );
-
-  return query select v_id,p_result_status,v_created;
-end;
-$function$;
-
-revoke all on function private.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb)
-  from public,anon,authenticated;
-grant execute on function private.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb)
-  to authenticated;
-
-create or replace function public.record_eta_invoice_preflight(
-  p_company_id uuid,
-  p_invoice_id uuid,
-  p_schema_id uuid,
-  p_schema_sha256 text,
-  p_issue_time timestamptz,
-  p_result_status text,
-  p_document_sha256 text,
-  p_mapping_snapshot jsonb,
-  p_validation_errors jsonb
-) returns table(preflight_run_id uuid,result_status text,created_at timestamptz)
-language sql security invoker set search_path=''
-as $function$
-  select * from private.record_eta_invoice_preflight(
-    p_company_id,p_invoice_id,p_schema_id,p_schema_sha256,p_issue_time,
-    p_result_status,p_document_sha256,p_mapping_snapshot,p_validation_errors
-  );
-$function$;
-
-revoke all on function public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb)
-  from public,anon,authenticated;
-grant execute on function public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb)
-  to authenticated;
-
+  if p_result_status is null or p_result_status not in ('valid','invalid')
+    or p_document_sha256 is null or p_document_sha256 !~ '^[a-f0-9]{64}$'
     or p_validation_errors is null
     or pg_catalog.jsonb_typeof(p_validation_errors)<>'array'
     or pg_catalog.jsonb_array_length(p_validation_errors)>50
