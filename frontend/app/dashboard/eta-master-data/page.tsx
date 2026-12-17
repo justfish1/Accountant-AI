@@ -295,7 +295,7 @@ export default function EtaMasterDataPage() {
           </form>
         </section>}
 
-        <section className="bp-panel">
+        {mayEdit && <section className="bp-panel">
           <div className="bp-list-head"><div><h2>مزامنة مخططات ETA الرسمية</h2><p>تجلب النسخة المنشورة والفعالة من بيئة PreProd وتحفظ المخطط وبصمته. لا ترسل فواتير.</p></div></div>
           <div className="bp-actions">
             <label>نوع المستند<select value={schemaDocumentType} onChange={e => setSchemaDocumentType(e.target.value)}>
@@ -308,7 +308,7 @@ export default function EtaMasterDataPage() {
             </button>
           </div>
           <p className="bp-empty">تحتاج العملية إلى إعداد بيانات اعتماد ETA PreProd على الخادم فقط. لا تضع Client Secret في المتصفح أو المحادثة. يلزم تثبيت شهادة الجذر الرسمية لبيئة الاختبار مع إبقاء التحقق من TLS مفعلاً.</p>
-        </section>
+        </section>}
 
         {sections.map(section => {
           const rows = data[section.key] || [];
