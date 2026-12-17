@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateInvoiceExtraction } from "./validation.ts";
-import { validateAdapterUrl } from "./adapter.ts";
+import { readLimitedBytes, validateAdapterUrl } from "./adapter.ts";
 
 const BUCKET = "accounting-documents";
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -180,13 +180,13 @@ Deno.serve(async (req: Request) => {
   try {
     const fileResponse = await fetch(`${baseUrl}/storage/v1/object/${BUCKET}/${encodePath(document.storage_path)}`, {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(30_000),
     });
     if (!fileResponse.ok) return json({ error: "Verified invoice file could not be retrieved" }, 502);
-    const buffer = await fileResponse.arrayBuffer();
-    if (buffer.byteLength !== document.byte_size || buffer.byteLength > MAX_BYTES) {
+    bytes = await readLimitedBytes(fileResponse, Math.min(document.byte_size, MAX_BYTES));
+    if (bytes.byteLength !== document.byte_size) {
       return json({ error: "Stored invoice size does not match verified metadata" }, 422);
     }
-    bytes = new Uint8Array(buffer);
   } catch {
     return json({ error: "Invoice storage service unavailable" }, 503);
   }
