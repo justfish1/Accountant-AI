@@ -106,3 +106,14 @@ The database write path is a restricted `SECURITY DEFINER` RPC in the private sc
 The API validates mapping-kind-specific payload fields and UUIDs, forwards the caller's JWT, and handles permission and transport errors. Tests cover strict payload validation, company-scoped source options, save requests, and permission denial. pgTAP tests cover creation, pending-draft edit, audit logging, creator-only edit, unknown-field rejection, and auditor denial. These checks must pass in CI before this feature is considered verified.
 
 This authoring workflow does not retrieve ETA codes automatically and deliberately does not suggest or infer statutory classifications, item codes, unit codes, party types, tax types, or subtypes. A taxpayer must supply verified values from its own approved ETA records. Approved mappings remain immutable to preserve the audit trail.
+
+
+## ETA PreProd schema synchronization
+
+- `POST /v1/companies/{company_id}/eta/master-data/schemas/sync` retrieves one requested document type from the official ETA PreProd catalogue.
+- The backend authenticates using ETA OAuth 2.0 client credentials at the PreProd identity service, lists document types, selects the highest published version active at the current timezone-aware instant, then fetches the full version schema.
+- In intermediary mode, the request uses the single taxpayer ID from an approved company issuer profile in the ETA `onbehalfof` header. If approved profiles disagree or are absent, the sync is rejected.
+- The decoded JSON Schema is checked offline; remote `$ref`, `$dynamicRef`, and `$recursiveRef` are rejected. The original Base64 schema and SHA-256 digest are stored with version/effective dates through a tenant-authorized, audited database RPC.
+- Credentials are server-side settings only: `ETA_PREPROD_CLIENT_ID`, `ETA_PREPROD_CLIENT_SECRET`, and optionally `ETA_PREPROD_INTERMEDIARY_MODE=true`. No credentials are committed, exposed to the browser, or copied into the database.
+- PreProd identity/API hosts are fixed in the backend. TLS verification remains enabled. ETA documents that PreProd uses an internally issued root certificate; operators must install the official test root CA in the backend runtime trust store rather than disabling certificate verification.
+- This path only retrieves and stores schemas. It does not submit documents, create signatures, poll submissions, or contact the production ETA environment. A taxpayer must still review the selected document type and schema before relying on it.
