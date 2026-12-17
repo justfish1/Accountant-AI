@@ -1,4 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
+import hashlib
+import json
 from decimal import Decimal
 from math import isfinite
 from typing import Any, Literal
@@ -4052,6 +4054,39 @@ def preflight_commercial_invoice_for_eta(
     except (ValueError, ValidationError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=f"ETA preflight validation failed: {str(exc)[:500]}") from exc
 
+    canonical_document = json.dumps(
+        document, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
+    ).encode("utf-8")
+    document_sha256 = hashlib.sha256(canonical_document).hexdigest()
+    try:
+        audit_response = httpx.post(
+            f"{base_url}/rpc/record_eta_invoice_preflight",
+            json={
+                "p_company_id": company_id,
+                "p_invoice_id": str(invoice_id),
+                "p_schema_id": str(schema.get("id")),
+                "p_schema_sha256": schema.get("schema_sha256"),
+                "p_issue_time": issued_at,
+                "p_result_status": "valid" if not schema_errors else "invalid",
+                "p_document_sha256": document_sha256,
+                "p_validation_errors": schema_errors[:50],
+            },
+            headers=headers,
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Unable to save ETA preflight audit evidence") from exc
+    if audit_response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="ETA preflight audit permission denied")
+    if audit_response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to save ETA preflight audit evidence")
+    try:
+        audit_rows = audit_response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid ETA preflight audit response") from exc
+    if not isinstance(audit_rows, list) or len(audit_rows) != 1 or not audit_rows[0].get("preflight_run_id"):
+        raise HTTPException(status_code=502, detail="ETA preflight audit record was not confirmed")
+
     return {
         "preflight": {
             "valid": not schema_errors,
@@ -4059,6 +4094,8 @@ def preflight_commercial_invoice_for_eta(
             "document_type_version": schema.get("document_type_version"),
             "schema_sha256": schema.get("schema_sha256"),
             "issue_time": issued_at,
+            "preflight_run_id": audit_rows[0]["preflight_run_id"],
+            "document_sha256": document_sha256,
             "errors": schema_errors[:50],
         },
         "document": document if not schema_errors else None,
