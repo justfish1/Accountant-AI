@@ -8,7 +8,7 @@ on:
       - "scripts/source-document-e2e.mjs"
       - ".github/workflows/source-document-e2e.yml"
   pull_request:
-    branches: [main, feature/eta-preflight-history, feature/eta-invoice-preflight, feature/source-document-e2e-tests, feature/invoice-extraction-response-limits]
+    branches: [main, feature/eta-preflight-history, feature/eta-invoice-preflight, feature/source-document-e2e-tests, feature/bounded-invoice-source-download]
     paths:
       - "supabase/**"
       - "scripts/source-document-e2e.mjs"
