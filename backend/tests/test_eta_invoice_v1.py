@@ -337,3 +337,40 @@ def test_eta_line_total_must_reconcile_to_tax_items_and_discounts():
     source["totalAmount"] = Decimal("113.00000")
     with pytest.raises(ValidationError, match="invoice line total"):
         build_eta_invoice_v1_document(source)
+
+
+
+def test_eta_vat_uses_net_total_taxable_fees_value_difference_and_table_tax():
+    source = source_document()
+    line = source["invoiceLines"][0]
+    # Existing T1 fixture is 14% of netTotal (100.00).
+    line["valueDifference"] = Decimal("1.00000")
+    line["taxableItems"].extend([
+        {"taxType": "T5", "amount": Decimal("2.00000"), "subType": "FEE", "rate": Decimal("2.00")},
+        {"taxType": "T3", "amount": Decimal("3.00000"), "subType": "FIXED", "rate": Decimal("0.00")},
+        {"taxType": "T2", "amount": Decimal("10.60000"), "subType": "TABLE", "rate": Decimal("10.00")},
+    ])
+    # VAT base = 100 + 2 + 1 + 3 + 10.6 = 116.6; 14% = 16.324.
+    vat = next(item for item in line["taxableItems"] if item["taxType"] == "T1")
+    vat["amount"] = Decimal("16.32400")
+    line["totalTaxableFees"] = Decimal("2.00000")
+    line["total"] = Decimal("132.92400")
+    source["taxTotals"] = [
+        {"taxType": "T1", "amount": Decimal("16.32400")},
+        {"taxType": "T5", "amount": Decimal("2.00000")},
+        {"taxType": "T3", "amount": Decimal("3.00000")},
+        {"taxType": "T2", "amount": Decimal("10.60000")},
+    ]
+    source["totalAmount"] = Decimal("132.92400")
+    assert build_eta_invoice_v1_document(source)["invoiceLines"][0]["total"] == Decimal("132.92400")
+
+
+def test_eta_vat_rejects_amount_outside_published_base_formula():
+    source = source_document()
+    line = source["invoiceLines"][0]
+    line["taxableItems"][0]["amount"] = Decimal("13.00000")
+    line["total"] = Decimal("113.00000")
+    source["taxTotals"][0]["amount"] = Decimal("13.00000")
+    source["totalAmount"] = Decimal("113.00000")
+    with pytest.raises(ValidationError, match="T1 VAT amount"):
+        build_eta_invoice_v1_document(source)
