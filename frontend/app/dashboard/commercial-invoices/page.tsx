@@ -280,6 +280,7 @@ export default function CommercialInvoicesPage() {
     setPreflightItemMappings(invoiceLines.map(line => ({ line_id: line.id, item_id: "" })));
     setPreflightIssueTime("");
     setPreflightResult(null);
+    setPreflightHistory([]);
     setError("");
     setNotice("اختر الصنف المقابل لكل بند وحدد وقت الإصدار الفعلي بتوقيت جهازك؛ سيُحوّل إلى UTC قبل الفحص.");
   }
