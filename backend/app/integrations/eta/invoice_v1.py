@@ -241,6 +241,59 @@ class EtaInvoiceV1Document(EtaStrictModel):
             if not matches(line.netTotal, line.salesTotal - discount_amount):
                 raise ValueError("invoice line netTotal must equal salesTotal minus discount amount within ETA tolerance")
 
+            tax_by_type = {item.taxType: item for item in line.taxableItems}
+            taxable_fee_types = {f"T{number}" for number in range(5, 13)}
+            non_taxable_fee_types = {f"T{number}" for number in range(13, 21)}
+            taxable_fees = sum(
+                (item.amount for item in line.taxableItems if item.taxType in taxable_fee_types),
+                zero,
+            )
+            if line.totalTaxableFees is not None and not matches(line.totalTaxableFees, taxable_fees):
+                raise ValueError("invoice line totalTaxableFees must equal the sum of T5-T12 taxable fee amounts within ETA tolerance")
+
+            for fee_type in taxable_fee_types | non_taxable_fee_types:
+                fee = tax_by_type.get(fee_type)
+                if fee is not None and fee.rate != 0:
+                    expected_fee = line.netTotal * fee.rate / Decimal("100")
+                    if not matches(fee.amount, expected_fee):
+                        raise ValueError(f"{fee_type} fee amount must equal its rate multiplied by invoice line netTotal within ETA tolerance")
+
+            for fixed_type in ("T3", "T6"):
+                fixed_tax = tax_by_type.get(fixed_type)
+                if fixed_tax is not None and fixed_tax.rate != 0:
+                    raise ValueError(f"{fixed_type} fixed-amount tax rate must be zero")
+
+            withholding = tax_by_type.get("T4")
+            if withholding is not None:
+                expected_withholding = (
+                    (line.netTotal - (line.itemsDiscount or zero))
+                    * withholding.rate
+                    / Decimal("100")
+                )
+                if not matches(withholding.amount, expected_withholding):
+                    raise ValueError("T4 withholding amount must equal its rate multiplied by netTotal minus itemsDiscount within ETA tolerance")
+
+            table_percentage = tax_by_type.get("T2")
+            if table_percentage is not None:
+                fixed_table_tax = tax_by_type.get("T3")
+                value_difference = line.valueDifference or zero
+                table_base = line.netTotal + taxable_fees + value_difference
+                if fixed_table_tax is not None:
+                    table_base += fixed_table_tax.amount
+                expected_table_tax = table_base * table_percentage.rate / Decimal("100")
+                if not matches(table_percentage.amount, expected_table_tax):
+                    raise ValueError("T2 table-tax amount must match the ETA percentage-tax base within ETA tolerance")
+
+            withholding_amount = withholding.amount if withholding is not None else zero
+            expected_line_total = (
+                line.netTotal
+                + sum((item.amount for item in line.taxableItems), zero)
+                - (line.itemsDiscount or zero)
+                - withholding_amount
+            )
+            if not matches(line.total, expected_line_total):
+                raise ValueError("invoice line total must equal netTotal plus non-withholding tax items minus itemsDiscount and withholding within ETA tolerance")
+
         expected_tax_totals: dict[str, Decimal] = {}
         for line in self.invoiceLines:
             for taxable_item in line.taxableItems:
