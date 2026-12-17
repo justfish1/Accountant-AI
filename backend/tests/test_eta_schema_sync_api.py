@@ -32,8 +32,15 @@ def settings(*, intermediary=False):
 
 def company_access_response(rows=None, status_code=200):
     return SimpleNamespace(status_code=status_code, json=lambda: rows if rows is not None else [{
-        "id": "20000000-0000-4000-8000-000000000071"
+        "id": "20000000-0000-4000-8000-000000000071",
+        "organization_id": "10000000-0000-4000-8000-000000000071"
     }])
+
+
+
+def membership_response(role="admin", status_code=200):
+    rows = [{"role": role}] if role else []
+    return SimpleNamespace(status_code=status_code, json=lambda: rows)
 
 
 def schema_result():
@@ -56,7 +63,8 @@ def test_eta_schema_sync_requires_server_side_credentials(monkeypatch):
         eta_preprod_client_id=None,
         eta_preprod_client_secret=None,
     ))
-    monkeypatch.setattr("app.main.httpx.get", lambda *_args, **_kwargs: company_access_response())
+    get_responses = iter([company_access_response(), membership_response()])
+    monkeypatch.setattr("app.main.httpx.get", lambda *_args, **_kwargs: next(get_responses))
     try:
         response = client.post(
             "/v1/companies/20000000-0000-4000-8000-000000000071/eta/master-data/schemas/sync",
@@ -71,7 +79,8 @@ def test_eta_schema_sync_persists_only_schema_metadata_and_digest(monkeypatch):
     setup_user()
     monkeypatch.setattr("app.main.get_settings", lambda: settings())
     monkeypatch.setattr("app.main.fetch_eta_document_schema", lambda **kwargs: schema_result())
-    monkeypatch.setattr("app.main.httpx.get", lambda *_args, **_kwargs: company_access_response())
+    get_responses = iter([company_access_response(), membership_response()])
+    monkeypatch.setattr("app.main.httpx.get", lambda *_args, **_kwargs: next(get_responses))
     captured = {}
 
     def fake_post(url, **kwargs):
@@ -105,7 +114,7 @@ def test_eta_schema_sync_persists_only_schema_metadata_and_digest(monkeypatch):
 def test_eta_schema_sync_requires_one_approved_taxpayer_for_intermediary(monkeypatch):
     setup_user()
     monkeypatch.setattr("app.main.get_settings", lambda: settings(intermediary=True))
-    get_responses = iter([company_access_response(), company_access_response(rows=[])])
+    get_responses = iter([company_access_response(), membership_response(), company_access_response(rows=[])])
     monkeypatch.setattr("app.main.httpx.get", lambda *_args, **_kwargs: next(get_responses))
     try:
         response = client.post(
@@ -116,6 +125,25 @@ def test_eta_schema_sync_requires_one_approved_taxpayer_for_intermediary(monkeyp
         teardown_user()
     assert response.status_code == 409
 
+
+
+
+def test_eta_schema_sync_denies_auditor_before_eta_request(monkeypatch):
+    setup_user()
+    monkeypatch.setattr("app.main.get_settings", lambda: settings())
+    get_responses = iter([company_access_response(), membership_response(role="auditor")])
+    monkeypatch.setattr("app.main.httpx.get", lambda *_args, **_kwargs: next(get_responses))
+    eta_calls = []
+    monkeypatch.setattr("app.main.fetch_eta_document_schema", lambda **kwargs: eta_calls.append(kwargs))
+    try:
+        response = client.post(
+            "/v1/companies/20000000-0000-4000-8000-000000000071/eta/master-data/schemas/sync",
+            json={"document_type": "i"},
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 403
+    assert eta_calls == []
 
 
 def test_eta_schema_sync_denies_inaccessible_company_before_eta_request(monkeypatch):
