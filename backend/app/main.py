@@ -3921,7 +3921,7 @@ def preflight_commercial_invoice_for_eta(
         raise HTTPException(status_code=422, detail="Every selected inventory item must be active and belong to this company")
 
     profiles = read_rows("eta_company_profiles", {
-        "select": "branch_code,issuer_type,taxpayer_id,legal_name,taxpayer_activity_code,address",
+        "select": "id,branch_code,issuer_type,taxpayer_id,legal_name,taxpayer_activity_code,address",
         "company_id": f"eq.{company_id}", "status": "eq.approved", "limit": "100"
     }, "Approved ETA issuer profiles")
     if payload.branch_code:
@@ -3931,7 +3931,7 @@ def preflight_commercial_invoice_for_eta(
     profile = profiles[0]
 
     partner_rows = read_rows("eta_partner_mappings", {
-        "select": "partner_id,eta_party_type,eta_party_id,legal_name,address",
+        "select": "id,partner_id,eta_party_type,eta_party_id,legal_name,address",
         "company_id": f"eq.{company_id}", "partner_id": f"eq.{invoice.get('partner_id')}",
         "status": "eq.approved", "limit": "2"
     }, "Approved ETA receiver mapping")
@@ -3940,7 +3940,7 @@ def preflight_commercial_invoice_for_eta(
     partner = partner_rows[0]
 
     item_mappings = read_rows("eta_item_mappings", {
-        "select": "item_id,eta_item_type,eta_item_code,eta_unit_type",
+        "select": "id,item_id,eta_item_type,eta_item_code,eta_unit_type",
         "company_id": f"eq.{company_id}", "item_id": item_filter,
         "status": "eq.approved", "limit": str(len(item_ids))
     }, "Approved ETA item mappings")
@@ -3953,7 +3953,7 @@ def preflight_commercial_invoice_for_eta(
         raise HTTPException(status_code=409, detail="Every invoice line requires a saved tax code before ETA preflight")
     tax_filter = "in.(" + ",".join(tax_code_ids) + ")"
     tax_mappings = read_rows("eta_tax_mappings", {
-        "select": "tax_code_id,eta_tax_type,eta_sub_type",
+        "select": "id,tax_code_id,eta_tax_type,eta_sub_type",
         "company_id": f"eq.{company_id}", "tax_code_id": tax_filter,
         "status": "eq.approved", "limit": str(len(tax_code_ids))
     }, "Approved ETA tax mappings")
@@ -4058,6 +4058,28 @@ def preflight_commercial_invoice_for_eta(
         document, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
     ).encode("utf-8")
     document_sha256 = hashlib.sha256(canonical_document).hexdigest()
+    mapping_snapshot = {
+        "issuer_profile_id": profile.get("id"),
+        "partner_mapping_id": partner.get("id"),
+        "line_mappings": [
+            {
+                "invoice_line_id": line_id,
+                "inventory_item_id": item_id,
+                "eta_item_mapping_id": item_map_rows[item_id].get("id"),
+                "tax_code_id": next(
+                    str(line.get("tax_code_id")) for line in lines
+                    if str(line.get("id")) == line_id
+                ),
+                "eta_tax_mapping_id": tax_map_rows[
+                    next(
+                        str(line.get("tax_code_id")) for line in lines
+                        if str(line.get("id")) == line_id
+                    )
+                ].get("id"),
+            }
+            for line_id, item_id in sorted(line_to_item.items())
+        ],
+    }
     try:
         audit_response = httpx.post(
             f"{base_url}/rpc/record_eta_invoice_preflight",
@@ -4069,6 +4091,7 @@ def preflight_commercial_invoice_for_eta(
                 "p_issue_time": issued_at,
                 "p_result_status": "valid" if not schema_errors else "invalid",
                 "p_document_sha256": document_sha256,
+                "p_mapping_snapshot": mapping_snapshot,
                 "p_validation_errors": schema_errors[:50],
             },
             headers=headers,
