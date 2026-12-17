@@ -1,0 +1,91 @@
+name: Source document end-to-end checks
+
+on:
+  push:
+    branches: [feature/source-document-e2e-tests]
+    paths:
+      - "supabase/**"
+      - "scripts/source-document-e2e.mjs"
+      - ".github/workflows/source-document-e2e.yml"
+  pull_request:
+    branches: [main, feature/eta-preflight-history, feature/eta-invoice-preflight]
+    paths:
+      - "supabase/**"
+      - "scripts/source-document-e2e.mjs"
+      - ".github/workflows/source-document-e2e.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-document-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-source-document-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: v2.stable
+      - name: Start isolated local Supabase stack and apply migrations
+        run: |
+          supabase start > /tmp/supabase-start.log 2>&1 || {
+            cat /tmp/supabase-start.log
+            exit 1
+          }
+          supabase db reset
+      - name: Run authenticated Storage and Edge Function E2E
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          : "${API_URL:?Supabase API_URL was not reported}"
+          : "${ANON_KEY:?Supabase ANON_KEY was not reported}"
+          : "${SERVICE_ROLE_KEY:?Supabase SERVICE_ROLE_KEY was not reported}"
+
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
+          export SUPABASE_SECRET_KEY="$SERVICE_ROLE_KEY"
+
+          cat > supabase/.env.e2e <<EOF
+          SUPABASE_URL="$API_URL"
+          SUPABASE_PUBLISHABLE_KEYS='{"default":"$ANON_KEY"}'
+          SUPABASE_SECRET_KEYS='{"default":"$SERVICE_ROLE_KEY"}'
+          EOF
+
+          supabase functions serve --env-file supabase/.env.e2e --no-verify-jwt > /tmp/supabase-functions.log 2>&1 &
+          FUNCTIONS_PID=$!
+          cleanup() {
+            kill "$FUNCTIONS_PID" 2>/dev/null || true
+            rm -f supabase/.env.e2e
+            supabase stop --no-backup || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:54321/functions/v1/verify-source-document || true)"
+            if [ "$status" != "000" ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/supabase-functions.log
+            exit 1
+          fi
+
+          node scripts/source-document-e2e.mjs
+      - name: Stop local Supabase stack
+        if: always()
+        run: supabase stop --no-backup || true
