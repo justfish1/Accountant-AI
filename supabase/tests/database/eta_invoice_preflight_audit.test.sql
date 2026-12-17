@@ -1,5 +1,5 @@
 begin;
-select plan(15);
+select plan(16);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -45,7 +45,7 @@ select ok(not has_table_privilege('authenticated','public.eta_invoice_preflight_
 select ok(not has_table_privilege('authenticated','public.eta_invoice_preflight_runs','UPDATE'),
  'authenticated users cannot alter preflight evidence');
 select ok(has_function_privilege('authenticated',
- 'public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb)','EXECUTE'),
+ 'public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb)','EXECUTE'),
  'authenticated users can call the guarded evidence RPC');
 
 set local role authenticated;
@@ -57,18 +57,21 @@ select is((select result_status from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081',
  '30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',
- repeat('a',64),'2026-12-16T10:00:00Z','valid',repeat('b',64),'[]'::jsonb
+ repeat('a',64),'2026-12-16T10:00:00Z','valid',repeat('b',64),'{"issuer_profile_id":"60000000-0000-4000-8000-000000000081","line_mappings":[]}'::jsonb,'[]'::jsonb
 )),'valid','authorized accountant records a valid preflight result');
 select is((select count(*)::integer from public.audit_events
  where event_type='eta.invoice_preflight.completed'),1,'preflight completion creates an audit event');
 select is((select count(*)::integer from public.eta_invoice_preflight_runs),1,
  'preflight evidence row is persisted');
+select is((select mapping_snapshot->>'issuer_profile_id' from public.eta_invoice_preflight_runs limit 1),
+ '60000000-0000-4000-8000-000000000081','preflight evidence retains explicit approved mapping references');
 
 select is((select result_status from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081',
  '30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',
  repeat('a',64),'2026-12-16T10:00:00Z','invalid',repeat('c',64),
+ '{"issuer_profile_id":"60000000-0000-4000-8000-000000000081","line_mappings":[]}'::jsonb,
  '[{"message":"synthetic schema mismatch"}]'::jsonb
 )),'invalid','schema-invalid preflight result is also retained');
 
@@ -76,21 +79,21 @@ select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('a',64),'2026-12-16T10:00:00Z',
- 'unknown',repeat('d',64),'[]'::jsonb)$$,
+ 'unknown',repeat('d',64),'{}'::jsonb,'[]'::jsonb)$$,
  '22023','Invalid ETA preflight evidence','unknown result status is rejected');
 
 select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('a',64),'2026-12-15T10:00:00Z',
- 'valid',repeat('d',64),'[]'::jsonb)$$,
+ 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb)$$,
  '22023','Invoice is not eligible for ETA preflight','issue date must match invoice date');
 
 select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('f',64),'2026-12-16T10:00:00Z',
- 'valid',repeat('d',64),'[]'::jsonb)$$,
+ 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb)$$,
  '22023','ETA schema is not active for this invoice issue time','schema hash must match active stored schema');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
@@ -99,7 +102,7 @@ select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('a',64),'2026-12-16T10:00:00Z',
- 'valid',repeat('e',64),'[]'::jsonb)$$,
+ 'valid',repeat('e',64),'{}'::jsonb,'[]'::jsonb)$$,
  '42501','ETA invoice preflight permission required','auditors cannot create preflight evidence');
 
 select is((select count(*)::integer from public.eta_invoice_preflight_runs),2,
