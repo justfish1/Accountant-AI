@@ -131,6 +131,11 @@ def test_optional_invoice_payment_delivery_and_discount_fields_are_supported():
     source["invoiceLines"][0]["discount"] = {
         "rate": Decimal("5.00"), "amount": Decimal("5.00000")
     }
+    source["invoiceLines"][0]["netTotal"] = Decimal("95.00000")
+    source["invoiceLines"][0]["total"] = Decimal("109.00000")
+    source["totalDiscountAmount"] = Decimal("5.00000")
+    source["netAmount"] = Decimal("95.00000")
+    source["totalAmount"] = Decimal("109.00000")
     result = build_eta_invoice_v1_document(source)
     assert result["payment"]["bankName"] == "Example Bank"
     assert result["delivery"]["countryOfOrigin"] == "EG"
