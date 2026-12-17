@@ -19,6 +19,7 @@ from app.agents.journal_suggestions import (FinancialAnalysisValidationError, Jo
 from app.agents.provider import AIProviderError, AIProviderNotConfigured, generate_json
 from app.documents.contracts import DocumentUploadIntent
 from app.documents.extraction import InvoiceExtraction
+from app.integrations.eta.schema_sync import EtaSchemaSyncError, fetch_eta_document_schema
 
 app = FastAPI(
     title="ACCOUNTANT AI API",
@@ -3603,6 +3604,116 @@ def save_eta_master_data_mapping(
     if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict) or rows[0].get("status") != "pending":
         raise HTTPException(status_code=502, detail="ETA mapping save could not be confirmed")
     return {"mapping": rows[0], "requires_independent_approval": True}
+
+
+
+
+class EtaSchemaSyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    document_type: str = Field(min_length=1, max_length=20, pattern="^[a-z][a-z0-9_-]*$")
+
+
+@app.post("/v1/companies/{company_id}/eta/master-data/schemas/sync", tags=["ETA"])
+def sync_eta_document_schema(
+    company_id: str,
+    payload: EtaSchemaSyncRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Fetch one active published ETA PreProd schema and persist its version/hash."""
+    settings = get_settings()
+    if not settings.eta_preprod_client_id or not settings.eta_preprod_client_secret:
+        raise HTTPException(status_code=503, detail="ETA PreProd credentials are not configured on the server")
+
+    taxpayer_id = None
+    if settings.eta_preprod_intermediary_mode:
+        try:
+            profiles = httpx.get(
+                f"{str(settings.supabase_url).rstrip('/')}/rest/v1/eta_company_profiles",
+                params={
+                    "select": "taxpayer_id",
+                    "company_id": f"eq.{company_id}",
+                    "status": "eq.approved",
+                    "limit": "20",
+                },
+                headers=_supabase_headers(user),
+                timeout=12.0,
+            )
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=503, detail="Unable to verify approved ETA taxpayer profile") from exc
+        if profiles.status_code in (401, 403):
+            raise HTTPException(status_code=403, detail="ETA taxpayer profile access denied")
+        if profiles.status_code != 200:
+            raise HTTPException(status_code=502, detail="Unable to verify approved ETA taxpayer profile")
+        try:
+            profile_rows = profiles.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail="Invalid ETA taxpayer profile response") from exc
+        taxpayer_ids = {
+            row.get("taxpayer_id") for row in profile_rows
+            if isinstance(row, dict) and isinstance(row.get("taxpayer_id"), str) and row["taxpayer_id"].strip()
+        } if isinstance(profile_rows, list) else set()
+        if len(taxpayer_ids) != 1:
+            raise HTTPException(status_code=409, detail="A single approved taxpayer ID is required for intermediary ETA access")
+        taxpayer_id = next(iter(taxpayer_ids))
+
+    try:
+        schema = fetch_eta_document_schema(
+            client_id=settings.eta_preprod_client_id,
+            client_secret=settings.eta_preprod_client_secret.get_secret_value(),
+            document_type=payload.document_type,
+            taxpayer_id=taxpayer_id,
+            timeout_seconds=settings.eta_preprod_timeout_seconds,
+        )
+    except EtaSchemaSyncError as exc:
+        if exc.upstream_status in (401, 403):
+            raise HTTPException(status_code=502, detail="ETA PreProd rejected the configured system credentials or taxpayer authorization") from exc
+        if exc.upstream_status == 429 or (exc.upstream_status is not None and exc.upstream_status >= 500):
+            raise HTTPException(status_code=503, detail="ETA PreProd is temporarily unavailable") from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    try:
+        persisted = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/store_eta_document_schema",
+            json={
+                "p_company_id": company_id,
+                "p_document_type": schema["document_type"],
+                "p_document_type_version": schema["document_type_version"],
+                "p_schema_sha256": schema["schema_sha256"],
+                "p_schema_json": schema["schema_json"],
+                "p_schema_json_base64": schema["schema_json_base64"],
+                "p_effective_from": schema["effective_from"],
+                "p_effective_to": schema["effective_to"],
+            },
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="ETA schema persistence service unavailable") from exc
+    if persisted.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="ETA schema persistence permission denied")
+    if persisted.status_code == 400:
+        raise HTTPException(status_code=422, detail="ETA schema metadata was rejected")
+    if persisted.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to persist ETA schema metadata")
+    try:
+        rows = persisted.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid ETA schema persistence response") from exc
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict) or not rows[0].get("schema_id"):
+        raise HTTPException(status_code=502, detail="ETA schema persistence could not be confirmed")
+    return {
+        "schema": {
+            "id": rows[0]["schema_id"],
+            "document_type": schema["document_type"],
+            "document_type_version": schema["document_type_version"],
+            "schema_sha256": schema["schema_sha256"],
+            "effective_from": schema["effective_from"],
+            "effective_to": schema["effective_to"],
+        },
+        "inserted": bool(rows[0].get("inserted")),
+        "preprod_only": True,
+        "document_submission_performed": False,
+    }
 
 
 @app.get("/v1/companies/{company_id}/eta/master-data/options", tags=["ETA"])
