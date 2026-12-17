@@ -4,19 +4,21 @@ select plan(16);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000081','authenticated','authenticated','eta-preflight-admin@example.invalid','',now(),now(),now()),
- ('00000000-0000-4000-8000-000000000082','authenticated','authenticated','eta-preflight-auditor@example.invalid','',now(),now(),now());
+ ('00000000-0000-4000-8000-000000000082','authenticated','authenticated','eta-preflight-approver@example.invalid','',now(),now(),now());
 insert into public.organizations(id,name)
 values ('10000000-0000-4000-8000-000000000081','ETA preflight audit tenant');
 insert into public.organization_members(organization_id,user_id,role)
 values
  ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000081','admin'),
- ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082','auditor');
+ ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082','approver');
 insert into public.companies(id,organization_id,legal_name)
 values ('20000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','ETA preflight audit company');
+
 insert into public.accounts(id,organization_id,company_id,code,name,account_type)
 values
  ('66000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','4100','Revenue','revenue'),
  ('67000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','2200','Output Tax','liability');
+
 insert into public.company_tax_codes(
  id,organization_id,company_id,code,name,tax_type,tax_category,rate_percent,
  output_tax_account_id,effective_from,created_by,updated_by
@@ -32,15 +34,21 @@ values (
  '20000000-0000-4000-8000-000000000081','SKU-1','Test item','EA',
  '00000000-0000-4000-8000-000000000081'
 );
-insert into public.eta_company_profiles(
- id,organization_id,company_id,branch_code,issuer_type,taxpayer_id,legal_name,
- taxpayer_activity_code,address,status,created_by,approved_by,approved_at
+
+insert into public.business_partners(id,organization_id,company_id,partner_code,partner_type,legal_name,currency)
+values ('40000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081',
+ '20000000-0000-4000-8000-000000000081','C-ETA-1','customer','ETA preflight customer','EGP');
+
+insert into public.commercial_invoices(
+ id,organization_id,company_id,partner_id,document_type,document_number,document_date,currency,
+ status,total_amount,subtotal_amount,tax_total_amount,tax_calculated_at,created_by,approved_by,approved_at
 ) values (
- '60000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081',
- '20000000-0000-4000-8000-000000000081','BR-01','B','123456789','Example Issuer','6201',
- '{"country":"EG"}'::jsonb,'approved',
+ '30000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081',
+ '20000000-0000-4000-8000-000000000081','40000000-0000-4000-8000-000000000081',
+ 'sales_invoice','ETA-PREFLIGHT-1','2026-12-16','EGP','approved',114,100,14,now(),
  '00000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082',now()
 );
+
 insert into public.commercial_invoice_lines(
  id,organization_id,company_id,invoice_id,line_number,account_id,description,quantity,unit_price,line_total,
  tax_code_id,tax_code_snapshot,tax_category_snapshot,tax_rate_percent,tax_amount,tax_account_id
@@ -50,6 +58,16 @@ insert into public.commercial_invoice_lines(
  1,'66000000-0000-4000-8000-000000000081','Test item',1,100,100,
  '64000000-0000-4000-8000-000000000081','VAT14','standard',14,14,
  '67000000-0000-4000-8000-000000000081'
+);
+
+insert into public.eta_company_profiles(
+ id,organization_id,company_id,branch_code,issuer_type,taxpayer_id,legal_name,
+ taxpayer_activity_code,address,status,created_by,approved_by,approved_at
+) values (
+ '60000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081',
+ '20000000-0000-4000-8000-000000000081','BR-01','B','123456789','Example Issuer','6201',
+ '{"country":"EG"}'::jsonb,'approved',
+ '00000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082',now()
 );
 insert into public.eta_partner_mappings(
  id,organization_id,company_id,partner_id,eta_party_type,eta_party_id,legal_name,address,
@@ -78,18 +96,7 @@ insert into public.eta_tax_mappings(
  'T1','V001','approved',
  '00000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082',now()
 );
-insert into public.business_partners(id,organization_id,company_id,partner_code,partner_type,legal_name,currency)
-values ('40000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081',
- '20000000-0000-4000-8000-000000000081','C-ETA-1','customer','ETA preflight customer','EGP');
-insert into public.commercial_invoices(
- id,organization_id,company_id,partner_id,document_type,document_number,document_date,currency,
- status,total_amount,subtotal_amount,tax_total_amount,tax_calculated_at,created_by,approved_by,approved_at
-) values (
- '30000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081',
- '20000000-0000-4000-8000-000000000081','40000000-0000-4000-8000-000000000081',
- 'sales_invoice','ETA-PREFLIGHT-1','2026-12-16','EGP','approved',114,100,14,now(),
- '00000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082',now()
-);
+
 insert into public.eta_document_schemas(
  id,organization_id,company_id,document_type,document_type_version,schema_sha256,schema_json,
  schema_json_base64,effective_from,effective_to
@@ -122,7 +129,18 @@ select is((select result_status from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081',
  '30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',
- repeat('a',64),'2026-12-16T10:00:00Z','valid',repeat('b',64),''{"issuer_profile_id":"60000000-0000-4000-8000-000000000081","partner_mapping_id":"61000000-0000-4000-8000-000000000081","line_mappings":[{"invoice_line_id":"68000000-0000-4000-8000-000000000081","inventory_item_id":"62000000-0000-4000-8000-000000000081","eta_item_mapping_id":"63000000-0000-4000-8000-000000000081","tax_code_id":"64000000-0000-4000-8000-000000000081","eta_tax_mapping_id":"65000000-0000-4000-8000-000000000081"}]}'::jsonb,'[]'::jsonb
+ repeat('a',64),'2026-12-16T10:00:00Z','valid',repeat('b',64),
+ jsonb_build_object(
+   'issuer_profile_id','60000000-0000-4000-8000-000000000081',
+   'partner_mapping_id','61000000-0000-4000-8000-000000000081',
+   'line_mappings',jsonb_build_array(jsonb_build_object(
+     'invoice_line_id','68000000-0000-4000-8000-000000000081',
+     'inventory_item_id','62000000-0000-4000-8000-000000000081',
+     'eta_item_mapping_id','63000000-0000-4000-8000-000000000081',
+     'tax_code_id','64000000-0000-4000-8000-000000000081',
+     'eta_tax_mapping_id','65000000-0000-4000-8000-000000000081'
+   ))
+ ),'[]'::jsonb
 )),'valid','authorized accountant records a valid preflight result');
 select is((select count(*)::integer from public.audit_events
  where event_type='eta.invoice_preflight.completed'),1,'preflight completion creates an audit event');
@@ -136,7 +154,17 @@ select is((select result_status from public.record_eta_invoice_preflight(
  '30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',
  repeat('a',64),'2026-12-16T10:00:00Z','invalid',repeat('c',64),
- ''{"issuer_profile_id":"60000000-0000-4000-8000-000000000081","partner_mapping_id":"61000000-0000-4000-8000-000000000081","line_mappings":[{"invoice_line_id":"68000000-0000-4000-8000-000000000081","inventory_item_id":"62000000-0000-4000-8000-000000000081","eta_item_mapping_id":"63000000-0000-4000-8000-000000000081","tax_code_id":"64000000-0000-4000-8000-000000000081","eta_tax_mapping_id":"65000000-0000-4000-8000-000000000081"}]}'::jsonb,
+ jsonb_build_object(
+   'issuer_profile_id','60000000-0000-4000-8000-000000000081',
+   'partner_mapping_id','61000000-0000-4000-8000-000000000081',
+   'line_mappings',jsonb_build_array(jsonb_build_object(
+     'invoice_line_id','68000000-0000-4000-8000-000000000081',
+     'inventory_item_id','62000000-0000-4000-8000-000000000081',
+     'eta_item_mapping_id','63000000-0000-4000-8000-000000000081',
+     'tax_code_id','64000000-0000-4000-8000-000000000081',
+     'eta_tax_mapping_id','65000000-0000-4000-8000-000000000081'
+   ))
+ ),
  '[{"message":"synthetic schema mismatch"}]'::jsonb
 )),'invalid','schema-invalid preflight result is also retained');
 
@@ -144,7 +172,15 @@ select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('a',64),'2026-12-16T10:00:00Z',
- 'unknown',repeat('d',64),'{"issuer_profile_id":"60000000-0000-4000-8000-000000000081","partner_mapping_id":"61000000-0000-4000-8000-000000000081","line_mappings":[{"invoice_line_id":"68000000-0000-4000-8000-000000000081","inventory_item_id":"62000000-0000-4000-8000-000000000081","eta_item_mapping_id":"63000000-0000-4000-8000-000000000081","tax_code_id":"64000000-0000-4000-8000-000000000081","eta_tax_mapping_id":"65000000-0000-4000-8000-000000000081"}]}'::jsonb,'[]'::jsonb)$$,
+ 'unknown',repeat('d',64),jsonb_build_object(
+ 'issuer_profile_id','60000000-0000-4000-8000-000000000081',
+ 'partner_mapping_id','61000000-0000-4000-8000-000000000081',
+ 'line_mappings',jsonb_build_array(jsonb_build_object(
+ 'invoice_line_id','68000000-0000-4000-8000-000000000081',
+ 'inventory_item_id','62000000-0000-4000-8000-000000000081',
+ 'eta_item_mapping_id','63000000-0000-4000-8000-000000000081',
+ 'tax_code_id','64000000-0000-4000-8000-000000000081',
+ 'eta_tax_mapping_id','65000000-0000-4000-8000-000000000081'))),'[]'::jsonb)$$,
  '22023','Invalid ETA preflight evidence','unknown result status is rejected');
 
 select throws_ok(
