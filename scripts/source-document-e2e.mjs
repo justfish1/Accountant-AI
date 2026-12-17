@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 
 const baseUrl = process.env.SUPABASE_URL;
+const publicApiUrl = process.env.SUPABASE_PUBLIC_URL ?? baseUrl;
 const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
 const secretKey = process.env.SUPABASE_SECRET_KEY;
 const password = "Local-E2E-Only-" + randomUUID() + "!aA9";
 
-for (const [name, value] of Object.entries({ SUPABASE_URL: baseUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: secretKey })) {
+for (const [name, value] of Object.entries({ SUPABASE_URL: baseUrl, SUPABASE_PUBLIC_URL: publicApiUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: secretKey })) {
   assert.ok(value, `Missing required environment variable: ${name}`);
 }
 
@@ -164,8 +165,8 @@ assert.equal(new URL(download.data.signed_url).pathname.startsWith("/storage/v1/
 // The Edge Runtime uses its internal Kong URL as SUPABASE_URL in local CLI runs.
 // Keep the signed path and query, but request it through the public API origin used
 // by this harness, just as a browser outside the Docker network would.
-const signedUrl = new URL(download.data.signed_url);
-const publicSignedUrl = new URL(`${signedUrl.pathname}${signedUrl.search}`, baseUrl);
+const signedUrl = new URL(download.data.signed_url, publicApiUrl);
+const publicSignedUrl = new URL(`${signedUrl.pathname}${signedUrl.search}`, publicApiUrl);
 const signedDownload = await fetch(publicSignedUrl, {
   headers: { apikey: publishableKey },
 });
