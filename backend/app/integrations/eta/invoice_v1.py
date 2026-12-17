@@ -263,6 +263,25 @@ class EtaInvoiceV1Document(EtaStrictModel):
                 if fixed_tax is not None and fixed_tax.rate != 0:
                     raise ValueError(f"{fixed_type} fixed-amount tax rate must be zero")
 
+            vat = tax_by_type.get("T1")
+            if vat is not None:
+                table_percentage_amount = (
+                    tax_by_type["T2"].amount if "T2" in tax_by_type else zero
+                )
+                table_fixed_amount = (
+                    tax_by_type["T3"].amount if "T3" in tax_by_type else zero
+                )
+                vat_base = (
+                    line.netTotal
+                    + taxable_fees
+                    + (line.valueDifference or zero)
+                    + table_percentage_amount
+                    + table_fixed_amount
+                )
+                expected_vat = vat_base * vat.rate / Decimal("100")
+                if not matches(vat.amount, expected_vat):
+                    raise ValueError("T1 VAT amount must match the ETA VAT base calculation within ETA tolerance")
+
             withholding = tax_by_type.get("T4")
             if withholding is not None:
                 expected_withholding = (
