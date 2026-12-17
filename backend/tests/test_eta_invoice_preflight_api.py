@@ -257,3 +257,71 @@ def test_eta_preflight_fails_closed_when_audit_evidence_cannot_be_saved(monkeypa
         teardown_user()
     assert response.status_code == 502
     assert response.json()["detail"] == "Unable to save ETA preflight audit evidence"
+
+
+def test_eta_preflight_history_is_read_only_and_company_invoice_scoped(monkeypatch):
+    setup_user(monkeypatch)
+    history = [{
+        "id": "91000000-0000-4000-8000-000000000071",
+        "schema_id": "80000000-0000-4000-8000-000000000071",
+        "schema_sha256": "a" * 64,
+        "issue_time": "2026-12-16T10:00:00+00:00",
+        "result_status": "valid",
+        "document_sha256": "b" * 64,
+        "validation_errors": [],
+        "created_at": "2026-12-17T10:00:00+00:00",
+    }]
+    calls = []
+
+    def fake_get(url, **kwargs):
+        table = url.rsplit("/", 1)[-1]
+        calls.append((table, kwargs))
+        rows = {
+            "companies": [{"id": COMPANY}],
+            "commercial_invoices": [{"id": INVOICE}],
+            "eta_invoice_preflight_runs": history,
+        }
+        return SimpleNamespace(status_code=200, json=lambda: rows.get(table, []))
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs?limit=2"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["read_only"] is True
+    assert body["limit"] == 2
+    assert body["preflight_runs"] == history
+    assert [call[0] for call in calls] == [
+        "companies", "commercial_invoices", "eta_invoice_preflight_runs"
+    ]
+    history_params = calls[-1][1]["params"]
+    assert history_params["company_id"] == f"eq.{COMPANY}"
+    assert history_params["invoice_id"] == f"eq.{INVOICE}"
+    assert history_params["limit"] == "2"
+
+
+def test_eta_preflight_history_does_not_query_runs_for_another_company_invoice(monkeypatch):
+    setup_user(monkeypatch)
+    calls = []
+
+    def fake_get(url, **kwargs):
+        table = url.rsplit("/", 1)[-1]
+        calls.append(table)
+        rows = {"companies": [{"id": COMPANY}], "commercial_invoices": []}
+        return SimpleNamespace(status_code=200, json=lambda: rows.get(table, []))
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(
+            f"/v1/companies/{COMPANY}/commercial-invoices/{INVOICE}/eta-preflight-runs"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 404
+    assert calls == ["companies", "commercial_invoices"]
