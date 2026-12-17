@@ -198,3 +198,36 @@ Deno.test("invoice line quantity and amounts must use exact decimal strings", ()
   } catch { rejected = true; }
   if (!rejected) throw new Error("numeric invoice-line quantity was accepted");
 });
+
+
+Deno.test("invoice arithmetic preserves small differences at large magnitudes", () => {
+  const result = validateInvoiceExtraction({
+    subtotal: "9999999999999999.9000",
+    grand_total: "9999999999999999.8000",
+    confidence: 0.9,
+    evidence: [
+      { field_path: "subtotal", excerpt: "Subtotal 9999999999999999.9000" },
+      { field_path: "grand_total", excerpt: "Total 9999999999999999.8000" },
+    ],
+  });
+  if (!(result.warnings as string[]).includes("invoice_total_mismatch")) {
+    throw new Error("large-value decimal mismatch was lost during arithmetic");
+  }
+});
+
+Deno.test("invoice quantity must be strictly positive using exact decimal parsing", () => {
+  for (const quantity of ["0", "0.0000"]) {
+    let rejected = false;
+    try {
+      validateInvoiceExtraction({
+        lines: [{ description: "Service", quantity, confidence: 0.9 }],
+        confidence: 0.9,
+        evidence: [
+          { field_path: "lines.0.description", excerpt: "Service" },
+          { field_path: "lines.0.quantity", excerpt: quantity },
+        ],
+      });
+    } catch { rejected = true; }
+    if (!rejected) throw new Error("zero quantity was accepted");
+  }
+});
