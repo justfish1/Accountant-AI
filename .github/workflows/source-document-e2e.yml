@@ -53,6 +53,8 @@ jobs:
           : "${SERVICE_ROLE_KEY:?Supabase SERVICE_ROLE_KEY was not reported}"
 
           export SUPABASE_URL="$API_URL"
+          # The host-run Node.js harness must use loopback, never the Docker-only kong hostname.
+          export SUPABASE_PUBLIC_URL="http://127.0.0.1:54321"
           export SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
           export SUPABASE_SECRET_KEY="$SERVICE_ROLE_KEY"
 
