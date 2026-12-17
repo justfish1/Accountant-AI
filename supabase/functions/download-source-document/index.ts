@@ -117,8 +117,9 @@ Deno.serve(async (req: Request) => {
     if (typeof signData.signedURL !== "string" || !signData.signedURL.startsWith("/object/sign/")) {
       return json({ error: "Storage returned an invalid download link" }, 502);
     }
-    const downloadQuery = `download=${encodeURIComponent(sourceDocument.original_filename)}`;
-    signedUrl = `${baseUrl}${signData.signedURL}${signData.signedURL.includes("?") ? "&" : "?"}${downloadQuery}`;
+    const downloadUrl = new URL(`/storage/v1${signData.signedURL}`, baseUrl);
+    downloadUrl.searchParams.set("download", sourceDocument.original_filename);
+    signedUrl = downloadUrl.toString();
   } catch {
     return json({ error: "Temporary download service unavailable" }, 503);
   }
