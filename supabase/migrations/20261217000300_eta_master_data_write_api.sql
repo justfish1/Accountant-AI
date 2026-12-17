@@ -48,7 +48,7 @@ begin
   if v_role is null or v_role not in ('owner','admin','accountant') then
     raise exception using errcode='42501',message='ETA mapping edit permission required';
   end if;
-  if p_mapping_kind not in ('company_profile','partner','item','tax') then
+  if p_mapping_kind is null or p_mapping_kind not in ('company_profile','partner','item','tax') then
     raise exception using errcode='22023',message='Unsupported ETA mapping kind';
   end if;
   if p_payload is null or pg_catalog.jsonb_typeof(p_payload)<>'object' then
