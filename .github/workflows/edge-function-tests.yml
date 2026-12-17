@@ -2,7 +2,7 @@ name: Edge function checks
 
 on:
   push:
-    branches: [main, feature/source-document-e2e-tests]
+    branches: [main, feature/source-document-e2e-tests, feature/invoice-extraction-response-limits]
     paths:
       - "supabase/functions/**"
       - "frontend/lib/journal-csv.ts"
