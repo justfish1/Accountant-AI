@@ -38,7 +38,7 @@ begin
     raise exception using errcode='42501',message='ETA schema sync permission required';
   end if;
   if p_document_type is null or length(btrim(p_document_type)) not between 1 and 20
-    or p_document_type_version is null or length(btrim(p_document_type_version)) not between 1 and 40
+    or p_document_type_version is null or length(btrim(p_document_type_version)) not between 1 and 20
     or p_schema_sha256 is null or p_schema_sha256 !~ '^[a-f0-9]{64}$'
     or p_schema_json is null or pg_catalog.jsonb_typeof(p_schema_json)<>'object'
     or p_schema_json_base64 is null or length(p_schema_json_base64) not between 1 and 2000000
@@ -53,7 +53,7 @@ begin
     v_org,p_company_id,btrim(p_document_type),btrim(p_document_type_version),p_schema_sha256,
     p_schema_json,p_schema_json_base64,p_effective_from,p_effective_to,v_actor
   )
-  on conflict(company_id,document_type,document_type_version,schema_sha256) do nothing
+  on conflict do nothing
   returning id into v_id;
 
   v_inserted := v_id is not null;
