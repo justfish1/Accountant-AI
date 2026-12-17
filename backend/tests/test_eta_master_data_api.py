@@ -255,3 +255,43 @@ def test_eta_master_data_options_are_company_scoped(monkeypatch):
     assert len(calls) == 3
     assert all(call[1]["params"]["company_id"] == "eq.company-1" for call in calls)
     assert all(call[1]["headers"]["Authorization"] == "Bearer verified-access-token" for call in calls)
+
+
+def test_save_eta_mapping_returns_not_found_for_missing_pending_draft(monkeypatch):
+    setup_user(monkeypatch)
+    monkeypatch.setattr("app.main.httpx.post", lambda *_args, **_kwargs: SimpleNamespace(status_code=404))
+    try:
+        response = client.post(
+            "/v1/companies/20000000-0000-4000-8000-000000000051/eta/master-data/save",
+            json={"mapping_kind": "tax", "mapping_id": "50000000-0000-4000-8000-000000000057",
+                  "payload": {"tax_code_id": "50000000-0000-4000-8000-000000000056",
+                              "eta_tax_type": "T1", "eta_sub_type": "V001"}},
+        )
+    finally:
+        teardown_user()
+    assert response.status_code == 404
+
+
+def test_save_eta_mapping_rejects_invalid_party_types_and_unsafe_address(monkeypatch):
+    setup_user(monkeypatch)
+    try:
+        issuer = client.post(
+            "/v1/companies/company-1/eta/master-data/save",
+            json={"mapping_kind": "company_profile", "payload": {
+                "branch_code": "BR-01", "issuer_type": "X", "taxpayer_id": "123456789",
+                "legal_name": "Example Taxpayer", "taxpayer_activity_code": "6201",
+                "address": {"country": "EG"}
+            }},
+        )
+        address = client.post(
+            "/v1/companies/company-1/eta/master-data/save",
+            json={"mapping_kind": "company_profile", "payload": {
+                "branch_code": "BR-01", "issuer_type": "B", "taxpayer_id": "123456789",
+                "legal_name": "Example Taxpayer", "taxpayer_activity_code": "6201",
+                "address": {"country": "EG", "unexpected": {"nested": "value"}}
+            }},
+        )
+    finally:
+        teardown_user()
+    assert issuer.status_code == 422
+    assert address.status_code == 422
