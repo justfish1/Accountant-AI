@@ -3665,10 +3665,12 @@ def sync_eta_document_schema(
             timeout_seconds=settings.eta_preprod_timeout_seconds,
         )
     except EtaSchemaSyncError as exc:
-        if exc.upstream_status in (401, 403):
+        if exc.upstream_status in (400, 401, 403):
             raise HTTPException(status_code=502, detail="ETA PreProd rejected the configured system credentials or taxpayer authorization") from exc
         if exc.upstream_status == 429 or (exc.upstream_status is not None and exc.upstream_status >= 500):
             raise HTTPException(status_code=503, detail="ETA PreProd is temporarily unavailable") from exc
+        if exc.upstream_status is not None:
+            raise HTTPException(status_code=502, detail="ETA PreProd request failed") from exc
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     try:
