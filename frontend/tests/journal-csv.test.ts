@@ -1,5 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert";
 import { parseJournalImportCsv } from "../lib/journal-csv.ts";
+import { serializeCsv } from "../lib/csv-export.ts";
 
 const accounts = [
   { id: "cash-id", code: "1000", is_active: true },
@@ -68,7 +69,6 @@ Deno.test("rejects malformed CSV quoting and invalid headers", () => {
   assertThrows(() => parseJournalImportCsv("date,description,account,debit,credit\n", accounts, period));
 });
 
-import { serializeCsv } from "../lib/csv-export.ts";
 
 Deno.test("serializes UTF-8 CSV with quoting and escaped quotes", () => {
   const csv = serializeCsv(["name", "note"], [["Customer, A", 'said "paid"']]);
