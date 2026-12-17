@@ -394,3 +394,34 @@ def test_create_payment_journal_draft_rejects_unconfirmed_rpc_result(monkeypatch
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Payment journal draft could not be confirmed"
+
+def test_invoice_balances_rejects_non_list_upstream_payload(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_get(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: {"unexpected": "object"})
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/invoice-balances")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Invalid invoice balance response"
+
+
+def test_invoice_aging_rejects_non_list_upstream_payload(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_get(url, **kwargs):
+        return SimpleNamespace(status_code=200, json=lambda: {"unexpected": "object"})
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/invoice-aging")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Invalid invoice aging response"
