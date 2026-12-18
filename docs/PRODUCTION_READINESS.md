@@ -152,7 +152,7 @@ Treat all four as release blockers for the affected modules. Passing migration a
 ### PR #72 — payment allocation and credit/debit note balance
 - Draft PR #72 head `e34ea6fd18191477877cbc5c0dfbde0d924608e6`, based on the latest PR #68 head.
 - Exact-head push workflows passed: database migration checks (`50312209829`), backend checks (`50312209844`), and CodeQL (`50312212357`).
-- The duplicate pull-request-event database workflow is still completing on the same exact head; the push-triggered clean-room run already applied all migrations and passed database security assertions.
+- Both exact-head clean-room database workflows passed: push run `50312209829` and pull-request run `50312228372`; each applied all migrations to a fresh local Supabase database and passed database security assertions.
 - Non-voided credit notes reserve allocation headroom; debit-note effects apply only after their linked journal is posted. Payment and credit-note creation serialize on the source invoice row.
 - Payment settlement regression test plan: 41 assertions, independently checked against 41 actual assertions.
 
