@@ -134,7 +134,7 @@ select throws_ok(
  'approved fixed asset master data cannot be altered');
 select throws_ok(
  $$update public.fixed_asset_depreciation_runs set run_number='TAMPERED' where id=current_setting('test.run_id')::uuid$$,
- '55000','Posted depreciation runs are immutable',
+ '55000','Posted depreciation runs are immutable except for a verified module reversal',
  'posted depreciation run metadata cannot be altered');
 reset role;
 set local role authenticated;
@@ -220,9 +220,8 @@ select throws_ok(
  '20000000-0000-4000-8000-000000000081',current_setting('test.reversal_id')::uuid,
  '25000000-0000-4000-8000-000000000083','2026-12-31','Attempt generic reversal of depreciation reversal'
  )$revrev$,
- '55000',
- 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
- 'generic reversal of a module-specific depreciation reversal is also blocked'
+ '22023','Only original posted entries can be reversed',
+ 'generic reversal of a module-specific depreciation reversal is rejected'
 );
 select is((select count(*)::integer from public.audit_events
  where entity_type='fixed_asset_depreciation_run'
