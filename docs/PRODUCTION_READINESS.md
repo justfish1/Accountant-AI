@@ -100,7 +100,7 @@ Static review of the refreshed accounting stack found three material integrity g
 
 - **Issue #63 — depreciation period coverage:** the depreciation engine records one monthly installment per run while allowing one run per accounting period, including a 12-month FY period. Define whether the module supports monthly-only periods or multi-month periods, then implement and test the correct period coverage and partial-month policy.
 - **Issue #64 — payment/credit-note ordering:** payment allocation validation does not subtract existing non-voided credit notes, although credit-note creation checks existing payment allocations. The invariant is order-dependent and can permit payment allocations plus credit notes to exceed the source invoice.
-- **Issue #65 — bank reconciliation date integrity:** a statement line can be matched to a posted bank-account journal line from outside the statement date range when the signed amounts match.
+- **Issue #65 — bank reconciliation date integrity:** a statement line can be matched to a future-dated posted bank-account journal line dated after the statement period end when the signed amounts match. Legitimate prior-period clearings must remain allowed.
 
 Treat all four as release blockers for the affected modules. Passing migration and API tests does not close these accounting correctness gaps. Add regression tests for both transaction orderings and boundary dates before merge.
 
