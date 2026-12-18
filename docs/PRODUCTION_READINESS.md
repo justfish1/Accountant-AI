@@ -252,7 +252,7 @@ The payment reversal workflow is still subject to independent accounting review,
 - Posting the reversal journal marks the invoice reversed, stores actor/journal metadata, and records an audit event. The existing invoice-balance view excludes the reversed document.
 - Regression plan: 42 assertions in `invoice_approval_journal_link.test.sql`, covering active payment-allocation and credit-note dependency blocking, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
 - Previous exact head `ff1c876dcaa70e1fa69bd5eecb9e993712796027` passed Backend `50322021722`, CodeQL `50322021602`, and clean-room database `50322021704` (22 files, 336 assertions, zero failures; invoice 37/37, fixed-asset 46/46).
-- Latest rebased exact head `866d05bd68e3a5f31b6d85ce67e3469557e7927b` adds the payment-allocation cases and merges the invoice authorization into PR #80's payment-aware generic-reversal guard. Backend `50323743745`, CodeQL `50323743819`, and clean-room database `50323743806` are running.
+- Latest rebased exact head `866d05bd68e3a5f31b6d85ce67e3469557e7927b` adds payment-allocation dependency cases and merges invoice authorization into PR #80's payment-aware generic-reversal guard. Backend `50323743745`, CodeQL `50323743819`, and clean-room database `50323743806` all passed. The clean-room run applied all migrations and passed 357 assertions across 22 SQL files, zero failures; invoice 42/42, fixed-assets 46/46, payments 57/57.
 - PR #81 remains Draft/unmerged. No hosted migration or production data was changed.
 
 
