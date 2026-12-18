@@ -9,7 +9,7 @@ on:
       - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
   pull_request:
-    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing]
+    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
@@ -37,6 +37,11 @@ jobs:
           version: v2.stable
       - name: Clean up any stale local Supabase stack
         run: supabase stop --no-backup || true
+      - name: Select a free local database port
+        run: |
+          DB_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          echo "SUPABASE_DB_PORT=${DB_PORT}" >> "$GITHUB_ENV"
+          echo "Selected isolated local Supabase database port: ${DB_PORT}"
       - name: Start local Supabase stack
         run: supabase start --exclude rest,realtime,functions,studio,mail,analytics,pooler
       - name: Apply all migrations to a clean database
