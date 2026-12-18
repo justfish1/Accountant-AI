@@ -2113,6 +2113,27 @@ def create_commercial_payment_reversal(
     return {"commercial_payment_reversal": _rpc_result(response, "Commercial payment reversal")}
 
 
+@app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/cancel-reversal",
+          tags=["commercial payments"])
+def cancel_commercial_payment_reversal(
+    company_id: str,
+    payment_id: UUID,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Cancel only an unposted module-specific payment reversal draft."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/cancel_commercial_payment_reversal",
+            json={"p_company_id": company_id, "p_payment_id": str(payment_id)},
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment reversal cancellation service temporarily unavailable") from exc
+    return {"commercial_payment_reversal": _rpc_result(response, "Commercial payment reversal cancellation")}
+
+
 @app.post("/v1/companies/{company_id}/journal-entries/{entry_id}/reverse",
           tags=["accounting"], status_code=201)
 def create_journal_reversal(company_id: str, entry_id: str, payload: JournalReversalRequest,
