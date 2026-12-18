@@ -156,6 +156,7 @@ def test_list_commercial_payments_filters_payment_type(monkeypatch):
             "payment_number": "RCT-1",
             "payment_type": "customer_receipt",
             "status": "draft",
+            "journal_reversed": True,
         }])
 
     monkeypatch.setattr("app.main.httpx.get", fake_get)
@@ -168,6 +169,8 @@ def test_list_commercial_payments_filters_payment_type(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["commercial_payments"][0]["payment_type"] == "customer_receipt"
+    assert response.json()["commercial_payments"][0]["journal_reversed"] is True
+    assert "journal_reversed" in captured["params"]["select"]
     assert captured["params"]["payment_type"] == "eq.customer_receipt"
     assert captured["params"]["limit"] == "25"
     assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
