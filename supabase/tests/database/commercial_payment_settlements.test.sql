@@ -170,11 +170,11 @@ select ok(not has_table_privilege('authenticated','public.commercial_payments','
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
 select throws_ok(
- $select * from public.create_journal_reversal(
+ $sql$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000041',
  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
  '25000000-0000-4000-8000-000000000041','2026-06-03','Attempt generic receipt reversal'
- )$,
+ )$sql$,
  '55000',
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
  'generic reversal is blocked for a commercial payment journal'
