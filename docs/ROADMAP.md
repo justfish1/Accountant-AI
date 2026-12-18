@@ -181,3 +181,8 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 - [ ] Complete independent review and merge of PR #68 and PR #72 in dependency order.
 - [ ] Implement atomic, audited module-specific reversal workflows before enabling operational reversals.
 - [ ] Finish staging validation before any production deployment.
+
+## Additional accounting controls — 2026-12-18
+
+- [x] Reject future-dated bank reconciliation matches while preserving prior-period clearings (PR #74; exact-head database, backend and CodeQL checks passed; 22 pgTAP assertions).
+- [ ] Validate monthly-only depreciation runs and mid-month in-service deferral on the refreshed parent stack (PR #76; 23 pgTAP assertions; exact-head CI pending).
