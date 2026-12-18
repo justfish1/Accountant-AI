@@ -553,3 +553,32 @@ def test_create_commercial_payment_reversal_uses_module_specific_rpc(monkeypatch
         "p_description": "Reverse duplicate supplier payment",
     }
     assert response.json()["commercial_payment_reversal"]["status"] == "reversal_draft_created"
+
+def test_cancel_commercial_payment_reversal_uses_module_specific_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["json"] = kwargs["json"]
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
+            "status": "cancelled",
+            "cancelled_journal_entry_id": "90000000-0000-4000-8000-000000000041",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/cancel-reversal"
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert captured["url"].endswith("/rpc/cancel_commercial_payment_reversal")
+    assert captured["json"] == {
+        "p_company_id": "company-1",
+        "p_payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
+    }
+    assert response.json()["commercial_payment_reversal"]["status"] == "cancelled"
