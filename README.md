@@ -48,6 +48,12 @@ API docs: `http://127.0.0.1:8000/docs`
 
 See `frontend/README.md` for local setup and Supabase Auth email confirmation configuration. The frontend requires the FastAPI API origin in `NEXT_PUBLIC_API_BASE_URL`; set the matching `FRONTEND_ORIGINS` value on the API.
 
+## Current development scope
+
+The current stacked development branches include customer/supplier master data, sales invoice and purchase bill drafts, independent invoice approval and journal-draft generation, credit/debit notes, customer receipts, supplier payments, invoice allocations, posted-only balances, aging reports, and spreadsheet-safe CSV exports. PR #48 adds explicit API configuration for the commercial workspaces; PR #49 adds posted-journal reversal handling that restores invoice allocations only after the reversal journal is posted. Additional development foundations cover inventory costing, budgeting, fixed assets, cash-flow activity mapping, Egyptian tax/ETA preflight, and review-first invoice extraction. These capabilities remain under review in draft pull requests and are not a released or production accounting system.
+
+See [Production Readiness](docs/PRODUCTION_READINESS.md) for exact validation evidence, open blockers, and release gates. See [Frontend README](frontend/README.md) for the current dashboard screens.
+
 ## Accounting safeguards
 1. Posted journal entries must balance.
 2. Posted entries are immutable; corrections use linked reversals.
