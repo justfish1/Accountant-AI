@@ -293,3 +293,11 @@ The payment reversal workflow is still subject to independent accounting review,
 - Exact head `3388767f6191fd27d6d6c2b5e33b00c6bc133f03` passed Backend push/PR (`50324389119` / `50324402520`), CodeQL (`50324402111`), and clean-room Database push/PR (`50324389303` / `50324402194`).
 - Both clean-room runs applied all migrations and passed 345 assertions across 22 SQL test files; fixed-assets 50/50 and commercial payments 62/62.
 - PR #82 remains Draft/open/unmerged and mergeable. No hosted migration or production data changed.
+
+
+## Commercial invoice reversal draft cancellation — PR #83
+- Draft PR #83 adds audited cancellation for commercial-invoice reversal journals while their status is `draft` or `approved`, before posting.
+- Cancellation locks journal -> private request -> invoice, removes the pending request and unposted reversal journal/lines, records an audit event, and leaves the source invoice and original posted journal unchanged.
+- The invoice regression test now has 51 assertions, covering cancellation in draft and approved states, journal deletion, unchanged invoice state, audit records, successful retry, and rejection after posting.
+- Exact head `155cae0df9e899fd110bd52b3bff209b9f946c9a`: Backend push `50327032837` passed; CodeQL push `50327032899`, Database push `50327033173`, and PR Backend/Database `50327043812` / `50327043810` were running or queued at documentation time.
+- PR #83 remains Draft/unmerged. No hosted migration, production database, or production data was changed.
