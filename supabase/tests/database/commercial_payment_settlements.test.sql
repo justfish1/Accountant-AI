@@ -1,5 +1,5 @@
 begin;
-select plan(45);
+select plan(52);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -295,13 +295,52 @@ select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='SPY-1'))),
  'posted','supplier payment journal posted through existing journal workflow');
 
+select set_config('test.supplier_payment_reversal_id', (select entry_id::text from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select journal_entry_id from public.commercial_payments where payment_number='SPY-1'),
+ '25000000-0000-4000-8000-000000000041','2026-06-05','Reverse synthetic supplier payment')), true);
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),60::numeric,
+ 'supplier reversal draft does not release payable before posting');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000041',current_setting('test.supplier_payment_reversal_id')::uuid)),
+ 'approved','supplier payment reversal requires independent approval');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000041',current_setting('test.supplier_payment_reversal_id')::uuid)),
+ 'posted','posted supplier payment reversal releases payable settlement');
+
+select ok((select journal_reversed from public.commercial_payments where payment_number='SPY-1'),
+ 'supplier payment is marked reversed only after reversal journal posts');
+
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),100::numeric,
+ 'reversing supplier payment restores payable balance');
+
+select is((select reserved_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),0::numeric,
+ 'reversing supplier payment releases reserved payable allocation');
+
+select is((select status from public.create_commercial_payment(
+ '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
+ '40000000-0000-4000-8000-000000000042','supplier_payment','SPY-REPLACEMENT','2026-06-06','EGP',20,
+ '30000000-0000-4000-8000-000000000044',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.purchase_invoice_id')::uuid,'amount','20'))
+)), 'draft','reversed supplier payment allocation can be reassigned');
+
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.purchase_invoice_id')::uuid),60::numeric,
  'posted supplier payment reduces payable balance');
 
 select is((select overdue_over_90 from public.commercial_invoice_aging
  where partner_id='40000000-0000-4000-8000-000000000042' and document_type='purchase_bill' and currency='EGP'),
- 60::numeric,'supplier aging report reflects posted payment in over-90-day bucket');
+ 100::numeric,'supplier aging report reflects restored payable after payment reversal');
 
 select * from finish();
 reset role;
