@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(23);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000071','authenticated','authenticated','bank-admin@example.invalid','',now(),now(),now()),
@@ -75,6 +75,18 @@ select set_config('test.line_one',(select line_id::text from public.add_bank_rec
 select is((select status from public.match_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.line_one')::uuid,
  current_setting('test.ledger_one')::uuid)),'matched','posted bank ledger line matched exactly');
+
+select throws_ok(
+ $bankrev$select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000071',
+ current_setting('test.entry_one')::uuid,
+ '25000000-0000-4000-8000-000000000071','2026-06-30',
+ 'Attempt generic reversal of an actively reconciled bank movement'
+ )$bankrev$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal is blocked for a bank-reconciled journal entry'
+);
 select throws_ok(
  $$select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
  current_setting('test.line_one')::uuid,current_setting('test.ledger_two')::uuid)$$,
