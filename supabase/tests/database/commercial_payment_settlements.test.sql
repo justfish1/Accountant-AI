@@ -1,5 +1,5 @@
 begin;
-select plan(41);
+select plan(62);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -284,6 +284,132 @@ select is((select status from public.void_commercial_payment_draft(
  (select id from public.commercial_payments where payment_number='RCT-DEBIT-NOTE'),
  'Release debit note allocation test'
 )), 'voided','test payment draft is voided and releases its allocation');
+
+
+select set_config('test.payment_settled_before_reversal',
+ (select settled_amount::text from public.commercial_invoice_balances
+  where invoice_id=current_setting('test.invoice_id')::uuid),true);
+select set_config('test.payment_available_before_reversal',
+ (select available_to_allocate::text from public.commercial_invoice_balances
+  where invoice_id=current_setting('test.invoice_id')::uuid),true);
+
+
+select set_config('test.cancelled_payment_reversal_id',r.reversal_journal_entry_id::text,true)
+from public.create_commercial_payment_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041',
+ '2026-06-03',
+ 'Draft payment reversal to cancel before retry'
+) r;
+select is((select status from public.cancel_commercial_payment_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.commercial_payments where payment_number='RCT-1')
+)), 'cancelled','unposted commercial payment reversal draft can be cancelled');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_payment_reversal_id')::uuid),
+ 0,'cancelled payment reversal journal is deleted');
+select is((select status from public.commercial_payments where payment_number='RCT-1'),
+ 'journal_draft_created','cancelling a draft leaves the original payment posted');
+select is((select settled_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ current_setting('test.payment_settled_before_reversal')::numeric,
+ 'cancelling a payment reversal draft leaves invoice settlement unchanged');
+select is((select count(*)::integer from public.audit_events
+ where entity_type='commercial_payment'
+  and entity_id=(select id from public.commercial_payments where payment_number='RCT-1')
+  and event_type='commercial_payment.reversal_draft_cancelled'),
+ 1,'payment reversal draft cancellation writes one audit event');
+
+select
+ set_config('test.payment_reversal_journal',r.reversal_journal_entry_id::text,true),
+ set_config('test.payment_reversal_status',r.status,true)
+from public.create_commercial_payment_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041',
+ '2026-06-03',
+ 'Reverse customer receipt after settlement review'
+) r;
+select is(current_setting('test.payment_reversal_status'),'reversal_draft_created',
+ 'module-specific payment reversal creates a controlled draft request');
+select is((select status from public.journal_entries
+ where id=current_setting('test.payment_reversal_journal')::uuid),
+ 'draft','payment reversal creates a draft journal for independent approval');
+select is((select settled_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ current_setting('test.payment_settled_before_reversal')::numeric,
+ 'invoice remains settled while payment reversal journal is only a draft');
+select throws_ok(
+ $paydup$select * from public.create_commercial_payment_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041','2026-06-03','Duplicate payment reversal'
+ )$paydup$,
+ '23505','Payment already has a reversal request',
+ 'duplicate payment reversal requests are rejected'
+);
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000041',
+ current_setting('test.payment_reversal_journal')::uuid)),
+ 'approved','payment reversal journal requires independent approval');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000041',
+ current_setting('test.payment_reversal_journal')::uuid)),
+ 'posted','posting approved payment reversal completes the GL reversal');
+
+select is((select status from public.commercial_payments
+ where payment_number='RCT-1'),'reversed',
+ 'payment becomes reversed only after its linked reversal journal posts');
+select is((select reversal_journal_entry_id from public.commercial_payments
+ where payment_number='RCT-1'),current_setting('test.payment_reversal_journal')::uuid,
+ 'payment records the posted reversal journal');
+select ok((select reversed_at is not null
+ and reversed_by='00000000-0000-4000-8000-000000000043'::uuid
+ from public.commercial_payments where payment_number='RCT-1'),
+ 'payment reversal records posting actor and timestamp');
+select is((select settled_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ 0::numeric,'posted payment reversal restores the invoice settled balance');
+select is((select reserved_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ 0::numeric,'reversed payment allocations no longer reserve invoice balance');
+select is((select available_to_allocate from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ current_setting('test.payment_available_before_reversal')::numeric+40,
+ 'posted payment reversal restores exactly the payment allocation headroom');
+select is((select count(*)::integer from public.commercial_payment_allocations a
+ join public.commercial_payments p on p.id=a.payment_id and p.company_id=a.company_id
+ where p.payment_number='RCT-1'),1,
+ 'original payment allocation remains stored as audit evidence');
+
+select throws_ok(
+ $payrevrev$select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ current_setting('test.payment_reversal_journal')::uuid,
+ '25000000-0000-4000-8000-000000000041','2026-06-03','Reverse the payment reversal'
+ )$payrevrev$,
+ '22023','Only original posted entries can be reversed',
+ 'generic reversal of a module-specific payment reversal is rejected'
+);
+select is((select count(*)::integer from public.audit_events
+ where entity_type='commercial_payment'
+  and entity_id=(select id from public.commercial_payments where payment_number='RCT-1')
+  and event_type='commercial_payment.reversed'),
+ 1,'completed payment reversal writes one audit event');
+
+select is((select status from public.create_commercial_payment(
+ '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
+ '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-AFTER-REVERSAL','2026-06-06','EGP',51,
+ '30000000-0000-4000-8000-000000000044',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.invoice_id')::uuid,'amount','51'))
+)), 'draft','new payment allocation can reuse headroom released by reversed payment');
 
 select * from finish();
 reset role;
