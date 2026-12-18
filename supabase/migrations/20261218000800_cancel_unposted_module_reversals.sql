@@ -14,6 +14,7 @@ declare
   v_actor uuid:=auth.uid();
   v_request record;
   v_journal_status text;
+  v_reversal_of_entry_id uuid;
   v_run record;
 begin
   if v_actor is null then
@@ -33,12 +34,13 @@ begin
     raise exception using errcode='P0002',message='Pending depreciation reversal draft not found';
   end if;
 
-  select je.status into v_journal_status
+  select je.status,je.reversal_of_entry_id into v_journal_status,v_reversal_of_entry_id
   from public.journal_entries je
   where je.company_id=p_company_id and je.id=v_request.reversal_journal_entry_id
   for update;
 
-  if not found or v_journal_status not in ('draft','approved') then
+  if not found or v_journal_status not in ('draft','approved')
+     or v_reversal_of_entry_id is distinct from v_request.original_journal_entry_id then
     raise exception using errcode='55000',message='Only an unposted depreciation reversal journal can be cancelled';
   end if;
 
@@ -133,6 +135,7 @@ declare
   v_actor uuid:=auth.uid();
   v_request record;
   v_journal_status text;
+  v_reversal_of_entry_id uuid;
   v_payment record;
 begin
   if v_actor is null then
@@ -152,12 +155,13 @@ begin
     raise exception using errcode='P0002',message='Pending payment reversal draft not found';
   end if;
 
-  select je.status into v_journal_status
+  select je.status,je.reversal_of_entry_id into v_journal_status,v_reversal_of_entry_id
   from public.journal_entries je
   where je.company_id=p_company_id and je.id=v_request.reversal_journal_entry_id
   for update;
 
-  if not found or v_journal_status not in ('draft','approved') then
+  if not found or v_journal_status not in ('draft','approved')
+     or v_reversal_of_entry_id is distinct from v_request.original_journal_entry_id then
     raise exception using errcode='55000',message='Only an unposted payment reversal journal can be cancelled';
   end if;
 
