@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(18);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -94,6 +94,13 @@ select throws_ok(
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000091',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000091","role":"authenticated"}',true);
+select is((select count(*)::integer from public.audit_events
+ where event_type='inventory.adjustment_reversal_draft_cancelled'
+  and entity_id=current_setting('test.receipt_id')::uuid),0,
+ 'denied cross-tenant cancellation writes no audit event');
+select is((select status from public.inventory_adjustments
+ where id=current_setting('test.receipt_id')::uuid),'posted',
+ 'denied cross-tenant cancellation leaves the source posted');
 select is((select status from public.inventory_adjustments
  where id=current_setting('test.reversal_id')::uuid),'draft',
  'denied cross-tenant cancellation leaves reversal draft unchanged');
