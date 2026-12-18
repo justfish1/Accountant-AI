@@ -140,7 +140,7 @@ These refresh branches reconcile parent snapshots; they do not merge the feature
 
 The refreshed PRs #53 and #54 supersede older non-mergeable draft PRs #25 and #26; PR #58 supersedes the older non-mergeable budgeting PR #32. Review and integrate only one implementation of each feature, following the refreshed dependency graph documented in `docs/PRODUCTION_READINESS.md`.
 
-PR #43 (bounded invoice-source streaming safety) is not yet reconciled: its branch is 10 commits ahead / 3 behind its base and GitHub reports it non-mergeable. Refresh its parent deliberately, preserve the source-read and cancellation tests, then run exact-head Edge Function, source-document E2E, backend/frontend as applicable, CodeQL, and clean-room checks. No automatic rebase, merge, or close was performed.
+PR #43 (bounded invoice-source streaming safety) remains open but is superseded because it is 10 commits ahead / 3 behind its base and GitHub reports it non-mergeable. PR #66 refreshes the work on the current source-document E2E base, preserves source-read and cancellation tests, adds bounded JSON request/provider response reading, and passes exact-head Edge Function plus source-document E2E workflows. Keep PR #43 unmerged; it has not been closed.
 
 ## Current status and limitations
 
@@ -152,7 +152,7 @@ The document upload path creates tenant-checked metadata, uploads bytes directly
 
 The repository now contains an ordered, timestamped Supabase migration chain mirroring the database source files, plus a GitHub Actions clean-room migration workflow. The hosted development database was provisioned iteratively; the new workflow must pass on a fresh local Supabase stack before reproducibility can be claimed. Full hosted API/Storage integration tests, backup/restore rehearsal, monitoring, operational runbooks, and independent security/accounting review remain required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
 
-The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only journal proposal specialist with exact evidence and balance validation, and a read-only financial analysis specialist. Financial analysis reads posted-only statements, computes metrics server-side, and validates that model narratives reference only available metric keys without introducing numbers. Both model-backed features remain disabled until an approved provider, budget, and data-processing terms are configured. Review-only invoice extraction and bounded response/evidence validation exist (PRs #43–44), but no OCR provider is configured or enabled. Malware scanning, tax/legal knowledge retrieval, and remaining specialist agents are not implemented.
+The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only journal proposal specialist with exact evidence and balance validation, and a read-only financial analysis specialist. Financial analysis reads posted-only statements, computes metrics server-side, and validates that model narratives reference only available metric keys without introducing numbers. Both model-backed features remain disabled until an approved provider, budget, and data-processing terms are configured. Review-only invoice extraction and bounded response/evidence validation exist (PR #66 refreshes #43; PR #44 adds evidence validation), but no OCR provider is configured or enabled. Malware scanning, tax/legal knowledge retrieval, and remaining specialist agents are not implemented.
 
 
 ## New release blockers and current work — 2026-12-18
@@ -160,7 +160,7 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 - [ ] Resolve [Issue #63](https://github.com/justfish1/Accountant-AI/issues/63): depreciation period coverage and partial-month policy; add annual and monthly regression tests.
 - [ ] Resolve [Issue #64](https://github.com/justfish1/Accountant-AI/issues/64): enforce the invoice balance invariant regardless of whether credit notes or payment allocations are created first.
 - [ ] Resolve [Issue #65](https://github.com/justfish1/Accountant-AI/issues/65): reject bank-reconciliation matches whose posted journal date is outside the statement period.
-- [ ] Validate [PR #66](https://github.com/justfish1/Accountant-AI/pull/66) on its exact current head with Edge Function and isolated source-document E2E workflows; do not merge until both pass.
+- [x] Validate [PR #66](https://github.com/justfish1/Accountant-AI/pull/66) on exact head `22eb95acdd2b93b7121435a0235a39464ff2cb2f`: Edge Function run `50307985968` and source-document E2E run `50307985919` both passed. PR #66 remains draft pending review and dependency-ordered integration.
 - [ ] Re-run exact-head checks after all accounting fixes; passing parent-refresh checks alone is not release acceptance.
 
 - [ ] Resolve [Issue #67](https://github.com/justfish1/Accountant-AI/issues/67): coordinate generic journal reversals with linked invoices, payments, credit/debit notes, inventory and depreciation subledgers.
