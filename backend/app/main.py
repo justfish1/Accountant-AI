@@ -193,6 +193,33 @@ class UpdateCommercialInvoiceDraftRequest(BaseModel):
         return self
 
 
+class CommercialCreditDebitNoteLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=500)
+    quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    unit_price: Decimal = Field(ge=0, max_digits=20, decimal_places=4)
+
+
+class CreateCommercialCreditDebitNoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_invoice_id: UUID
+    note_type: Literal["sales_credit_note", "sales_debit_note", "purchase_credit_note", "purchase_debit_note"]
+    note_number: str = Field(min_length=1, max_length=80)
+    note_date: date
+    reason: str = Field(min_length=5, max_length=1000)
+    notes: str | None = Field(default=None, max_length=2000)
+    lines: list[CommercialCreditDebitNoteLineInput] = Field(min_length=1, max_length=200)
+
+
+class VoidCommercialCreditDebitNoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class CommercialPaymentAllocationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -913,6 +940,168 @@ def set_cash_bank_account(
     if not isinstance(rows, list) or len(rows) != 1:
         raise HTTPException(status_code=502, detail="Cash/bank classification could not be confirmed")
     return {"account": rows[0]}
+
+
+@app.get("/v1/companies/{company_id}/commercial-credit-debit-notes", tags=["commercial notes"])
+def list_commercial_credit_debit_notes(
+    company_id: str,
+    note_type: Literal["sales_credit_note", "sales_debit_note", "purchase_credit_note", "purchase_debit_note"] | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List tenant-visible credit/debit notes and their source invoice."""
+    settings = get_settings()
+    params = {
+        "select": "id,organization_id,company_id,source_invoice_id,partner_id,note_type,note_number,note_date,currency,reason,notes,total_amount,status,approved_by,approved_at,journal_entry_id,voided_at,void_reason,created_at,commercial_credit_debit_note_lines(id,account_id,description,quantity,unit_price,line_total)",
+        "company_id": f"eq.{company_id}",
+        "order": "note_date.desc,created_at.desc",
+        "limit": str(limit),
+    }
+    if note_type:
+        params["note_type"] = f"eq.{note_type}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/commercial_credit_debit_notes",
+            params=params, headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial note service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve commercial notes")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid commercial note response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid commercial note response")
+    return {"commercial_credit_debit_notes": rows, "limit": limit}
+
+
+@app.post(
+    "/v1/organizations/{organization_id}/companies/{company_id}/commercial-credit-debit-notes",
+    tags=["commercial notes"], status_code=201,
+)
+def create_commercial_credit_debit_note(
+    organization_id: str,
+    company_id: str,
+    payload: CreateCommercialCreditDebitNoteRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create an audited note draft; approval and journal posting remain separate."""
+    from decimal import ROUND_HALF_UP
+
+    settings = get_settings()
+    lines = []
+    for line in payload.lines:
+        line_total = (line.quantity * line.unit_price).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        lines.append({
+            "account_id": line.account_id, "description": line.description,
+            "quantity": str(line.quantity), "unit_price": str(line.unit_price),
+            "line_total": str(line_total),
+        })
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_credit_debit_note",
+            json={
+                "p_organization_id": organization_id, "p_company_id": company_id,
+                "p_source_invoice_id": str(payload.source_invoice_id), "p_note_type": payload.note_type,
+                "p_note_number": payload.note_number, "p_note_date": payload.note_date.isoformat(),
+                "p_reason": payload.reason, "p_lines": lines, "p_notes": payload.notes,
+            },
+            headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial note creation service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Commercial note creation permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Commercial note details were rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create commercial note")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid commercial note creation response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Commercial note creation could not be confirmed")
+    return {"commercial_credit_debit_note": rows[0], "draft_only": True, "journal_created": False, "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/commercial-credit-debit-notes/{note_id}/approve", tags=["commercial notes"])
+def approve_commercial_credit_debit_note(company_id: str, note_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Approve a note independently; the database rejects creator self-approval."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/approve_commercial_credit_debit_note",
+            json={"p_company_id": company_id, "p_note_id": str(note_id)},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial note approval service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Commercial note approval permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Commercial note approval was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to approve commercial note")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Commercial note approval could not be confirmed")
+    return {"commercial_credit_debit_note": rows[0], "journal_created": False, "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/commercial-credit-debit-notes/{note_id}/void", tags=["commercial notes"])
+def void_commercial_credit_debit_note(
+    company_id: str, note_id: UUID, payload: VoidCommercialCreditDebitNoteRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Void an unapproved note draft with a mandatory audit reason."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/void_commercial_credit_debit_note_draft",
+            json={"p_company_id": company_id, "p_note_id": str(note_id), "p_reason": payload.reason.strip()},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial note void service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Commercial note void permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Commercial note void was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to void commercial note")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Commercial note void could not be confirmed")
+    return {"commercial_credit_debit_note": rows[0], "journal_created": False, "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/commercial-credit-debit-notes/{note_id}/journal-draft", tags=["commercial notes"])
+def create_commercial_credit_debit_note_journal_draft(
+    company_id: str, note_id: UUID, user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create a linked journal draft; journal approval and posting remain separate."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_credit_debit_note_journal_draft",
+            json={"p_company_id": company_id, "p_note_id": str(note_id)},
+            headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial note journal service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Commercial note journal permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Commercial note journal was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create commercial note journal")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Commercial note journal could not be confirmed")
+    return {"commercial_credit_debit_note": rows[0], "journal_posted": False}
 
 
 @app.get("/v1/companies/{company_id}/commercial-payments", tags=["commercial payments"])
