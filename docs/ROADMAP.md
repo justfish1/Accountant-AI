@@ -124,6 +124,18 @@ The following work exists on a dependent draft pull-request stack and is not mer
 - PR #50 consolidates compatible React/React DOM and type-package versions. Exact head `dd839cfa21113f583056ebbf5651a2dc6d634a8f` passed frontend (`50299979671`), backend (`50299979502`), and CodeQL (`50299979452`). It replaces the now-closed Dependabot PRs #3 and #7. It remains draft/open/unmerged.
 - Independent Dependabot updates #5 (pytest), #6 (pydantic-settings), #8 (httpx), #9 (FastAPI), and #10 (Uvicorn) each passed exact-head backend and CodeQL checks. Frontend updates #12 (`@supabase/supabase-js`), #13 (`@types/node`), and #15 (TypeScript 7) each passed exact-head frontend, backend, and CodeQL checks. All eight remain open and unmerged; review compatibility and release notes before merging them into `main`.
 
+## Latest verified stacked refreshes — 2026-12-18
+
+All eight parent-refresh pull requests below remain draft/open/unmerged. Their exact current heads passed backend, frontend, CodeQL, and clean-room database migration workflows:
+
+- #53 AR/AP settlements → #54 credit/debit notes → #55 bank reconciliation → #56 inventory foundation.
+- From #56, one branch continues #57 inventory costing/GL → #58 budgeting.
+- A second branch continues #59 fixed-asset foundation → #60 depreciation/GL integration.
+
+Current tested heads: #53 `697052a358c2bc66d21850fee703c289ab64be1d`; #54 `2da94936194b4e869e61a9d4badd7a039d1d81a6`; #55 `e40b31a449f4a83154c6d448829e8af0d5ad8e13`; #56 `bb30928c736660b5fa736e8c49f04fb3cb4e5ee6`; #57 `d12c03b0a2f51234072cadcd358351252e09ac9b`; #58 `d5e2e4bad11ccb7a9c01eee3d48f1bebb3d5bca7`; #59 `4b59342b88a95be5cbced17edd6ca7de3e8b4253`; #60 `381d7bbf5bed81054c9c539242effac404eabf23`.
+
+These refresh branches reconcile parent snapshots; they do not merge the features. Review and merge only in dependency order after checking the current diff and exact-head CI. No deployment or hosted migration is implied.
+
 ## Current status and limitations
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and two deployed Edge Functions: `verify-source-document` and `download-source-document`. The latest Supabase security and health checks returned no findings. The performance advisor no longer reports unindexed foreign keys; it reports informational unused-index notices because the development project has almost no workload.
