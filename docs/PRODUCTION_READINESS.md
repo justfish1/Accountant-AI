@@ -298,6 +298,7 @@ The payment reversal workflow is still subject to independent accounting review,
 ## Commercial invoice reversal draft cancellation — PR #83
 - Draft PR #83 adds audited cancellation for commercial-invoice reversal journals while their status is `draft` or `approved`, before posting.
 - Cancellation locks journal -> private request -> invoice, removes the pending request and unposted reversal journal/lines, records an audit event, and leaves the source invoice and original posted journal unchanged.
-- The invoice regression test now has 51 assertions, covering cancellation in draft and approved states, journal deletion, unchanged invoice state, audit records, successful retry, and rejection after posting.
-- Exact head `155cae0df9e899fd110bd52b3bff209b9f946c9a`: Backend push `50327032837` passed; CodeQL push `50327032899`, Database push `50327033173`, and PR Backend/Database `50327043812` / `50327043810` were running or queued at documentation time.
+- The invoice regression test now has 52 assertions, covering cancellation in draft and approved states, journal deletion, unchanged invoice state, audit records, successful retry, and rejection after posting.
+- Corrected exact head `2747ed3bd6815285502b0598ddad8bcd2969e2e3` passed Backend push/PR (`50327712490` / `50327721442`), CodeQL push/PR (`50327712479` / `50327721422`), and clean-room Database push/PR (`50327712564` / `50327721478`). Both database runs applied all migrations and passed 367 assertions across 22 SQL test files, zero failures; invoice reversal 52/52.
+- An initial run found a pgTAP plan mismatch (52 assertions executed vs 51 planned); the plan was corrected and both clean-room reruns passed.
 - PR #83 remains Draft/unmerged. No hosted migration, production database, or production data was changed.
