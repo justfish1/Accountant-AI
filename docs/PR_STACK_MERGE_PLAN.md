@@ -71,3 +71,13 @@ These PRs are still unmerged. Review changelogs and compatibility, then merge de
 4. Keep all production Supabase migrations, hosted schema changes, provider activation, and deployments out of this development merge sequence.
 5. Obtain independent accounting, Egyptian tax, security, and operational reviews before a supervised pilot.
 6. Do not merge or deploy any PR solely because this document lists passing checks.
+## Refreshed canonical replacement stack (2026-12-18)
+
+`#53 → #54 → #55` is the clean replacement chain after detecting stale parent snapshots in the original #25/#26/#27 stack:
+
+- #53 refreshes AR/AP settlements on the latest PR #24 head. It is mergeable and its exact-head frontend, backend, and CodeQL checks passed; clean-room database validation is still running.
+- #54 refreshes credit/debit notes on #53. It is mergeable and its exact-head frontend, backend, and CodeQL checks passed; clean-room database validation is still running.
+- #55 refreshes bank reconciliation on #54. It is mergeable; exact-head frontend, backend, CodeQL, and clean-room database workflows have started and are still running.
+- #51/#52 were intermediate refreshes based on the older PR #25 parent snapshot. They are not the canonical replacement stack.
+- Keep original #25/#26/#27 and intermediate #51/#52 open until #53/#54/#55 finish exact-head validation and review. Then close the superseded PRs without merging duplicates.
+- PR #25's original branch is dirty and behind its updated base; #53 starts from the current PR #24 head. This avoids force-pushing or rewriting the old branch.
