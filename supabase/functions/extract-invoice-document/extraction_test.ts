@@ -1,0 +1,86 @@
+import { validateAdapterUrl, readLimitedJson } from "./adapter.ts";
+import { validateInvoiceExtraction } from "./validation.ts";
+
+Deno.test("adapter URL requires the exact approved HTTPS hostname", () => {
+  const valid = validateAdapterUrl("https://ocr.example.com/v1/extract", "ocr.example.com");
+  if (valid.hostname !== "ocr.example.com") throw new Error("unexpected hostname");
+  for (const candidate of [
+    "http://ocr.example.com/extract",
+    "https://evil.example.com/extract",
+    "https://ocr.example.com.evil.test/extract",
+    "https://user:pass@ocr.example.com/extract",
+    "https://ocr.example.com:444/extract",
+    "https://127.0.0.1/extract",
+  ]) {
+    let rejected = false;
+    try { validateAdapterUrl(candidate, "ocr.example.com"); } catch { rejected = true; }
+    if (!rejected) throw new Error(`unsafe adapter URL accepted: ${candidate}`);
+  }
+});
+
+Deno.test("adapter host rejects local and IP literal destinations", () => {
+  for (const host of ["localhost", "service.internal", "127.0.0.1", "::1", "ocr.example.com/path"]) {
+    let rejected = false;
+    try { validateAdapterUrl(`https://${host}/extract`, host); } catch { rejected = true; }
+    if (!rejected) throw new Error(`unsafe adapter host accepted: ${host}`);
+  }
+});
+
+Deno.test("limited JSON reader parses a bounded response", async () => {
+  const response = new Response(JSON.stringify({ ok: true }), {
+    headers: { "content-type": "application/json" },
+  });
+  const value = await readLimitedJson(response) as { ok?: boolean };
+  if (value.ok !== true) throw new Error("response was not parsed");
+});
+
+Deno.test("limited JSON reader rejects invalid declared lengths", async () => {
+  const response = new Response("{}", { headers: { "content-length": "-1" } });
+  let rejected = false;
+  try { await readLimitedJson(response); } catch { rejected = true; }
+  if (!rejected) throw new Error("invalid content-length was accepted");
+});
+
+Deno.test("invoice extraction requires evidence for every populated key field", () => {
+  let rejected = false;
+  try {
+    validateInvoiceExtraction({
+      invoice_number: "INV-1",
+      confidence: 0.9,
+      status: "needs_review",
+    });
+  } catch { rejected = true; }
+  if (!rejected) throw new Error("extraction without evidence was accepted");
+});
+
+Deno.test("invoice extraction detects arithmetic inconsistencies without auto-correcting", () => {
+  const result = validateInvoiceExtraction({
+    subtotal: "100.00",
+    tax_total: "14.00",
+    grand_total: "120.00",
+    confidence: 0.9,
+    status: "needs_review",
+    evidence: [{ field_path: "grand_total", excerpt: "Total 120.00" }],
+  });
+  const warnings = result.warnings as string[];
+  if (!warnings.includes("invoice_total_mismatch")) {
+    throw new Error("total mismatch warning was not added");
+  }
+  if (result.grand_total !== "120.00") throw new Error("provider amount should remain unchanged for human review");
+});
+
+Deno.test("invoice extraction rejects provider attempts to approve or post", () => {
+  for (const status of ["approved", "posted", "accepted"]) {
+    let rejected = false;
+    try {
+      validateInvoiceExtraction({ confidence: 0.9, status });
+    } catch { rejected = true; }
+    if (!rejected) throw new Error(`unsafe status accepted: ${status}`);
+  }
+});
+
+Deno.test("invoice extraction rejects unknown provider fields", () => {
+  let rejected = false;
+  try { validateInvoiceExtraction({ confidence: 0.9, auto_post: true }); } catch { rejected = true; }
+  if (!rejected) throw new Error("unknown provider field was accepted");
+});
