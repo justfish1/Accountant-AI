@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string } };
@@ -12,8 +12,11 @@ type MappingRow = {
   created_by?: string;
   approved_by?: string | null;
   branch_code?: string;
-  legal_name?: string;
+  issuer_type?: string;
   taxpayer_id?: string;
+  taxpayer_activity_code?: string;
+  legal_name?: string;
+  address?: Record<string, string>;
   partner_id?: string;
   eta_party_type?: string;
   eta_party_id?: string;
@@ -28,7 +31,7 @@ type MappingRow = {
   document_type_version?: string;
   schema_sha256?: string;
   retrieved_at?: string;
-  [key: string]: string | null | undefined;
+  [key: string]: string | null | undefined | Record<string, string>;
 };
 type EtaData = {
   company_profiles: MappingRow[];
@@ -37,6 +40,8 @@ type EtaData = {
   tax_mappings: MappingRow[];
   document_schemas: MappingRow[];
 };
+type SourceOption = { id: string; label: string };
+type Draft = Record<string, string>;
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const emptyData: EtaData = {
@@ -49,6 +54,12 @@ const sections: { key: keyof EtaData; title: string; kind?: MappingKind; fields:
   { key: "tax_mappings", title: "ربط أكواد الضرائب", kind: "tax", fields: ["tax_code_id", "eta_tax_type", "eta_sub_type"] },
   { key: "document_schemas", title: "إصدارات مخططات ETA", fields: ["document_type", "document_type_version", "schema_sha256", "retrieved_at"] },
 ];
+const emptyDraft: Draft = {
+  branch_code: "", issuer_type: "B", taxpayer_id: "", legal_name: "", taxpayer_activity_code: "",
+  address: '{"country":"EG"}', partner_id: "", eta_party_type: "", eta_party_id: "",
+  item_id: "", eta_item_type: "EGS", eta_item_code: "", eta_unit_type: "",
+  tax_code_id: "", eta_tax_type: "", eta_sub_type: "",
+};
 
 export default function EtaMasterDataPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -56,11 +67,19 @@ export default function EtaMasterDataPage() {
   const [organizationId, setOrganizationId] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [token, setToken] = useState("");
+  const [userId, setUserId] = useState("");
   const [data, setData] = useState<EtaData>(emptyData);
+  const [options, setOptions] = useState<{ partners: SourceOption[]; items: SourceOption[]; tax_codes: SourceOption[] }>({ partners: [], items: [], tax_codes: [] });
+  const [mappingKind, setMappingKind] = useState<MappingKind>("company_profile");
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [editId, setEditId] = useState("");
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [schemaDocumentType, setSchemaDocumentType] = useState("i");
+  const [syncingSchema, setSyncingSchema] = useState(false);
 
   const request = useCallback(async (path: string, init?: RequestInit) => {
     const response = await fetch(API + path, {
@@ -77,6 +96,13 @@ export default function EtaMasterDataPage() {
     if (!companyId || !token) return;
     const result = await request("/v1/companies/" + companyId + "/eta/master-data");
     setData({ ...emptyData, ...(result.eta_master_data || {}) });
+    const source = await request("/v1/companies/" + companyId + "/eta/master-data/options");
+    const rows = source.options || {};
+    setOptions({
+      partners: (rows.partners || []).map((x: { id: string; partner_code: string; legal_name: string }) => ({ id: x.id, label: x.partner_code + " · " + x.legal_name })),
+      items: (rows.items || []).map((x: { id: string; sku: string; name: string; unit_of_measure: string }) => ({ id: x.id, label: x.sku + " · " + x.name + " (" + x.unit_of_measure + ")" })),
+      tax_codes: (rows.tax_codes || []).map((x: { id: string; code: string; name: string; tax_category: string }) => ({ id: x.id, label: x.code + " · " + x.name + " (" + x.tax_category + ")" })),
+    });
   }, [companyId, token, request]);
 
   useEffect(() => {
@@ -87,6 +113,7 @@ export default function EtaMasterDataPage() {
         if (!sessionData.session) { window.location.href = "/login"; return; }
         if (!active) return;
         setToken(sessionData.session.access_token);
+        setUserId(sessionData.session.user.id);
         const response = await fetch(API + "/v1/organizations", {
           headers: { Authorization: "Bearer " + sessionData.session.access_token },
           cache: "no-store",
@@ -120,20 +147,91 @@ export default function EtaMasterDataPage() {
   }, [organizationId, token, request]);
 
   useEffect(() => {
-    if (!companyId || !token) { setData(emptyData); return; }
+    if (!companyId || !token) { setData(emptyData); setOptions({ partners: [], items: [], tax_codes: [] }); return; }
     let active = true;
     void loadData().catch(e => { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل إعدادات ETA"); });
     return () => { active = false; };
   }, [companyId, token, loadData]);
 
+  function startEdit(kind: MappingKind, row: MappingRow) {
+    setMappingKind(kind);
+    setEditId(row.id);
+    setDraft({
+      ...emptyDraft,
+      branch_code: row.branch_code || "", issuer_type: row.issuer_type || "B",
+      taxpayer_id: row.taxpayer_id || "", legal_name: row.legal_name || "",
+      taxpayer_activity_code: row.taxpayer_activity_code || "",
+      address: JSON.stringify(row.address || { country: "EG" }),
+      partner_id: row.partner_id || "", eta_party_type: row.eta_party_type || "",
+      eta_party_id: row.eta_party_id || "", item_id: row.item_id || "",
+      eta_item_type: row.eta_item_type || "EGS", eta_item_code: row.eta_item_code || "",
+      eta_unit_type: row.eta_unit_type || "", tax_code_id: row.tax_code_id || "",
+      eta_tax_type: row.eta_tax_type || "", eta_sub_type: row.eta_sub_type || "",
+    });
+    setError("");
+    setNotice("تعديل مسودة معلقة فقط. السجلات المعتمدة لا يمكن تعديلها.");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function saveMapping(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const payload: Record<string, unknown> = {};
+      if (mappingKind === "company_profile") {
+        Object.assign(payload, {
+          branch_code: draft.branch_code, issuer_type: draft.issuer_type, taxpayer_id: draft.taxpayer_id,
+          legal_name: draft.legal_name, taxpayer_activity_code: draft.taxpayer_activity_code,
+          address: JSON.parse(draft.address),
+        });
+      } else if (mappingKind === "partner") {
+        Object.assign(payload, {
+          partner_id: draft.partner_id, eta_party_type: draft.eta_party_type, eta_party_id: draft.eta_party_id,
+          legal_name: draft.legal_name, address: JSON.parse(draft.address),
+        });
+      } else if (mappingKind === "item") {
+        Object.assign(payload, { item_id: draft.item_id, eta_item_type: draft.eta_item_type, eta_item_code: draft.eta_item_code, eta_unit_type: draft.eta_unit_type });
+      } else {
+        Object.assign(payload, { tax_code_id: draft.tax_code_id, eta_tax_type: draft.eta_tax_type, eta_sub_type: draft.eta_sub_type });
+      }
+      await request("/v1/companies/" + companyId + "/eta/master-data/save", {
+        method: "POST", body: JSON.stringify({ mapping_kind: mappingKind, mapping_id: editId || null, payload }),
+      });
+      setNotice("تم حفظ الربط كمسودة معلقة. يلزم اعتماد مستقل قبل استخدامه.");
+      setEditId(""); setDraft(emptyDraft);
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر حفظ الربط. تحقق من صيغة العنوان وأكواد ETA.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+
+  async function syncEtaSchema() {
+    if (!companyId) return;
+    setSyncingSchema(true); setError(""); setNotice("");
+    try {
+      const result = await request("/v1/companies/" + companyId + "/eta/master-data/schemas/sync", {
+        method: "POST", body: JSON.stringify({ document_type: schemaDocumentType }),
+      });
+      const version = result.schema?.document_type_version || "";
+      setNotice("تمت مزامنة مخطط ETA PreProd " + schemaDocumentType + " إصدار " + version + " وحفظ بصمته. لم يتم إرسال أي فاتورة.");
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر مزامنة مخطط ETA");
+    } finally {
+      setSyncingSchema(false);
+    }
+  }
+
   async function approve(kind: MappingKind, row: MappingRow) {
     setSavingId(row.id); setError(""); setNotice("");
     try {
       await request("/v1/companies/" + companyId + "/eta/master-data/approve", {
-        method: "POST",
-        body: JSON.stringify({ mapping_kind: kind, mapping_id: row.id }),
+        method: "POST", body: JSON.stringify({ mapping_kind: kind, mapping_id: row.id }),
       });
-      setNotice("تم إرسال الاعتماد وتسجيله في سجل التدقيق.");
+      setNotice("تم اعتماد الربط وتسجيله في سجل التدقيق.");
       await loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر اعتماد الربط");
@@ -144,13 +242,14 @@ export default function EtaMasterDataPage() {
 
   const selectedRole = organizations.find(o => o.organization_id === organizationId)?.role || "";
   const mayApprove = ["owner", "admin", "approver"].includes(selectedRole);
+  const mayEdit = ["owner", "admin", "accountant"].includes(selectedRole);
 
   return <main className="bp-shell" dir="rtl">
     <header className="bp-header">
-      <div><a href="/dashboard" className="bp-back">← العودة للوحة التحكم</a><p className="bp-eyebrow">ACCOUNTANT AI · ETA INTEGRATION</p><h1>إعدادات الفاتورة الإلكترونية ETA</h1><p>مراجعة بيانات الشركة والعملاء والأصناف والضرائب المرتبطة بمنظومة الفاتورة الإلكترونية.</p></div>
+      <div><a href="/dashboard" className="bp-back">← العودة للوحة التحكم</a><p className="bp-eyebrow">ACCOUNTANT AI · ETA INTEGRATION</p><h1>إعدادات الفاتورة الإلكترونية ETA</h1><p>إدارة بيانات الشركة والعملاء والأصناف والضرائب المرتبطة بمنظومة الفاتورة الإلكترونية.</p></div>
       <span className="bp-dev">مرحلة التأسيس</span>
     </header>
-    <div className="bp-warning">لا يتم إرسال فواتير إلى ETA من هذه الشاشة. يجب التحقق من الأكواد والتصنيفات مع بيانات الممول الفعلية، كما أن الاعتماد لا يسمح لصاحب الربط باعتماد تعديله بنفسه.</div>
+    <div className="bp-warning">لا يتم إرسال فواتير إلى ETA من هذه الشاشة. أدخل الأكواد المعتمدة من بيانات الممول أو كتالوج ETA فقط. كل ربط جديد يبدأ كمعلق ويتطلب اعتماد مستخدم آخر.</div>
     {error && <div className="bp-error" role="alert">{error}</div>}
     {notice && <div className="bp-notice" role="status">{notice}</div>}
     {loading ? <p>جارٍ تحميل المؤسسات...</p> : <>
@@ -158,14 +257,68 @@ export default function EtaMasterDataPage() {
         <label>المؤسسة<select value={organizationId} onChange={e => setOrganizationId(e.target.value)}>{organizations.map(o => <option key={o.organization_id} value={o.organization_id}>{o.organizations?.name || o.organization_id}</option>)}</select></label>
         <label>الشركة<select value={companyId} onChange={e => setCompanyId(e.target.value)}>{companies.map(c => <option key={c.id} value={c.id}>{c.legal_name}</option>)}</select></label>
       </section>
-      {!companyId ? <section className="bp-panel"><p className="bp-empty">لا توجد شركة متاحة في المؤسسة المختارة.</p></section> : sections.map(section => {
-        const rows = data[section.key] || [];
-        return <section className="bp-panel" key={section.key}>
-          <div className="bp-list-head"><div><h2>{section.title}</h2><p>{rows.length} سجل</p></div></div>
-          {!rows.length ? <p className="bp-empty">لا توجد بيانات محفوظة في هذا القسم حتى الآن.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr>{section.fields.map(field => <th key={field}>{String(field)}</th>)}<th>الحالة</th>{section.kind && <th>إجراء</th>}</tr></thead><tbody>{rows.map(row => <tr key={row.id}>{section.fields.map(field => <td key={field}>{row[field] || "—"}</td>)}<td>{row.status === "approved" ? "معتمد" : row.status === "rejected" ? "مرفوض" : row.status === "pending" ? "بانتظار الاعتماد" : "—"}</td>{section.kind && <td>{row.status === "pending" && mayApprove ? <button className="bp-submit" disabled={savingId === row.id} onClick={() => void approve(section.kind!, row)}>{savingId === row.id ? "جارٍ الاعتماد..." : "اعتماد"}</button> : "—"}</td>}</tr>)}</tbody></table></div>}
-        </section>;
-      })}
-      <section className="bp-panel"><p>هذه النسخة تعرض بيانات الربط المحفوظة وتتيح اعتمادها. إنشاء وتعديل بيانات الربط، وجلب مخططات ETA الرسمية تلقائياً، وفحص الفواتير قبل الإرسال ما زالت مراحل تطوير لاحقة.</p></section>
+      {!companyId ? <section className="bp-panel"><p className="bp-empty">لا توجد شركة متاحة في المؤسسة المختارة.</p></section> : <>
+        {mayEdit && <section className="bp-panel">
+          <div className="bp-list-head"><div><h2>{editId ? "تعديل مسودة ربط" : "إضافة ربط جديد"}</h2><p>المعلومات تحفظ كمسودة ولا تصبح قابلة للاستخدام قبل الاعتماد المستقل.</p></div></div>
+          <form onSubmit={saveMapping} className="bp-form">
+            <label>نوع الربط<select value={mappingKind} disabled={!!editId} onChange={e => { setMappingKind(e.target.value as MappingKind); setDraft(emptyDraft); }}><option value="company_profile">ملف الشركة / الفرع</option><option value="partner">عميل أو مورد</option><option value="item">صنف ووحدة</option><option value="tax">كود ضريبة</option></select></label>
+            {mappingKind === "company_profile" && <>
+              <label>كود الفرع<input required maxLength={40} value={draft.branch_code} onChange={e => setDraft({...draft,branch_code:e.target.value})}/></label>
+              <label>نوع الممول / المصدر<select required value={draft.issuer_type} onChange={e => setDraft({...draft,issuer_type:e.target.value})}><option value="B">شركة / نشاط تجاري (B)</option><option value="F">جهة أجنبية (F)</option></select></label>
+              <label>رقم التسجيل الضريبي<input required maxLength={80} value={draft.taxpayer_id} onChange={e => setDraft({...draft,taxpayer_id:e.target.value})}/></label>
+              <label>الاسم القانوني<input required maxLength={200} value={draft.legal_name} onChange={e => setDraft({...draft,legal_name:e.target.value})}/></label>
+              <label>كود النشاط<input required maxLength={20} value={draft.taxpayer_activity_code} onChange={e => setDraft({...draft,taxpayer_activity_code:e.target.value})}/></label>
+              <label>العنوان الرسمي بصيغة JSON<textarea required rows={4} value={draft.address} onChange={e => setDraft({...draft,address:e.target.value})}/></label>
+            </>}
+            {mappingKind === "partner" && <>
+              <label>العميل / المورد<select required value={draft.partner_id} onChange={e => setDraft({...draft,partner_id:e.target.value})}><option value="">اختر من بيانات الشركة</option>{options.partners.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+              <label>نوع الطرف حسب ETA<select required value={draft.eta_party_type} onChange={e => setDraft({...draft,eta_party_type:e.target.value})}><option value="">اختر النوع</option><option value="B">شركة (B)</option><option value="P">شخص (P)</option><option value="F">أجنبي (F)</option></select></label>
+              <label>رقم الطرف لدى ETA<input required maxLength={80} value={draft.eta_party_id} onChange={e => setDraft({...draft,eta_party_id:e.target.value})}/></label>
+              <label>الاسم القانوني المسجل لدى ETA<input required maxLength={200} value={draft.legal_name} onChange={e => setDraft({...draft,legal_name:e.target.value})}/></label>
+              <label>العنوان الرسمي بصيغة JSON<textarea required rows={4} value={draft.address} onChange={e => setDraft({...draft,address:e.target.value})}/></label>
+            </>}
+            {mappingKind === "item" && <>
+              <label>الصنف<select required value={draft.item_id} onChange={e => setDraft({...draft,item_id:e.target.value})}><option value="">اختر من أصناف الشركة</option>{options.items.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+              <label>نوع كود الصنف<select value={draft.eta_item_type} onChange={e => setDraft({...draft,eta_item_type:e.target.value})}><option value="EGS">EGS</option><option value="GS1">GS1</option></select></label>
+              <label>كود الصنف المعتمد<input required maxLength={100} value={draft.eta_item_code} onChange={e => setDraft({...draft,eta_item_code:e.target.value})}/></label>
+              <label>كود وحدة القياس لدى ETA<input required maxLength={10} value={draft.eta_unit_type} onChange={e => setDraft({...draft,eta_unit_type:e.target.value})}/></label>
+            </>}
+            {mappingKind === "tax" && <>
+              <label>كود الضريبة الداخلي<select required value={draft.tax_code_id} onChange={e => setDraft({...draft,tax_code_id:e.target.value})}><option value="">اختر من أكواد الشركة</option>{options.tax_codes.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+              <label>نوع الضريبة لدى ETA<input required maxLength={10} value={draft.eta_tax_type} onChange={e => setDraft({...draft,eta_tax_type:e.target.value})}/></label>
+              <label>التصنيف الفرعي لدى ETA<input required maxLength={10} value={draft.eta_sub_type} onChange={e => setDraft({...draft,eta_sub_type:e.target.value})}/></label>
+            </>}
+            <div className="bp-actions">
+              <button className="bp-submit" type="submit" disabled={saving}>{saving ? "جارٍ الحفظ..." : editId ? "حفظ التعديل" : "حفظ كمسودة"}</button>
+              {editId && <button type="button" className="bp-submit" onClick={() => {setEditId("");setDraft(emptyDraft);}}>إلغاء التعديل</button>}
+            </div>
+          </form>
+        </section>}
+
+        {mayEdit && <section className="bp-panel">
+          <div className="bp-list-head"><div><h2>مزامنة مخططات ETA الرسمية</h2><p>تجلب النسخة المنشورة والفعالة من بيئة PreProd وتحفظ المخطط وبصمته. لا ترسل فواتير.</p></div></div>
+          <div className="bp-actions">
+            <label>نوع المستند<select value={schemaDocumentType} onChange={e => setSchemaDocumentType(e.target.value)}>
+              <option value="i">فاتورة (i)</option><option value="c">إشعار دائن (c)</option><option value="d">إشعار مدين (d)</option>
+              <option value="ii">فاتورة استيراد (ii)</option><option value="ei">فاتورة تصدير (ei)</option>
+              <option value="ec">إشعار دائن تصدير (ec)</option><option value="ed">إشعار مدين تصدير (ed)</option>
+            </select></label>
+            <button type="button" className="bp-submit" disabled={syncingSchema} onClick={() => void syncEtaSchema()}>
+              {syncingSchema ? "جارٍ جلب المخطط..." : "مزامنة المخطط"}
+            </button>
+          </div>
+          <p className="bp-empty">تحتاج العملية إلى إعداد بيانات اعتماد ETA PreProd على الخادم فقط. لا تضع Client Secret في المتصفح أو المحادثة. يلزم تثبيت شهادة الجذر الرسمية لبيئة الاختبار مع إبقاء التحقق من TLS مفعلاً.</p>
+        </section>}
+
+        {sections.map(section => {
+          const rows = data[section.key] || [];
+          return <section className="bp-panel" key={section.key}>
+            <div className="bp-list-head"><div><h2>{section.title}</h2><p>{rows.length} سجل</p></div></div>
+            {!rows.length ? <p className="bp-empty">لا توجد بيانات محفوظة في هذا القسم حتى الآن.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr>{section.fields.map(field => <th key={field}>{String(field)}</th>)}<th>الحالة</th>{section.kind && <th>إجراء</th>}</tr></thead><tbody>{rows.map(row => <tr key={row.id}>{section.fields.map(field => <td key={field}>{typeof row[field] === "object" ? JSON.stringify(row[field]) : row[field] || "—"}</td>)}<td>{row.status === "approved" ? "معتمد" : row.status === "rejected" ? "مرفوض" : row.status === "pending" ? "بانتظار الاعتماد" : "—"}</td>{section.kind && <td className="bp-actions">{row.status === "pending" && row.created_by === userId && mayEdit ? <button className="bp-submit" disabled={saving} onClick={() => startEdit(section.kind!, row)}>تعديل</button> : null}{row.status === "pending" && mayApprove ? <button className="bp-submit" disabled={savingId === row.id} onClick={() => void approve(section.kind!, row)}>{savingId === row.id ? "جارٍ الاعتماد..." : "اعتماد"}</button> : null}{row.status !== "pending" ? "—" : null}</td>}</tr>)}</tbody></table></div>}
+          </section>;
+        })}
+        <section className="bp-panel"><p>السجلات المعتمدة غير قابلة للتعديل المباشر. أي تعديل قبل الاعتماد متاح لمنشئ المسودة فقط، ويظل اعتمادها من مستخدم آخر مطلوباً. جلب مخططات ETA تلقائياً، وفحص الفواتير قبل الإرسال، والتوقيع والإرسال ما زالت مراحل مستقلة لاحقة.</p></section>
+      </>}
     </>}
   </main>;
 }

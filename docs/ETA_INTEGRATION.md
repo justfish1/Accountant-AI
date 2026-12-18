@@ -95,3 +95,51 @@ The migration also stores the exact retrieved ETA document-type version, effecti
 - `POST /v1/companies/{company_id}/eta/master-data/approve` invokes the database approval RPC for one mapping kind and ID. The database remains authoritative for organization role checks, pending-state checks, and creator/approver separation.
 - API tests cover tenant-scoped query filters, authenticated forwarding, RLS denial, invalid mapping kinds, approval RPC calls, and transport failures.
 - Mapping create/update API routes and a UI workflow remain outstanding. The read/approval API does not imply that mappings can already be authored through the product UI.
+
+
+## Authenticated ETA mapping authoring (draft PR #38)
+
+The mapping workspace now includes a company-scoped options endpoint for existing active partners, inventory items, and tax codes. The UI uses those records as selectors rather than asking users to paste internal UUIDs. Users can create issuer, partner, item, and tax mappings with explicit ETA-provided values. The UI also allows the original creator to edit their own pending draft.
+
+The database write path is a restricted `SECURITY DEFINER` RPC in the private schema, exposed through an invoker wrapper. It checks the authenticated actor's organization membership and role, verifies the company and same-company source records, rejects unknown payload fields, and writes an audit event. Authenticated users still cannot write mapping tables directly. Pending drafts can only be edited by their creator; approved mappings are not editable. Every saved record remains pending until a different authorized approver approves it. The database remains authoritative; UI role checks are only presentation controls.
+
+The API validates mapping-kind-specific payload fields and UUIDs, forwards the caller's JWT, and handles permission and transport errors. Tests cover strict payload validation, company-scoped source options, save requests, and permission denial. pgTAP tests cover creation, pending-draft edit, audit logging, creator-only edit, unknown-field rejection, and auditor denial. These checks must pass in CI before this feature is considered verified.
+
+This authoring workflow does not retrieve ETA codes automatically and deliberately does not suggest or infer statutory classifications, item codes, unit codes, party types, tax types, or subtypes. A taxpayer must supply verified values from its own approved ETA records. Approved mappings remain immutable to preserve the audit trail.
+
+
+## ETA PreProd schema synchronization
+
+- `POST /v1/companies/{company_id}/eta/master-data/schemas/sync` retrieves one requested document type from the official ETA PreProd catalogue.
+- The backend authenticates using ETA OAuth 2.0 client credentials at the PreProd identity service, lists document types, selects the highest published version active at the current timezone-aware instant, then fetches the full version schema.
+- In intermediary mode, the request uses the single taxpayer ID from an approved company issuer profile in the ETA `onbehalfof` header. If approved profiles disagree or are absent, the sync is rejected.
+- The decoded JSON Schema is checked offline; remote `$ref`, `$dynamicRef`, and `$recursiveRef` are rejected. The original Base64 schema and SHA-256 digest are stored with version/effective dates through a tenant-authorized, audited database RPC.
+- Credentials are server-side settings only: `ETA_PREPROD_CLIENT_ID`, `ETA_PREPROD_CLIENT_SECRET`, and optionally `ETA_PREPROD_INTERMEDIARY_MODE=true`. No credentials are committed, exposed to the browser, or copied into the database.
+- PreProd identity/API hosts are fixed in the backend. TLS verification remains enabled. ETA documents that PreProd uses an internally issued root certificate; operators must install the official test root CA in the backend runtime trust store rather than disabling certificate verification.
+- This path only retrieves and stores schemas. It does not submit documents, create signatures, poll submissions, or contact the production ETA environment. A taxpayer must still review the selected document type and schema before relying on it.
+
+
+
+## Commercial invoice ETA preflight (draft PR #40)
+
+A read-only endpoint now prepares an approved EGP sales invoice for ETA Invoice v1.0 validation:
+
+- `POST /v1/companies/{company_id}/commercial-invoices/{invoice_id}/eta-preflight`
+- Requires an independently approved invoice (or one with a linked journal draft), a saved tax calculation, and an explicit inventory-item selection for every invoice line.
+- Uses only approved company issuer, partner, item/unit, and tax mappings. It never infers ETA identifiers or statutory classifications.
+- Selects the stored ETA Invoice schema active at the caller-supplied UTC issue timestamp, which must match the invoice's document date.
+- Restricts this first iteration to EGP sales invoices. Purchase bills, foreign currency conversion, reverse charge, discounts, and unsupported ETA tax treatments remain out of scope.
+- The commercial-invoice screen lets an authorized user select active inventory items with approved ETA mappings, enter the actual issue timestamp, choose an approved issuer branch, and review the unsigned document or schema errors.
+- Persists each completed schema check as an immutable, tenant-scoped audit record containing the invoice/schema references, explicit approved issuer/partner/item/tax mapping IDs, schema and generated-document SHA-256 hashes, issue timestamp, result, bounded validation messages, actor, and timestamp. The full taxpayer document is not stored in the audit table.
+- Returns the unsigned document preview and schema validation errors. It does not create an accounting journal, sign, transmit, or poll ETA.
+
+This is a validation aid, not an invoice submission workflow or tax/legal approval. A qualified Egyptian accountant/tax reviewer must verify the taxpayer's mappings and the result. The exact active ETA schema remains authoritative.
+
+
+### ETA invoice preflight audit history (draft PR #41)
+
+- `GET /v1/companies/{company_id}/commercial-invoices/{invoice_id}/eta-preflight-runs`" returns the latest 1–100 immutable preflight records for one company invoice through the caller's JWT and database RLS.
+- The endpoint verifies company and invoice visibility before querying audit rows and never returns the generated taxpayer document.
+- The commercial-invoice workspace displays prior checks with result, issue time, recorded time, schema reference, shortened document hash, and validation-error count.
+- History is read-only; it cannot edit, delete, sign, submit, or change accounting records.
+- Backend tests cover scoped filtering and denial when the invoice is not visible.
