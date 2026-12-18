@@ -137,7 +137,7 @@ Treat all four as release blockers for the affected modules. Passing migration a
 ## Bank reconciliation and depreciation guards — 2026-12-18
 
 - PR #74 rejects matching a journal entry dated after the bank statement period end, while preserving prior-period clearing. Exact-head checks passed on `09120755fef925823c3729c7e81fbef522a8e5c3`: database `50311844400`, backend `50311844424`, CodeQL `50311844516`. PR #74 remains Draft/unmerged.
-- PR #76 enforces monthly-only depreciation periods, requires the month-end date, defers mid-month in-service assets to the next full month, and caps the final installment at remaining depreciable basis. This is an interim book-depreciation policy; daily partial-month proration and Egyptian tax depreciation remain outside scope and require accounting review. On head `f367ffe9ab7e7d83a8465427ffe688d40e20f17b`, clean-room database, backend and CodeQL checks are queued/pending.
+- PR #76 enforces monthly-only depreciation periods, requires the month-end date, defers mid-month in-service assets to the next full month, and caps the final installment at remaining depreciable basis. This is an interim book-depreciation policy; daily partial-month proration and Egyptian tax depreciation remain outside scope and require accounting review. On exact head `948a280aa0c4e528a7ffdcf41c941e1500c0307a`, database runs `50314119259` / `50314109734`, backend run `50314119542`, and CodeQL run `50314119944` all passed.
 - All four accounting issues (#63, #64, #65, #67) remain release blockers until their draft PRs are reviewed and integrated. No PR has been merged and no hosted Supabase migration has been applied.
 
 ## Subledger reversal guard and payment allocation — 2026-12-18
@@ -163,7 +163,7 @@ Treat all four as release blockers for the affected modules. Passing migration a
 
 - PR #72 is the current payment/credit-note settlement PR; exact-head database, backend and CodeQL checks all passed on `e34ea6fd18191477877cbc5c0dfbde0d924608e6`.
 - PR #74 is the current bank-reconciliation future-date guard; backend and CodeQL passed on `f2236ec28a963450be67fe17ae34747114f52418`, with clean-room database validation still running.
-- PR #76 is the current monthly depreciation guard; exact-head checks are queued on `f367ffe9ab7e7d83a8465427ffe688d40e20f17b`.
+- PR #76 is the current monthly depreciation guard; exact-head database, backend and CodeQL checks all passed on `948a280aa0c4e528a7ffdcf41c941e1500c0307a`.
 
 ### PR #74 — bank reconciliation date integrity
 - Draft PR #74 head `f2236ec28a963450be67fe17ae34747114f52418`, rebuilt on PR #72.
