@@ -153,3 +153,12 @@ The document upload path creates tenant-checked metadata, uploads bytes directly
 The repository now contains an ordered, timestamped Supabase migration chain mirroring the database source files, plus a GitHub Actions clean-room migration workflow. The hosted development database was provisioned iteratively; the new workflow must pass on a fresh local Supabase stack before reproducibility can be claimed. Full hosted API/Storage integration tests, backup/restore rehearsal, monitoring, operational runbooks, and independent security/accounting review remain required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
 
 The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only journal proposal specialist with exact evidence and balance validation, and a read-only financial analysis specialist. Financial analysis reads posted-only statements, computes metrics server-side, and validates that model narratives reference only available metric keys without introducing numbers. Both model-backed features remain disabled until an approved provider, budget, and data-processing terms are configured. Review-only invoice extraction and bounded response/evidence validation exist (PRs #43–44), but no OCR provider is configured or enabled. Malware scanning, tax/legal knowledge retrieval, and remaining specialist agents are not implemented.
+
+
+## New release blockers and current work — 2026-12-18
+
+- [ ] Resolve [Issue #63](https://github.com/justfish1/Accountant-AI/issues/63): depreciation period coverage and partial-month policy; add annual and monthly regression tests.
+- [ ] Resolve [Issue #64](https://github.com/justfish1/Accountant-AI/issues/64): enforce the invoice balance invariant regardless of whether credit notes or payment allocations are created first.
+- [ ] Resolve [Issue #65](https://github.com/justfish1/Accountant-AI/issues/65): reject bank-reconciliation matches whose posted journal date is outside the statement period.
+- [ ] Validate [PR #66](https://github.com/justfish1/Accountant-AI/pull/66) on its exact current head with Edge Function and isolated source-document E2E workflows; do not merge until both pass.
+- [ ] Re-run exact-head checks after all accounting fixes; passing parent-refresh checks alone is not release acceptance.
