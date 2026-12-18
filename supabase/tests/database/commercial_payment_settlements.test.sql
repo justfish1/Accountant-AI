@@ -1,5 +1,5 @@
 begin;
-select plan(62);
+select plan(65);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -320,6 +320,10 @@ select is((select count(*)::integer from public.audit_events
   and entity_id=(select id from public.commercial_payments where payment_number='RCT-1')
   and event_type='commercial_payment.reversal_draft_cancelled'),
  1,'payment reversal draft cancellation writes one audit event');
+select is((select count(*)::integer from public.list_commercial_payment_reversal_requests(
+ '20000000-0000-4000-8000-000000000041'
+) where payment_id=(select id from public.commercial_payments where payment_number='RCT-1')),
+ 0,'cancelled payment reversal draft is absent from pending status list');
 
 select
  set_config('test.payment_reversal_journal',r.reversal_journal_entry_id::text,true),
@@ -333,6 +337,14 @@ from public.create_commercial_payment_reversal(
 ) r;
 select is(current_setting('test.payment_reversal_status'),'reversal_draft_created',
  'module-specific payment reversal creates a controlled draft request');
+select is((select count(*)::integer from public.list_commercial_payment_reversal_requests(
+ '20000000-0000-4000-8000-000000000041'
+) where payment_id=(select id from public.commercial_payments where payment_number='RCT-1')),
+ 1,'authorized tenant can see its pending payment reversal draft');
+select is((select journal_status from public.list_commercial_payment_reversal_requests(
+ '20000000-0000-4000-8000-000000000041'
+) where payment_id=(select id from public.commercial_payments where payment_number='RCT-1')),
+ 'draft','pending reversal status exposes journal lifecycle only');
 select is((select status from public.journal_entries
  where id=current_setting('test.payment_reversal_journal')::uuid),
  'draft','payment reversal creates a draft journal for independent approval');
