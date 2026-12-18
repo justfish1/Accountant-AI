@@ -302,3 +302,12 @@ The payment reversal workflow is still subject to independent accounting review,
 - Corrected exact head `2747ed3bd6815285502b0598ddad8bcd2969e2e3` passed Backend push/PR (`50327712490` / `50327721442`), CodeQL push/PR (`50327712479` / `50327721422`), and clean-room Database push/PR (`50327712564` / `50327721478`). Both database runs applied all migrations and passed 367 assertions across 22 SQL test files, zero failures; invoice reversal 52/52.
 - An initial run found a pgTAP plan mismatch (52 assertions executed vs 51 planned); the plan was corrected and both clean-room reruns passed.
 - PR #83 remains Draft/unmerged. No hosted migration, production database, or production data was changed.
+
+
+## Commercial credit/debit note atomic reversal — PR #85
+- Draft PR #85 adds controlled reversals for posted sales/purchase credit and debit notes. The original note and journal remain historical; the note subledger changes to `reversed` only after the independent reversal journal posts.
+- Reversal is fail-closed while payment allocations remain linked to the source invoice or active bank matches remain on the note journal. New payment allocations and notes are blocked while reversal is pending.
+- Reversed notes no longer affect invoice balances or credit-note headroom and no longer block invoice reversal. Generic reversal remains blocked for original note journals and note-reversal journals.
+- Regression coverage expands `commercial_credit_debit_notes_workflow.test.sql` from 43 to 68 assertions.
+- Exact head `82b097017017e651512f5a986c440aa6c23a919c` passed Backend push/PR (`50329032466` / `50329065712`), CodeQL push/PR (`50329032496` / `50329065715`), and clean-room Database push/PR (`50329032438` / `50329065898`). Both clean-room runs passed 392 assertions across 22 SQL test files, zero failures; note reversal 68/68.
+- Cancellation of an unposted note-reversal draft remains a separate follow-up. PR #85 remains Draft/unmerged. No hosted migration or production data changed.
