@@ -181,8 +181,9 @@ select set_config('test.jan_run_id',(select run_id::text from public.create_fixe
  '25000000-0000-4000-8000-000000000084','DEP-2027-01','2027-01-31')),true);
 select is((select status from public.fixed_asset_depreciation_runs where id=current_setting('test.jan_run_id')::uuid),
  'draft','next-month depreciation run is created');
-select is((select depreciation_amount from public.fixed_asset_depreciation_run_lines where run_id=current_setting('test.jan_run_id')::uuid),
- 900::numeric,'next-month depreciation uses the same straight-line installment');
+select is((select depreciation_amount from public.fixed_asset_depreciation_run_lines where run_id=current_setting('test.jan_run_id')::uuid
+ and asset_id=current_setting('test.asset_id')::uuid),
+ 900::numeric,'next-month depreciation uses the same straight-line installment for the target asset');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
 select is((select status from public.approve_fixed_asset_depreciation_run(
