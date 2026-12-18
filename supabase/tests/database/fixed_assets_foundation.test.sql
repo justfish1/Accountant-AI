@@ -142,7 +142,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 
 select throws_ok(
- $$select * from public.create_fixed_asset_depreciation_run(
+ $dupe$select * from public.create_fixed_asset_depreciation_run(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  '25000000-0000-4000-8000-000000000083','DEP-DUP','2026-12-31')$,
  '23505',null,
