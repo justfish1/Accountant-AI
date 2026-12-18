@@ -250,8 +250,9 @@ The payment reversal workflow is still subject to independent accounting review,
 - The reversal is refused while payment allocations, non-voided credit/debit notes, or active bank reconciliation matches remain linked to the invoice.
 - New payment allocations and credit/debit notes are blocked while the reversal journal is pending; the invoice remains posted until the reversal journal is independently approved and posted.
 - Posting the reversal journal marks the invoice reversed, stores actor/journal metadata, and records an audit event. The existing invoice-balance view excludes the reversed document.
-- Regression plan: 37 assertions in `invoice_approval_journal_link.test.sql`, covering dependency blocking, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
-- Exact head `ff1c876dcaa70e1fa69bd5eecb9e993712796027` passed Backend `50322021722`, CodeQL `50322021602`, and clean-room database `50322021704`. The clean-room run applied every migration and passed 336 assertions across 22 SQL test files, zero failures; invoice reversal coverage passed 37/37 and fixed-asset reversal coverage 46/46.
+- Regression plan: latest fixed-asset/invoice integration test has 42 assertions in `invoice_approval_journal_link.test.sql`, covering active payment allocations and credit-note dependencies, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
+- Prior exact head `ff1c876dcaa70e1fa69bd5eecb9e993712796027` passed Backend `50322021722`, CodeQL `50322021602`, and clean-room database `50322021704` (22 files, 336 assertions, zero failures; invoice 37/37, fixed-asset 46/46).
+- Latest exact head `192f88ba122d5001bd64b0cd5823e5fd8c728a86` adds payment-allocation dependency tests; Backend `50322840258`, CodeQL `50322840185`, and clean-room database `50322840130` are running.
 - PR #81 remains Draft/unmerged. No hosted migration or production data was changed.
 
 
