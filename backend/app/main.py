@@ -2085,6 +2085,26 @@ class JournalReversalRequest(BaseModel):
     description: str | None = Field(default=None, max_length=500)
 
 
+@app.get("/v1/companies/{company_id}/commercial-payment-reversals",
+         tags=["commercial payments"])
+def list_pending_commercial_payment_reversals(
+    company_id: str,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Return only this tenant's pending payment reversal drafts."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/list_commercial_payment_reversal_requests",
+            json={"p_company_id": company_id},
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment reversal status service temporarily unavailable") from exc
+    return {"payment_reversals": _statement_rows(response, "Payment reversal status")}
+
+
 @app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/reverse",
           tags=["commercial payments"], status_code=201)
 def create_commercial_payment_reversal(
