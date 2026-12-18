@@ -60,9 +60,9 @@ select is((select quantity_on_hand from public.inventory_on_hand
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000073',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000073","role":"authenticated"}',true);
 select throws_ok(
- $select * from public.create_inventory_adjustment_reversal(
+ $$select * from public.create_inventory_adjustment_reversal(
   '20000000-0000-4000-8000-000000000081',current_setting('test.receipt_id')::uuid,
-  'REV-REC-CROSS-TENANT','2026-06-02','Cross-tenant reversal attempt')$,
+  'REV-REC-CROSS-TENANT','2026-06-02','Cross-tenant reversal attempt')$$,
  '42501','Inventory reversal permission required',
  'cross-tenant member cannot create an inventory reversal');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
