@@ -187,9 +187,9 @@ begin
      raise exception using errcode='55000',message='Original inventory cost allocations are incomplete; reversal journal cannot be created';
    end if;
 
-   update public.inventory_adjustments
+   update public.inventory_adjustments as ia
      set journal_entry_id=v_journal
-     where company_id=p_company_id and id=p_adjustment_id and journal_entry_id is null;
+     where ia.company_id=p_company_id and ia.id=p_adjustment_id and ia.journal_entry_id is null;
    if not found then
      raise exception using errcode='40001',message='Inventory reversal journal linkage changed concurrently';
    end if;
@@ -267,7 +267,9 @@ begin
    v_warehouse,v_line.data->>'movement_type',(v_line.data->>'quantity')::numeric,(v_line.data->>'unit_cost')::numeric,
    (v_line.data->>'extended_cost')::numeric,v_journal);
  end loop;
- update public.inventory_adjustments set journal_entry_id=v_journal where id=p_adjustment_id and company_id=p_company_id;
+ update public.inventory_adjustments as ia
+   set journal_entry_id=v_journal
+   where ia.id=p_adjustment_id and ia.company_id=p_company_id;
  insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
  values(v_org,p_company_id,v_actor,'inventory.adjustment_journal_created','inventory_adjustment',p_adjustment_id,
   jsonb_build_object('journal_entry_id',v_journal,'line_count',v_n,'total_cost',v_total));
