@@ -147,6 +147,7 @@ select throws_ok(
 
 
 -- Reversal is fail-closed on linked dependencies; pending requests block new activity.
+-- Reversed payment allocations remain historical rows but no longer count as active invoice dependencies.
 -- An active credit/debit note prevents invoice reversal until resolved.
 select is((select status from public.create_commercial_credit_debit_note(
  '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
