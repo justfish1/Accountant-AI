@@ -1,5 +1,5 @@
 begin;
-select plan(44);
+select plan(53);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -173,9 +173,58 @@ select is((select movement_type from public.inventory_adjustment_lines
 select is((select unit_cost from public.inventory_adjustment_lines
  where adjustment_id=current_setting('test.issue_reversal_id')::uuid),4.25::numeric,
  'issue reversal receipt carries forward the original moving-average unit cost');
+
+-- A reversal can be cancelled after its exact GL draft and copied allocations
+-- have been created, but before that journal is approved or posted.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
-select is((select status from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid),'draft','issue reversal awaits approval');
+select is((select status from public.approve_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.issue_reversal_id')::uuid)),
+ 'approved','temporary issue reversal is independently approved');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select set_config('test.cancelled_issue_journal_id',(select journal_entry_id::text
+ from public.create_inventory_adjustment_journal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.issue_reversal_id')::uuid)),true);
+select ok(current_setting('test.cancelled_issue_journal_id') is not null,
+ 'temporary reversal creates an exact linked journal draft');
+select is((select count(*)::integer from public.inventory_cost_allocations
+ where adjustment_id=current_setting('test.issue_reversal_id')::uuid),1,
+ 'temporary reversal stores copied cost allocation before cancellation');
+select is((select status from public.cancel_inventory_adjustment_reversal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.issue_id')::uuid)),
+ 'cancelled','approved reversal with an unposted GL draft can be cancelled atomically');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_issue_journal_id')::uuid),0,
+ 'cancelling reversal deletes its unposted journal draft');
+select is((select count(*)::integer from public.inventory_cost_allocations
+ where adjustment_id=current_setting('test.issue_reversal_id')::uuid),0,
+ 'cancelling reversal deletes its copied cost allocations');
+select is((select count(*)::integer from public.inventory_adjustments
+ where id=current_setting('test.issue_reversal_id')::uuid),0,
+ 'cancelling reversal deletes its unposted stock adjustment');
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid),
+ 'posted','cancelling linked reversal journal leaves original issue posted');
+select is((select quantity_on_hand from public.inventory_on_hand
+ where company_id='20000000-0000-4000-8000-000000000081'
+  and warehouse_id=current_setting('test.warehouse_id')::uuid
+  and item_id=current_setting('test.item_id')::uuid),3::numeric,
+ 'cancelling linked reversal journal leaves on-hand quantity unchanged');
+
+select set_config('test.issue_reversal_id',r.reversal_adjustment_id::text,true)
+from public.create_inventory_adjustment_reversal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.issue_id')::uuid,
+ 'REV-ISS-001-R2','2026-06-04','Create final issue reversal after cancellation'
+) r;
+select is((select movement_type from public.inventory_adjustment_lines
+ where adjustment_id=current_setting('test.issue_reversal_id')::uuid),
+ 'receipt','final issue reversal creates an opposite receipt line');
+select is((select unit_cost from public.inventory_adjustment_lines
+ where adjustment_id=current_setting('test.issue_reversal_id')::uuid),4.25::numeric,
+ 'final issue reversal carries forward the original moving-average unit cost');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid),'draft','final issue reversal awaits approval');
 call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.issue_reversal_id')::uuid);
 select is((select status from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid),'posted','issue reversal and linked journal post');
 select is((select status from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid),
