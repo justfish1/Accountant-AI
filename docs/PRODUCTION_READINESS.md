@@ -96,7 +96,7 @@ These are branch-management facts, not feature acceptance. The refreshed PRs sti
 
 ## Additional code-review blockers — 2026-12-18
 
-Static review of the refreshed accounting stack found three material integrity gaps that are now tracked as open GitHub issues:
+Static review of the refreshed accounting stack found four material integrity gaps that are now tracked as open GitHub issues:
 
 - **Issue #63 — depreciation period coverage:** the depreciation engine records one monthly installment per run while allowing one run per accounting period, including a 12-month FY period. Define whether the module supports monthly-only periods or multi-month periods, then implement and test the correct period coverage and partial-month policy.
 - **Issue #64 — payment/credit-note ordering:** payment allocation validation does not subtract existing non-voided credit notes, although credit-note creation checks existing payment allocations. The invariant is order-dependent and can permit payment allocations plus credit notes to exceed the source invoice.
@@ -121,8 +121,8 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - The inventory link is checked dynamically because its GL-link migration is on a parallel branch.
 - Regression assertions were added to the invoice, payment, note, fixed-asset, and journal workflow tests.
 - This is an interim fail-closed safeguard. It does not replace atomic module-specific reversal workflows, so Issue #67 remains open until those workflows exist.
-- CI is pending on PR #68. Do not merge until clean-room database migrations and pgTAP tests pass, and backend/CodeQL checks finish.
-- The Supabase CLI and PostgreSQL client are unavailable in the local execution container. No hosted Supabase migration or production database change was made.
+- Exact-head validation passed on `c89c2bd87abf11080adae915512c4f1b8189561f`: database run `50312146010`, backend run `50312146149`, and CodeQL run `50312146094`.
+- PR #68 remains Draft/unmerged; no hosted Supabase migration or production database change was made.
 
 ## Payment and credit/debit note balance safeguard — 2026-12-18
 
@@ -131,4 +131,11 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - The invoice-balance view exposes `reserved_credit_note_amount` and subtracts it from `available_to_allocate`, keeping the UI aligned with database enforcement.
 - Both payment and credit-note creation lock the source invoice row, serializing concurrent changes to the same balance.
 - Regression coverage now includes draft, approved, voided credit notes and a posted debit note. The payment test plan is 41 assertions.
-- PR #70 is Draft; clean-room database, backend and CodeQL checks are pending. Do not merge until all exact-head checks pass.
+- Exact-head validation passed on PR #70 head `df2d9756a1d2616805a03c05eb5bd895c0b70f04`: database run `50311823237`, backend run `50311823196`, and CodeQL run `50311823316`. PR #70 remains Draft/unmerged.
+
+
+## Bank reconciliation and depreciation guards — 2026-12-18
+
+- PR #71 rejects matching a journal entry dated after the bank statement period end, while preserving prior-period clearing. Exact-head checks passed on `09120755fef925823c3729c7e81fbef522a8e5c3`: database `50311844400`, backend `50311844424`, CodeQL `50311844516`. PR #71 remains Draft/unmerged.
+- PR #73 enforces monthly-only depreciation periods, requires the month-end date, defers mid-month in-service assets to the next full month, and caps the final installment at remaining depreciable basis. This is an interim book-depreciation policy; daily partial-month proration and Egyptian tax depreciation remain outside scope and require accounting review. On head `294ef2795791dd241d8a0378609da4b45def91e4`, backend passed; clean-room database and CodeQL are pending.
+- All four accounting issues (#63, #64, #65, #67) remain release blockers until their draft PRs are reviewed and integrated. No PR has been merged and no hosted Supabase migration has been applied.
