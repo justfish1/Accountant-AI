@@ -13,7 +13,7 @@ This document records the currently open development PR dependency graph. It is 
 - #23: independent invoice approval and linked journal drafts (base: #21 branch).
 - #24: audited invoice draft editing (base: #23 branch).
 - #25: AR/AP receipts, payments, and invoice allocations (base: #24 branch). **Blocked:** GitHub reports `mergeable: false` / `dirty`; compare reports two commits behind its base; the recorded PR head has no exact-head CI result. A later branch revision passed CI but must not be substituted for exact-head evidence.
-- #26: credit/debit notes and controlled journal workflow (base: #25 branch). Its frontend, backend, CodeQL, and clean-room database checks passed on the recorded head, but GitHub reports `mergeable: false` / `dirty`. Resolve and revalidate before merge.
+- #26: credit/debit notes and controlled journal workflow (base: #25 branch). Its recorded base SHA `1a94a8ad48a8fd1461ab6521f07cd96b5d3cfd22` is two commits behind PR #25's recorded head `092a777966cdd3a40378d303bba9f08eced52077`; its frontend, backend, CodeQL, and clean-room database checks passed on the recorded head, but GitHub reports `mergeable: false` / `dirty`. Refresh #26 against the current #25 head, resolve any resulting conflict, and rerun all exact-head checks before merge.
 - #27: manual bank reconciliation (base: #26 branch). Its exact-head frontend, backend, CodeQL, and clean-room database checks passed. It must remain unmerged until #26 is resolved and the branch is refreshed against the resolved parent.
 - #28: inventory item/warehouse/stock-adjustment foundation (base: #27 branch). Its exact-head frontend, backend, CodeQL, and database checks passed.
 
