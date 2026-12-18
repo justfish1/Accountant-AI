@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(34);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -171,6 +171,64 @@ select throws_ok(
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
  'generic reversal is blocked for a fixed-asset depreciation journal'
 );
+
+
+select set_config('test.reversal_id',(select reversal_journal_entry_id::text
+ from public.create_fixed_asset_depreciation_reversal(
+  '20000000-0000-4000-8000-000000000081',
+  current_setting('test.run_id')::uuid,
+  '25000000-0000-4000-8000-000000000083',
+  '2026-12-31',
+  'Controlled reversal of December depreciation'
+ )),true);
+select is((select status from public.journal_entries where id=current_setting('test.reversal_id')::uuid),
+ 'draft','module reversal creates a draft journal for independent approval');
+select is((select sum(debit) from public.journal_entry_lines where journal_entry_id=current_setting('test.reversal_id')::uuid),
+ 900::numeric,'depreciation reversal journal debits the accumulated depreciation balance');
+select is((select sum(credit) from public.journal_entry_lines where journal_entry_id=current_setting('test.reversal_id')::uuid),
+ 900::numeric,'depreciation reversal journal credits depreciation expense');
+select is((select accumulated_depreciation from public.fixed_assets where id=current_setting('test.asset_id')::uuid),
+ 900::numeric,'asset subledger remains unchanged until reversal journal posts');
+select throws_ok(
+ $duprev$select * from public.create_fixed_asset_depreciation_reversal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid,
+ '25000000-0000-4000-8000-000000000083','2026-12-31','Duplicate reversal request'
+ )$duprev$,
+ '23505','Depreciation run already has a reversal request',
+ 'duplicate depreciation reversal requests are rejected'
+);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.reversal_id')::uuid)),
+ 'approved','depreciation reversal journal requires independent approval');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select is((select status from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.reversal_id')::uuid)),
+ 'posted','posting the approved reversal journal completes the GL reversal');
+select is((select accumulated_depreciation from public.fixed_assets where id=current_setting('test.asset_id')::uuid),
+ 0::numeric,'posting the reversal journal atomically restores the asset accumulated depreciation');
+select is((select reversal_journal_entry_id from public.fixed_asset_depreciation_runs
+ where id=current_setting('test.run_id')::uuid),current_setting('test.reversal_id')::uuid,
+ 'depreciation run records its posted reversal journal');
+select ok((select reversed_at is not null and reversed_by='00000000-0000-4000-8000-000000000081'::uuid
+ from public.fixed_asset_depreciation_runs where id=current_setting('test.run_id')::uuid),
+ 'depreciation run is marked reversed only after its GL reversal posts');
+select throws_ok(
+ $revrev$select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.reversal_id')::uuid,
+ '25000000-0000-4000-8000-000000000083','2026-12-31','Attempt generic reversal of depreciation reversal'
+ )$revrev$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal of a module-specific depreciation reversal is also blocked'
+);
+select is((select count(*)::integer from public.audit_events
+ where entity_type='fixed_asset_depreciation_run'
+  and entity_id=current_setting('test.run_id')::uuid
+  and event_type='fixed_asset.depreciation_run_reversed'),
+ 1,'completed depreciation reversal writes one audit event');
 
 select * from finish();
 reset role;
