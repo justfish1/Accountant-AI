@@ -1,0 +1,108 @@
+begin;
+select plan(14);
+
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
+values
+ ('00000000-0000-4000-8000-000000000071','authenticated','authenticated','inventory-admin@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000072','authenticated','authenticated','inventory-approver@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000073','authenticated','authenticated','inventory-other@example.invalid','',now(),now(),now());
+insert into public.organizations(id,name) values
+ ('10000000-0000-4000-8000-000000000071','Inventory tenant A'),
+ ('10000000-0000-4000-8000-000000000072','Inventory tenant B');
+insert into public.organization_members(organization_id,user_id,role) values
+ ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000071','admin'),
+ ('10000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000072','approver'),
+ ('10000000-0000-4000-8000-000000000072','00000000-0000-4000-8000-000000000073','owner');
+insert into public.companies(id,organization_id,legal_name)
+values ('20000000-0000-4000-8000-000000000071','10000000-0000-4000-8000-000000000071','Inventory company A'),
+       ('20000000-0000-4000-8000-000000000072','10000000-0000-4000-8000-000000000072','Inventory company B');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+
+select set_config('test.item_id',(select item_id::text from public.create_inventory_item(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','SKU-001','Test item','pcs')),true);
+select set_config('test.warehouse_id',(select warehouse_id::text from public.create_inventory_warehouse(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','WH-01','Main warehouse')),true);
+
+select is((select count(*)::integer from public.inventory_items where id=current_setting('test.item_id')::uuid),1,
+ 'authorized company administrator can create an inventory item');
+select is((select count(*)::integer from public.inventory_warehouses where id=current_setting('test.warehouse_id')::uuid),1,
+ 'authorized company administrator can create a warehouse');
+
+select set_config('test.adjustment_id',(select adjustment_id::text from public.create_inventory_adjustment(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ current_setting('test.warehouse_id')::uuid,'ADJ-001','2026-06-01','Initial verified receipt',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','10')))),true);
+select is((select status from public.inventory_adjustments where id=current_setting('test.adjustment_id')::uuid),'draft',
+ 'inventory adjustment is created as a draft with its lines');
+select is((select count(*)::integer from public.inventory_adjustment_lines where adjustment_id=current_setting('test.adjustment_id')::uuid),1,
+ 'adjustment line is persisted atomically');
+
+select throws_ok(
+ $$select * from public.approve_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)$$,
+ '42501','Adjustment creator cannot approve their own adjustment',
+ 'adjustment creator cannot self-approve');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select is((select status from public.approve_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),'approved',
+ 'separate approver can approve adjustment');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select is((select status from public.post_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.adjustment_id')::uuid)),'posted',
+ 'approved adjustment posts through a separate action');
+
+select is((select quantity_on_hand from public.inventory_on_hand
+ where company_id='20000000-0000-4000-8000-000000000071'
+ and warehouse_id=current_setting('test.warehouse_id')::uuid
+ and item_id=current_setting('test.item_id')::uuid),10::numeric,
+ 'on-hand quantity includes posted receipts only');
+
+select set_config('test.issue_adjustment_id',(select adjustment_id::text from public.create_inventory_adjustment(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ current_setting('test.warehouse_id')::uuid,'ADJ-002','2026-06-02','Attempt to issue more stock than available',
+ pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+  'item_id',current_setting('test.item_id'),'movement_type','issue','quantity','11')))),true);
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_adjustment_id')::uuid),'draft',
+ 'outbound quantity is captured in a draft before stock validation at posting');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select is((select status from public.approve_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)),'approved',
+ 'separate approver can approve outbound adjustment');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select throws_ok(
+$$select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000071',current_setting('test.issue_adjustment_id')::uuid)$$,
+ '22023','Insufficient on-hand quantity for inventory issue',
+ 'posting an issue beyond available stock is rejected');
+
+set local role service_role;
+select throws_ok(
+ $$update public.inventory_adjustments set reason='tampered posted record'
+ where id=current_setting('test.adjustment_id')::uuid$$,
+ '55000','Posted inventory adjustments are immutable',
+ 'posted adjustment records cannot be edited');
+reset role;
+set local role authenticated;
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000073',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000073","role":"authenticated"}',true);
+select is((select count(*)::integer from public.inventory_items),0,
+ 'a member of another tenant cannot read inventory items');
+select throws_ok(
+ $$select * from public.create_inventory_warehouse(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071','WH-X','Cross tenant')$$,
+ '42501','Inventory permission required',
+ 'a member of another tenant cannot create inventory warehouses');
+
+select * from finish();
+reset role;
+rollback;
