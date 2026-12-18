@@ -266,3 +266,9 @@ The payment reversal workflow is still subject to independent accounting review,
 ### CI workflow branch coverage for stacked accounting PRs
 - Updated Backend, CodeQL, and Database migration workflow branch filters on PR #79's base branch to include `feat/fixed-asset-depreciation-atomic-reversal`, so stacked PR #81 receives exact-head validation.
 - The workflow-only PR #79 head `2b2f9f383234fb67df7db72364d45bd6a6453b5d` passed Backend `50321968699`, CodeQL `50321968539`, and clean-room database `50321968509` (22 SQL files, 320 assertions, zero failures).
+
+
+### PR #80 refreshed exact-head validation
+- Corrected parent-based head `81aa75af56d7819f7d642c1d91cfaeda61c1104f` passed Backend (`50322521767`), CodeQL Python and JavaScript/TypeScript (`50322521806`), and clean-room Database (`50322521776`) checks.
+- The PR merge-head clean-room run applied all migrations to a fresh local Supabase database and passed 336 assertions across 22 SQL test files, including the latest PR #79 depreciation chronology tests and PR #80 payment reversal assertions.
+- PR #80 remains Draft/open/unmerged and GitHub reports it mergeable. No hosted migration or production data was changed.
