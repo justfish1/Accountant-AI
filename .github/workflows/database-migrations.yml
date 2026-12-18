@@ -29,6 +29,24 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+      - name: Verify migration versions are unique
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          versions = {}
+          for migration in sorted(Path("supabase/migrations").glob("*.sql")):
+              version = migration.name.split("_", 1)[0]
+              if not version.isdigit():
+                  raise SystemExit(f"Invalid migration version in {migration.name}")
+              if version in versions:
+                  raise SystemExit(
+                      f"Duplicate migration version {version}: "
+                      f"{versions[version].name} and {migration.name}"
+                  )
+              versions[version] = migration
+          print(f"Validated {len(versions)} unique migration versions")
+          PY
       - name: Install Supabase CLI
         id: setup-cli
         uses: supabase/setup-cli@v3
