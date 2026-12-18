@@ -9,7 +9,7 @@ on:
       - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
   pull_request:
-    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes]
+    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes, feature/bank-reconciliation]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
@@ -43,7 +43,7 @@ jobs:
           echo "SUPABASE_DB_PORT=${DB_PORT}" >> "$GITHUB_ENV"
           echo "Selected isolated local Supabase database port: ${DB_PORT}"
       - name: Start local Supabase stack
-        run: supabase start --exclude rest,realtime,functions,studio,mail,analytics,pooler
+        run: supabase start --exclude postgrest,realtime,edge-runtime,studio,mailpit,logflare,supavisor,vector
       - name: Apply all migrations to a clean database
         run: supabase db reset
       - name: Run database security assertions
