@@ -1,0 +1,29 @@
+name: Bounded OCR source download tests
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/extract-invoice-document/**"
+      - ".github/workflows/bounded-ocr-source-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/extract-invoice-document/**"
+      - ".github/workflows/bounded-ocr-source-tests.yml"
+
+jobs:
+  bounded-source-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test OCR adapter URL, provider response, extraction schema, and bounded source reader
+        run: >-
+          deno test
+          supabase/functions/extract-invoice-document/adapter.test.ts
+          supabase/functions/extract-invoice-document/adapter_test.ts
+          supabase/functions/extract-invoice-document/validation.test.ts
+      - name: Type-check invoice extraction function
+        run: deno check supabase/functions/extract-invoice-document/index.ts
