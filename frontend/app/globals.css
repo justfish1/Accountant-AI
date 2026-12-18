@@ -79,3 +79,5 @@
 @media(max-width:650px){.bp-control-mapping{min-width:160px}.bp-control-mapping select{min-width:150px}}
 
 .ci-row-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.ci-row-actions .ci-remove{white-space:nowrap;cursor:pointer}.ci-row-actions .ci-remove:hover{text-decoration:underline}
+
+.bp-form textarea{min-width:0;width:100%;border:1px solid #dfe6ed;border-radius:8px;padding:10px;background:#fff;color:#33475b;font:inherit;font-size:11px;resize:vertical}.bp-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bp-actions .bp-submit{align-self:center}
