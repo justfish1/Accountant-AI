@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(21);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -98,6 +98,15 @@ select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000081
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select * from public.post_journal_entry('20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid);
+select throws_ok(
+ $select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid,
+ '25000000-0000-4000-8000-000000000081','2026-12-31','Attempt generic depreciation reversal'
+ )$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal is blocked for a fixed-asset depreciation journal'
+);
 select is((select status from public.post_fixed_asset_depreciation_run(
  '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)),'posted',
  'depreciation subledger posts only after its linked GL journal posts');
