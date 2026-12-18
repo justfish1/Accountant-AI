@@ -251,7 +251,7 @@ The payment reversal workflow is still subject to independent accounting review,
 - New payment allocations and credit/debit notes are blocked while the reversal journal is pending; the invoice remains posted until the reversal journal is independently approved and posted.
 - Posting the reversal journal marks the invoice reversed, stores actor/journal metadata, and records an audit event. The existing invoice-balance view excludes the reversed document.
 - Regression plan: 37 assertions in `invoice_approval_journal_link.test.sql`, covering dependency blocking, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
-- Latest exact head: `ff1c876dcaa70e1fa69bd5eecb9e993712796027`. Backend `50322021722` and CodeQL `50322021602` passed; clean-room database `50322021704` was running at the time of this update.
+- Exact head `ff1c876dcaa70e1fa69bd5eecb9e993712796027` passed Backend `50322021722`, CodeQL `50322021602`, and clean-room database `50322021704`. The clean-room run applied every migration and passed 336 assertions across 22 SQL test files, zero failures; invoice reversal coverage passed 37/37 and fixed-asset reversal coverage 46/46.
 - PR #81 remains Draft/unmerged. No hosted migration or production data was changed.
 
 
@@ -260,3 +260,8 @@ The payment reversal workflow is still subject to independent accounting review,
 - PR #80 was refreshed onto the latest parent. New exact head: `81aa75af56d7819f7d642c1d91cfaeda61c1104f`; GitHub reports the refreshed PR mergeable.
 - Refreshed-head Backend (`50322521767`) is in progress; Database (`50322521776`) and CodeQL (`50322521806`) are queued.
 - Earlier passing PR #80 results on `6482bdeb7dbe2619f785a59f5d079653488a0b4f` (325 push assertions / 336 PR merge-head assertions) are historical and do not replace validation of the refreshed head.
+
+
+### CI workflow branch coverage for stacked accounting PRs
+- Updated Backend, CodeQL, and Database migration workflow branch filters on PR #79's base branch to include `feat/fixed-asset-depreciation-atomic-reversal`, so stacked PR #81 receives exact-head validation.
+- The workflow-only PR #79 head `2b2f9f383234fb67df7db72364d45bd6a6453b5d` passed Backend `50321968699`, CodeQL `50321968539`, and clean-room database `50321968509` (22 SQL files, 320 assertions, zero failures).
