@@ -348,7 +348,7 @@ select is((select journal_status from public.list_commercial_payment_reversal_re
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000044',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000044","role":"authenticated"}',true);
 select throws_ok(
- $select * from public.list_commercial_payment_reversal_requests('20000000-0000-4000-8000-000000000041')$,
+ $denied$select * from public.list_commercial_payment_reversal_requests('20000000-0000-4000-8000-000000000041')$denied$,
  '42501','Accounting access required',
  'non-member cannot read pending payment reversal requests'
 );
