@@ -185,4 +185,4 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 ## Additional accounting controls — 2026-12-18
 
 - [x] Reject future-dated bank reconciliation matches while preserving prior-period clearings (PR #74; exact-head database, backend and CodeQL checks passed; 22 pgTAP assertions).
-- [ ] Validate monthly-only depreciation runs and mid-month in-service deferral on the refreshed parent stack (PR #76; 23 pgTAP assertions; exact-head CI pending).
+- [x] Validate monthly-only depreciation runs and mid-month in-service deferral on the refreshed parent stack (PR #76; 23 pgTAP assertions; exact-head database, backend and CodeQL checks passed).
