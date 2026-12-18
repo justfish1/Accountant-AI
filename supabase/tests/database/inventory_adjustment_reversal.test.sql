@@ -1,5 +1,5 @@
 begin;
-select plan(43);
+select plan(44);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -260,6 +260,11 @@ select is((select quantity_on_hand from public.inventory_on_hand
   and warehouse_id=current_setting('test.warehouse_id')::uuid
   and item_id=current_setting('test.item_id')::uuid),0::numeric,
  'original and reversal movements remain in history and net to zero');
+select is((select inventory_value from public.inventory_valuation
+ where company_id='20000000-0000-4000-8000-000000000081'
+  and warehouse_id=current_setting('test.warehouse_id')::uuid
+  and item_id=current_setting('test.item_id')::uuid),0::numeric,
+ 'reversed source allocations remain included so inventory valuation nets to zero');
 
 select throws_ok(
  $$select * from public.cancel_inventory_adjustment_reversal('20000000-0000-4000-8000-000000000081',current_setting('test.receipt_id')::uuid)$$,
