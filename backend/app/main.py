@@ -2085,6 +2085,34 @@ class JournalReversalRequest(BaseModel):
     description: str | None = Field(default=None, max_length=500)
 
 
+@app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/reverse",
+          tags=["commercial payments"], status_code=201)
+def create_commercial_payment_reversal(
+    company_id: str,
+    payment_id: UUID,
+    payload: JournalReversalRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create a module-specific payment reversal draft; approval and posting remain separate."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_payment_reversal",
+            json={
+                "p_company_id": company_id,
+                "p_payment_id": str(payment_id),
+                "p_period_id": payload.period_id,
+                "p_reversal_date": payload.reversal_date.isoformat(),
+                "p_description": payload.description,
+            },
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment reversal service temporarily unavailable") from exc
+    return {"commercial_payment_reversal": _rpc_result(response, "Commercial payment reversal")}
+
+
 @app.post("/v1/companies/{company_id}/journal-entries/{entry_id}/reverse",
           tags=["accounting"], status_code=201)
 def create_journal_reversal(company_id: str, entry_id: str, payload: JournalReversalRequest,
