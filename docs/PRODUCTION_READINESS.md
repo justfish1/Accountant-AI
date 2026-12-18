@@ -216,6 +216,7 @@ The reversal workflow is an initial module-specific implementation, not completi
 - Latest test-only extension adds a January 2027 depreciation run after the December 2026 run on the same asset.
 - It verifies the earlier run cannot be reversed while a later run remains posted, then reverses the later run first and verifies the asset balance returns to the earlier run's closing balance.
 - The fixed-asset pgTAP plan was reconciled to the actual assertion count: 46/46 (35 existing plus 11 new chronological assertions).
-- Latest exact head: `5fef0ed30004b1210615bb1945c2cfb2b2bef392`.
-- Exact-head Backend `50320304812`, CodeQL `50320304962`, and clean-room database `50320304850` were running at the time of this documentation update. Do not treat the earlier 35/35 database result as validation of the new chronology assertions.
+- An initial chronology-test head `5fef0ed30004b1210615bb1945c2cfb2b2bef392` passed Backend `50320304812` and CodeQL `50320304962`; its clean-room DB run `50320304850` applied all migrations but failed in the test fixture because a scalar assertion returned two asset rows. The query was corrected to scope the intended asset.
+- Corrected latest exact head: `8bba9bd5c19d83b472f5c9b62455b8b21d2e957c`.
+- Exact-head Backend `50320833847`, CodeQL `50320833869`, and clean-room database `50320833855` are running. Do not treat the earlier 35/35 database result as validation of the new chronology assertions.
 - PR #79 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
