@@ -311,3 +311,10 @@ The payment reversal workflow is still subject to independent accounting review,
 - Regression coverage expands `commercial_credit_debit_notes_workflow.test.sql` from 43 to 68 assertions.
 - Exact head `82b097017017e651512f5a986c440aa6c23a919c` passed Backend push/PR (`50329032466` / `50329065712`), CodeQL push/PR (`50329032496` / `50329065715`), and clean-room Database push/PR (`50329032438` / `50329065898`). Both clean-room runs passed 392 assertions across 22 SQL test files, zero failures; note reversal 68/68.
 - Cancellation of an unposted note-reversal draft remains a separate follow-up. PR #85 remains Draft/unmerged. No hosted migration or production data changed.
+
+
+## Credit/debit note reversal draft cancellation — PR #86
+- Draft PR #86 adds audited cancellation for note-reversal journals while draft or approved and before posting. It locks journal -> request -> source invoice -> note, removes only the unposted reversal journal/lines and private request, and leaves the original note and invoice unchanged.
+- The note workflow regression test expands from 68 to 79 assertions, covering draft and approved cancellation, audit events, retry, and rejection after posting.
+- Exact head `0f075bdf4b21c554e79026142e5a34cb5cefa0b1` passed Backend push/PR (`50329926824` / `50329955437`), CodeQL push/PR (`50329926706` / `50329955399`), and clean-room Database push/PR (`50329926637` / `50329955391`). Both database runs passed 403 assertions across 22 SQL test files, zero failures; note reversal/cancellation 79/79.
+- PR #86 remains Draft/unmerged. No hosted migration or production data changed.
