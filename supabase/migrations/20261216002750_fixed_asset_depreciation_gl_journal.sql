@@ -1,3 +1,5 @@
+-- Version 02750 follows the inventory-costing and budgeting migrations (02650, 02700).
+-- This keeps fixed-asset depreciation GL integration unique across the parallel feature stacks.
 -- Link fixed-asset depreciation subledger posting to the general ledger.
 -- Depreciation runs create a balanced journal draft; approval and GL posting
 -- remain independent. The subledger run cannot post until its linked journal posts.
