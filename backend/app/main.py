@@ -1482,7 +1482,7 @@ def list_commercial_payments(
     """List tenant-visible receipts and supplier payments with their invoice allocations."""
     settings = get_settings()
     params = {
-        "select": "id,organization_id,company_id,partner_id,payment_type,payment_number,payment_date,currency,amount,cash_account_id,reference,notes,status,approved_by,approved_at,journal_entry_id,journal_reversed,voided_at,void_reason,created_at,commercial_payment_allocations(invoice_id,amount)",
+        "select": "id,organization_id,company_id,partner_id,payment_type,payment_number,payment_date,currency,amount,cash_account_id,reference,notes,status,approved_by,approved_at,journal_entry_id,reversal_journal_entry_id,voided_at,void_reason,created_at,commercial_payment_allocations(invoice_id,amount)",
         "company_id": f"eq.{company_id}",
         "order": "payment_date.desc,created_at.desc",
         "limit": str(limit),
