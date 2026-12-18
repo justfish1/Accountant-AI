@@ -1,5 +1,5 @@
 begin;
-select plan(16);
+select plan(20);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -46,6 +46,19 @@ select throws_ok(
  '42501','Invoice creator cannot approve their own invoice','invoice creator cannot self-approve'
 );
 
+select is((select status from public.update_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
+ (select id from public.commercial_invoices where document_number='INV-APPROVE-1'),
+ '40000000-0000-4000-8000-000000000031','INV-APPROVE-1','2026-06-01',null,'EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"Updated services","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
+)), 'draft','unapproved invoice draft can be edited');
+select is((select description from public.commercial_invoice_lines
+ where invoice_id=(select id from public.commercial_invoices where document_number='INV-APPROVE-1')
+ and line_number=1),'Updated services','editing atomically replaces invoice lines');
+select is((select count(*)::integer from public.audit_events where event_type='commercial_invoice.draft_updated'
+ and entity_id=(select id from public.commercial_invoices where document_number='INV-APPROVE-1')),
+ 1,'draft edit appends one audit event');
+
 select throws_ok(
  $$select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'bad')$$,
  '22023','Void reason must contain between 5 and 500 characters','voiding requires a meaningful reason'
@@ -67,6 +80,19 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select is((select status from public.approve_commercial_invoice(
  '20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))),
  'approved','independent approver can approve invoice');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000033',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000033","role":"authenticated"}',true);
+
+select throws_ok(
+ $$select * from public.update_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
+ (select id from public.commercial_invoices where document_number='INV-APPROVE-1'),
+ '40000000-0000-4000-8000-000000000031','INV-APPROVE-1','2026-06-01',null,'EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"No edit after approval","quantity":"2","unit_price":"50","line_total":"100"}]'::jsonb
+ )$$,
+ '22023','Only unapproved, unlinked draft invoices can be edited','approved invoices cannot be edited'
+);
 select is((select count(*)::integer from public.journal_entries),0,'invoice approval does not create a journal entry');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
