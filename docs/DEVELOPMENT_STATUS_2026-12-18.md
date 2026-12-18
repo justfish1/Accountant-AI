@@ -75,3 +75,59 @@ The hosted development database was assembled iteratively and its recorded migra
 5. Refresh this document whenever the main branch, exact PR heads, CI evidence, or hosted database state changes.
 
 No production deployment, hosted schema mutation, provider activation, or real-customer data processing is authorized by this document.
+
+
+---
+
+## Superseding delivery addendum — 2026-12-18 16:41 UTC
+
+This section supersedes earlier PR graph and exact-head entries above for PRs #80–#92.
+
+### Merged into main
+- PR #84: tenant-isolation review documentation.
+- PR #90: broadened Backend, CodeQL, and clean-room database triggers so stacked feature PRs targeting non-main branches receive CI.
+- PR #91: added a clean-room preflight rejecting non-numeric or duplicate Supabase migration version prefixes.
+- Main is currently at `02f71474b2bbd68a61cd2dfc429d596116b4d4d1`; its Backend, CodeQL, and clean-room database push checks passed.
+- These main-branch changes are documentation/CI safeguards. The commercial and inventory feature stack is not yet merged into main.
+
+### Feature-branch consolidation
+- PR #82 (unposted payment/fixed-asset reversal cancellation) and PR #81 (commercial invoice reversal) were merged into PR #80's feature branch.
+- PR #86 (unposted credit/debit note reversal cancellation) was merged into PR #85's branch.
+- PR #89's two-tenant authorization suite was merged into PR #87's branch; PR #87 was then merged into PR #85's branch.
+- PR #85 was merged into PR #83's branch using a merge commit.
+- PR #83 was then merged into PR #80's feature branch using a merge commit.
+- PRs #81, #82, #83, #85, #86, #87, and #89 are closed as merged into their parent feature branches; none of those merges targeted main.
+- PR #80 is now the active consolidated feature PR, based on PR #79. Its current head is `5aac5656046a93d99d6a95a1c02969f20d2145b5`; Backend, CodeQL, and clean-room DB checks were queued/running at snapshot time.
+
+### Migration sequence
+The consolidated branch contains these unique, ordered migration versions:
+`00700` payment reversal → `00800` invoice reversal → `00850` module reversal cancellation → `00900` invoice cancellation → `01000` credit/debit note reversal → `01100` note-reversal cancellation → `01200` inventory reversal.
+
+The duplicate `00800` version discovered while combining parallel stacks was corrected by moving module cancellation to `00850`. The uniqueness preflight is now part of main CI and the feature branch workflows.
+
+### Exact-head clean-room evidence
+- PR #80 earlier head `c2eaab2b9751d35d761ec6e2d8911389cd8e2c90`: all three checks passed; 366 assertions across 22 SQL test files.
+- PR #81 head `a7cb446d020bfcdf04ab33e1ff748c77ab2e805f`: all three checks passed; 366 assertions across 22 SQL files before merge into #80.
+- PR #83 prior head `459257b65e2e1e47dc6f4f0131507a8af211714b`: all three checks passed; 376 assertions across 22 SQL files, including invoice cancellation 52/52.
+- PR #85 head `41a6c54dd6b57b63cfb0cdbcc9b76e0722b71ed5`: all three checks passed; 465 assertions across 24 SQL files.
+- PR #86 head `d90122723ea106d0e5596745914842374c4729d4`: all three checks passed; 403 assertions across 22 SQL files.
+- PR #87 head `41057ee94bf8b1b02b8b88eeca07279a37178963`: all three checks passed; 438 assertions across 23 SQL files.
+- PR #89 head `d3997a561a672489fee897357ff203f546321ac5`: all three checks passed; 456 assertions across 24 SQL files, including the two-tenant authorization suite 18/18.
+- Current PR #80 head `5aac5656046a93d99d6a95a1c02969f20d2145b5`: fresh exact-head Backend, CodeQL, and database checks are in progress; do not merge until all pass.
+
+The clean-room workflow applies all repository migrations to a fresh local Supabase database and runs pgTAP assertions. These runs do not modify the hosted Supabase project.
+
+### Current consolidated feature position
+- PR #80 was merged into PR #79's feature branch with merge commit `db3aa17e9c8fa7b254334b1a40a873c12e083e8c`.
+- PR #80's exact head `5aac5656046a93d99d6a95a1c02969f20d2145b5` passed Backend, CodeQL, and clean-room database checks; the clean-room database applied all migrations and passed 465 assertions across 24 SQL files.
+- PR #79's new merged head `db3aa17e9c8fa7b254334b1a40a873c12e083e8c` is now undergoing fresh exact-head Backend, CodeQL, and clean-room database checks (runs `50390708093`, `50390708275`, `50390708146` on push; PR checks `50390717843`, `50390717755`, `50390717769`). It must pass all three before PR #79 is merged into PR #78.
+- All application features remain on stacked feature branches, not main.
+ 
+### Safe next sequence
+1. Finish exact-head checks on PR #80 head `5aac5656046a93d99d6a95a1c02969f20d2145b5`.
+2. If all pass, merge PR #80 into PR #79's feature branch using a merge commit.
+3. Re-run all checks on the updated PR #79 head, then continue upward through #78 and the earlier fixed-asset/inventory foundation stack.
+4. Reconcile the hosted Supabase migration baseline separately; do not push the feature migrations to the hosted project.
+5. The GitHub repository remains public and must be made private before production.
+
+No hosted Supabase migration, production data write, deployment, provider activation, or repository-visibility change was made.
