@@ -582,3 +582,28 @@ def test_cancel_commercial_payment_reversal_uses_module_specific_rpc(monkeypatch
         "p_payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
     }
     assert response.json()["commercial_payment_reversal"]["status"] == "cancelled"
+
+def test_list_pending_commercial_payment_reversals_uses_tenant_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["json"] = kwargs["json"]
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
+            "reversal_journal_entry_id": "90000000-0000-4000-8000-000000000041",
+            "requested_at": "2026-12-15T10:00:00Z",
+            "journal_status": "draft",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.get("/v1/companies/company-1/commercial-payment-reversals")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert captured["url"].endswith("/rpc/list_commercial_payment_reversal_requests")
+    assert captured["json"] == {"p_company_id": "company-1"}
+    assert response.json()["payment_reversals"][0]["journal_status"] == "draft"
