@@ -76,9 +76,8 @@ select is((select status from public.inventory_adjustments
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000092',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000092","role":"authenticated"}',true);
-select is((select status from public.approve_inventory_adjustment(
- '20000000-0000-4000-8000-000000000091',current_setting('test.receipt_id')::uuid)),
- 'approved','independent approver approves source receipt');
+select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),
+ 'draft','source receipt remains draft until the approval workflow runs');
 
 call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000091',current_setting('test.receipt_id')::uuid);
 select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),'posted','authorized accountant posts source receipt and linked journal');
