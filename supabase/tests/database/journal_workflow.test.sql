@@ -1,6 +1,6 @@
 begin;
 
-select plan(12);
+select plan(13);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -124,6 +124,52 @@ select is(
   'posted',
   'owner can post an independently approved balanced journal'
 );
+
+-- Inventory GL-link column is introduced on a parallel branch. Add it
+-- transactionally if absent so the guard is tested before/after integration.
+reset role;
+alter table public.inventory_adjustments add column if not exists journal_entry_id uuid;
+set local role service_role;
+insert into public.inventory_warehouses(id,organization_id,company_id,code,name,created_by)
+values (
+ '90000000-0000-4000-8000-000000000071',
+ '10000000-0000-4000-8000-000000000071',
+ '20000000-0000-4000-8000-000000000071',
+ 'WH-REV','Reversal guard test warehouse',
+ '00000000-0000-4000-8000-000000000071'
+);
+insert into public.inventory_adjustments(
+ id,organization_id,company_id,warehouse_id,adjustment_number,adjustment_date,reason,status,created_by,journal_entry_id
+) values (
+ '91000000-0000-4000-8000-000000000071',
+ '10000000-0000-4000-8000-000000000071',
+ '20000000-0000-4000-8000-000000000071',
+ '90000000-0000-4000-8000-000000000071',
+ 'ADJ-REV-GUARD','2026-06-01','Synthetic reversal guard test','draft',
+ '00000000-0000-4000-8000-000000000071',
+ (select entry_id from journal_workflow_test_ids)
+);
+reset role;
+set local role authenticated;
+select throws_ok(
+  $sql$select * from public.create_journal_reversal(
+    '20000000-0000-4000-8000-000000000071',
+    (select entry_id from journal_workflow_test_ids),
+    '50000000-0000-4000-8000-000000000071',
+    '2026-06-02',
+    'Attempt generic inventory reversal'
+  )$sql$,
+  '55000',
+  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+  'generic reversal is blocked for an inventory adjustment journal'
+);
+reset role;
+delete from public.inventory_adjustments where id='91000000-0000-4000-8000-000000000071';
+delete from public.inventory_warehouses where id='90000000-0000-4000-8000-000000000071';
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000071', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}', true);
 
 set local role service_role;
 select throws_ok(
