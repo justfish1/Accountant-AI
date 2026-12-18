@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from math import isfinite
 from typing import Any, Literal
@@ -256,6 +256,42 @@ class SetCashBankAccountRequest(BaseModel):
 
     enabled: bool
 
+
+
+class FinancialBudgetLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: UUID
+    month_start: date
+    budget_amount: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+
+
+class CreateFinancialBudgetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=160)
+    starts_on: date
+    ends_on: date
+    lines: list[FinancialBudgetLineInput] = Field(min_length=1, max_length=1200)
+
+    @model_validator(mode="after")
+    def validate_budget_period_and_lines(self):
+        if self.starts_on > self.ends_on or self.starts_on.day != 1:
+            raise ValueError("Budget must start on the first day of a month")
+        next_month = self.ends_on.replace(day=28) + timedelta(days=4)
+        month_end = next_month.replace(day=1) - timedelta(days=1)
+        if self.ends_on != month_end:
+            raise ValueError("Budget must end on the last day of a month")
+        months = (self.ends_on.year - self.starts_on.year) * 12 + self.ends_on.month - self.starts_on.month + 1
+        if months < 1 or months > 12:
+            raise ValueError("Budget period must cover one to twelve months")
+        seen: set[tuple[UUID, date]] = set()
+        for line in self.lines:
+            if line.month_start.day != 1 or not self.starts_on <= line.month_start <= self.ends_on:
+                raise ValueError("Each budget line must reference a month inside the budget period")
+            key = (line.account_id, line.month_start)
+            if key in seen:
+                raise ValueError("An account may appear only once per month in a budget")
+            seen.add(key)
+        return self
 
 
 class CreateFixedAssetRequest(BaseModel):
@@ -2787,6 +2823,67 @@ def list_invoice_extractions(
     }
 
 
+@app.get("/v1/companies/{company_id}/budgets", tags=["budgets"])
+def list_financial_budgets(company_id: str, limit: int = Query(default=100, ge=1, le=300), user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/financial_budgets",
+            params={"select": "id,name,starts_on,ends_on,status,created_by,approved_by,approved_at,created_at",
+                    "company_id": f"eq.{company_id}", "order": "starts_on.desc,created_at.desc", "limit": str(limit)},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Budget service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve budgets")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid budget response")
+    return {"budgets": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/budget-vs-actual", tags=["budgets"])
+def list_budget_vs_actual(company_id: str, budget_id: UUID | None = None, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    params = {"select": "budget_id,budget_name,budget_status,account_id,account_code,account_name,account_type,month_start,budget_amount,actual_amount,variance_amount",
+              "company_id": f"eq.{company_id}", "order": "month_start.asc,account_code.asc", "limit": "5000"}
+    if budget_id is not None:
+        params["budget_id"] = f"eq.{budget_id}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/budget_vs_actual",
+            params=params, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Budget report service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve budget report")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid budget report response")
+    return {"budget_vs_actual": rows}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/budgets", tags=["budgets"], status_code=201)
+def create_financial_budget(organization_id: str, company_id: str, payload: CreateFinancialBudgetRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    lines = [{"account_id": str(line.account_id), "month_start": line.month_start.isoformat(),
+              "budget_amount": str(line.budget_amount)} for line in payload.lines]
+    rows = _financial_budget_rpc(user, "create_financial_budget", {
+        "p_organization_id": organization_id, "p_company_id": company_id, "p_name": payload.name.strip(),
+        "p_starts_on": payload.starts_on.isoformat(), "p_ends_on": payload.ends_on.isoformat(), "p_lines": lines,
+    }, "Unable to create financial budget")
+    return {"budget": rows[0], "draft_only": True}
+
+
+@app.post("/v1/companies/{company_id}/budgets/{budget_id}/approve", tags=["budgets"])
+def approve_financial_budget(company_id: str, budget_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _financial_budget_rpc(user, "approve_financial_budget", {
+        "p_company_id": company_id, "p_budget_id": str(budget_id),
+    }, "Unable to approve financial budget")
+    return {"budget": rows[0]}
+
+
 @app.get("/v1/companies/{company_id}/inventory-items", tags=["inventory"])
 def list_inventory_items(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
@@ -2880,6 +2977,30 @@ def list_inventory_on_hand(company_id: str, user: dict = Depends(get_current_use
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid inventory balance response")
     return {"inventory_on_hand": rows}
+
+
+def _financial_budget_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Budget service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Budget permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Budget request was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail=failure_detail)
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid budget service response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Budget operation could not be confirmed")
+    return rows
 
 
 def _inventory_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
