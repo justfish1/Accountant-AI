@@ -4,14 +4,18 @@ select plan(35);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000081','authenticated','authenticated','inventory-reversal-admin@example.invalid','',now(),now(),now()),
- ('00000000-0000-4000-8000-000000000082','authenticated','authenticated','inventory-reversal-approver@example.invalid','',now(),now(),now());
-insert into public.organizations(id,name)
-values ('10000000-0000-4000-8000-000000000081','Inventory reversal tenant');
+ ('00000000-0000-4000-8000-000000000082','authenticated','authenticated','inventory-reversal-approver@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000083','authenticated','authenticated','inventory-reversal-other-tenant@example.invalid','',now(),now(),now());
+insert into public.organizations(id,name) values
+ ('10000000-0000-4000-8000-000000000081','Inventory reversal tenant A'),
+ ('10000000-0000-4000-8000-000000000083','Inventory reversal tenant B');
 insert into public.organization_members(organization_id,user_id,role) values
  ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000081','admin'),
- ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082','approver');
-insert into public.companies(id,organization_id,legal_name)
-values ('20000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','Inventory reversal company');
+ ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082','approver'),
+ ('10000000-0000-4000-8000-000000000083','00000000-0000-4000-8000-000000000083','owner');
+insert into public.companies(id,organization_id,legal_name) values
+ ('20000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','Inventory reversal company A'),
+ ('20000000-0000-4000-8000-000000000083','10000000-0000-4000-8000-000000000083','Inventory reversal company B');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
