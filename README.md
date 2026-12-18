@@ -50,7 +50,7 @@ See `frontend/README.md` for local setup and Supabase Auth email confirmation co
 
 ## Current development scope
 
-The current stacked development branches include customer/supplier master data, sales invoice and purchase bill drafts, independent invoice approval and journal-draft generation, credit/debit notes, customer receipts, supplier payments, invoice allocations, posted-only balances, and aging reports. Additional development foundations cover inventory costing, budgeting, fixed assets, cash-flow activity mapping, Egyptian tax/ETA preflight, and review-first invoice extraction. These capabilities remain under review in draft pull requests and are not a released or production accounting system.
+The current stacked development branches include customer/supplier master data, sales invoice and purchase bill drafts, independent invoice approval and journal-draft generation, credit/debit notes, customer receipts, supplier payments, invoice allocations, posted-only balances, aging reports, and spreadsheet-safe CSV exports. PR #48 adds explicit API configuration for the commercial workspaces; PR #49 adds posted-journal reversal handling that restores invoice allocations only after the reversal journal is posted. Additional development foundations cover inventory costing, budgeting, fixed assets, cash-flow activity mapping, Egyptian tax/ETA preflight, and review-first invoice extraction. These capabilities remain under review in draft pull requests and are not a released or production accounting system.
 
 See [Production Readiness](docs/PRODUCTION_READINESS.md) for exact validation evidence, open blockers, and release gates. See [Frontend README](frontend/README.md) for the current dashboard screens.
 
