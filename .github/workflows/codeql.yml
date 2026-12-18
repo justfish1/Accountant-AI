@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   push:
-    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes]
+    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes, fix/bank-reconciliation-parent-refresh]
   pull_request:
-    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements]
+    branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, fix/credit-debit-notes-parent-refresh]
   schedule:
     - cron: "23 4 * * 1"
 
