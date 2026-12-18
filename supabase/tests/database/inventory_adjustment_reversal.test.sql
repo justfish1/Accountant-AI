@@ -1,5 +1,5 @@
 begin;
-select plan(53);
+select plan(55);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
