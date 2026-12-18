@@ -165,7 +165,7 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select throws_ok(
  $sql$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid,
- '25000000-0000-4000-8000-000000000081','2026-12-31','Attempt generic depreciation reversal'
+ '25000000-0000-4000-8000-000000000083','2026-12-31','Attempt generic depreciation reversal'
  )$sql$,
  '55000',
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
