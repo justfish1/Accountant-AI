@@ -1,5 +1,5 @@
 begin;
-select plan(42);
+select plan(52);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -198,6 +198,59 @@ select is((select status from public.void_commercial_payment_draft(
 
 
 
+-- A draft reversal can be cancelled, audited, and safely retried.
+select set_config('test.cancelled_invoice_reversal_id',(select reversal_journal_entry_id::text
+ from public.create_commercial_invoice_reversal(
+ '20000000-0000-4000-8000-000000000031',
+ (select id from public.commercial_invoices where document_number='INV-APPROVE-1'),
+ '25000000-0000-4000-8000-000000000031','2026-06-03','Invoice reversal draft to cancel'
+ )),true);
+select is((select status from public.cancel_commercial_invoice_reversal(
+ '20000000-0000-4000-8000-000000000031',
+ (select id from public.commercial_invoices where document_number='INV-APPROVE-1')
+)), 'cancelled','unposted invoice reversal draft can be cancelled');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_invoice_reversal_id')::uuid),
+ 0,'cancelled invoice reversal journal is deleted');
+select is((select status from public.commercial_invoices where document_number='INV-APPROVE-1'),
+ 'journal_draft_created','cancelling invoice reversal leaves the source invoice posted');
+select is((select count(*)::integer from public.audit_events
+ where entity_type='commercial_invoice'
+  and entity_id=(select id from public.commercial_invoices where document_number='INV-APPROVE-1')
+  and event_type='commercial_invoice.reversal_draft_cancelled'),
+ 1,'invoice reversal draft cancellation writes one audit event');
+
+-- An approved but unposted reversal is also cancellable; the source invoice
+-- remains posted and the same invoice can start a fresh reversal request.
+select set_config('test.cancelled_approved_invoice_reversal_id',(select reversal_journal_entry_id::text
+ from public.create_commercial_invoice_reversal(
+ '20000000-0000-4000-8000-000000000031',
+ (select id from public.commercial_invoices where document_number='INV-APPROVE-1'),
+ '25000000-0000-4000-8000-000000000031','2026-06-03','Approved invoice reversal draft to cancel'
+ )),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000032',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000032","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000031',
+ current_setting('test.cancelled_approved_invoice_reversal_id')::uuid
+)), 'approved','invoice reversal draft can reach approved but unposted state');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000033',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000033","role":"authenticated"}',true);
+select is((select status from public.cancel_commercial_invoice_reversal(
+ '20000000-0000-4000-8000-000000000031',
+ (select id from public.commercial_invoices where document_number='INV-APPROVE-1')
+)), 'cancelled','approved but unposted invoice reversal can be cancelled');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_approved_invoice_reversal_id')::uuid),
+ 0,'approved invoice reversal journal is deleted on cancellation');
+select is((select count(*)::integer from public.audit_events
+ where entity_type='commercial_invoice'
+  and entity_id=(select id from public.commercial_invoices where document_number='INV-APPROVE-1')
+  and event_type='commercial_invoice.reversal_draft_cancelled'),
+ 2,'each invoice reversal draft cancellation is audited');
+select is((select status from public.commercial_invoices where document_number='INV-APPROVE-1'),
+ 'journal_draft_created','cancelling approved reversal still leaves source invoice posted');
+
 select set_config('test.invoice_reversal_id',(select reversal_journal_entry_id::text
  from public.create_commercial_invoice_reversal(
  '20000000-0000-4000-8000-000000000031',
@@ -254,6 +307,14 @@ select is((select status from public.post_journal_entry(
  'posted','posting invoice reversal journal completes GL reversal');
 select is((select status from public.commercial_invoices where document_number='INV-APPROVE-1'),
  'reversed','invoice subledger is marked reversed only after GL reversal posts');
+select throws_ok(
+ $postedcancel$select * from public.cancel_commercial_invoice_reversal(
+ '20000000-0000-4000-8000-000000000031',
+ (select id from public.commercial_invoices where document_number='INV-APPROVE-1')
+ )$postedcancel$,
+ 'P0002','Pending invoice reversal draft not found',
+ 'posted invoice reversal cannot be cancelled'
+);
 select ok((select reversed_at is not null and reversed_by='00000000-0000-4000-8000-000000000033'::uuid
  and reversal_journal_entry_id=current_setting('test.invoice_reversal_id')::uuid
  from public.commercial_invoices where document_number='INV-APPROVE-1'),
