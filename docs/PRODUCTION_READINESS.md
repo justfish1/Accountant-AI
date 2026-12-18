@@ -253,3 +253,10 @@ The payment reversal workflow is still subject to independent accounting review,
 - Regression plan: 37 assertions in `invoice_approval_journal_link.test.sql`, covering dependency blocking, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
 - Latest exact head: `ff1c876dcaa70e1fa69bd5eecb9e993712796027`. Backend `50322021722` and CodeQL `50322021602` passed; clean-room database `50322021704` was running at the time of this update.
 - PR #81 remains Draft/unmerged. No hosted migration or production data was changed.
+
+
+## PR #80 parent refresh — 2026-12-18
+- PR #79 advanced to exact head `2b2f9f383234fb67df7db72364d45bd6a6453b5d`, making the original PR #80 branch diverged and non-mergeable.
+- PR #80 was refreshed onto the latest parent. New exact head: `81aa75af56d7819f7d642c1d91cfaeda61c1104f`; GitHub reports the refreshed PR mergeable.
+- Refreshed-head Backend (`50322521767`) is in progress; Database (`50322521776`) and CodeQL (`50322521806`) are queued.
+- Earlier passing PR #80 results on `6482bdeb7dbe2619f785a59f5d079653488a0b4f` (325 push assertions / 336 PR merge-head assertions) are historical and do not replace validation of the refreshed head.
