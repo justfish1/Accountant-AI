@@ -283,4 +283,4 @@ The payment reversal workflow is still subject to independent accounting review,
 
 ### PR #80 CI branch coverage update
 - Added `feat/commercial-payment-atomic-reversal` to the Backend, CodeQL, and Database migration workflow push/pull-request branch filters so stacked PR #81 can receive exact-head validation.
-- Updated PR #80 head: `e93070ccf302f58120a84726540f7fc3b0727e21`. Backend `50323427433` and CodeQL `50323427521` passed; clean-room database `50323427342` was still running at the time of this documentation update.
+- Updated PR #80 head: `e93070ccf302f58120a84726540f7fc3b0727e21`. Push Backend `50323417235`, CodeQL `50323417137`, Database `50323417360`, and pull-request Backend `50323427433`, CodeQL `50323427521`, Database `50323427342` all passed. The PR clean-room run passed 336 assertions across 22 SQL test files, zero failures.
