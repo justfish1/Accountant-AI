@@ -81,12 +81,12 @@ select is((select outstanding_amount from public.commercial_invoice_balances
  'credit note draft does not change invoice balance');
 
 select throws_ok(
- $$select * from public.approve_commercial_credit_debit_note('20000000-0000-4000-8000-000000000061',
+ $$$select * from public.approve_commercial_credit_debit_note('20000000-0000-4000-8000-000000000061',
  (select id from public.commercial_credit_debit_notes where note_number='SCN-1'))$$,
  '42501','Note creator cannot approve their own note','credit note creator cannot self-approve');
 
 select throws_ok(
- $$select * from public.create_commercial_credit_debit_note(
+ $$$select * from public.create_commercial_credit_debit_note(
  '10000000-0000-4000-8000-000000000061','20000000-0000-4000-8000-000000000061',
  current_setting('test.invoice_id')::uuid,'sales_credit_note','SCN-OVER','2026-06-06',
  'Attempt to credit beyond remaining invoice balance',
@@ -246,11 +246,11 @@ select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000061',(select journal_entry_id from public.commercial_credit_debit_notes where note_number='PCN-1'))),
  'posted','purchase credit note journal posted');
 select throws_ok(
- $select * from public.create_journal_reversal(
+ $$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000061',
  (select journal_entry_id from public.commercial_credit_debit_notes where note_number='PCN-1'),
  '25000000-0000-4000-8000-000000000061','2026-06-07','Attempt generic credit note reversal'
- )$,
+ )$$,
  '55000',
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
  'generic reversal is blocked for a commercial credit note journal'
