@@ -73,11 +73,10 @@ export default function CommercialPaymentsPage() {
     setAging(agingResult.invoice_aging || []);
     const openPeriods: Period[] = (periodResult.accounting_periods || []).filter((p: Period) => p.status === "open");
     setPeriods(periodResult.accounting_periods || []);
-    if (!reversalPeriodId || !openPeriods.some(p => p.id === reversalPeriodId)) {
-      const matching = openPeriods.find(p => reversalDate >= p.starts_on && reversalDate <= p.ends_on) || openPeriods[0];
-      setReversalPeriodId(matching?.id || "");
-    }
-  }, [companyId, filter, request, token]);
+    const matching = openPeriods.find(p => reversalDate >= p.starts_on && reversalDate <= p.ends_on) || openPeriods[0];
+    setReversalPeriodId(current => current && openPeriods.some(p => p.id === current && reversalDate >= p.starts_on && reversalDate <= p.ends_on)
+      ? current : matching?.id || "");
+  }, [companyId, filter, request, reversalDate, token]);
 
   useEffect(() => {
     let active = true;
