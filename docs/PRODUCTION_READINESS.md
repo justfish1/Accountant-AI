@@ -204,9 +204,18 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - When the linked reversal journal posts, one database transaction restores the exact opening accumulated-depreciation amounts for all assets in the run, records reversal metadata on the original run, and writes an audit event.
 - Reversal is allowed only in an open accounting period, not before the depreciation run date, and only when each affected asset still has the run's recorded closing balance. Later posted depreciation runs affecting the same assets must be reversed first.
 - Generic reversal of the module-specific reversal journal is also blocked.
-- Regression plan: fixed-asset database test expanded from 23 to 35 assertions.
+- Regression plan: fixed-asset database test now has 46 planned/actual assertions, including a two-period chronological reversal scenario.
 - Corrected exact head `96cb29e0d136fff8982f0ee53ba2dc6b03daac50` passed backend (`50318118936`), CodeQL Python and JavaScript/TypeScript (`50318118931`), and clean-room database migration/security checks (`50318119076`). The clean-room run applied all migrations and passed 309 assertions across 22 SQL test files; fixed-asset coverage passed 35/35.
 - The first clean-room run had two stale expected error strings in tests. They were corrected, and the corrected exact head passed.
 - PR #79 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
 
 The reversal workflow is an initial module-specific implementation, not completion of all subledger reversal work. Commercial invoices, payments, credit/debit notes, inventory adjustments, and bank reconciliation still need their own controlled reversal/cancellation semantics and independent accounting review.
+
+
+### PR #79 — chronological reversal regression extension (latest exact head)
+- Latest test-only extension adds a January 2027 depreciation run after the December 2026 run on the same asset.
+- It verifies the earlier run cannot be reversed while a later run remains posted, then reverses the later run first and verifies the asset balance returns to the earlier run's closing balance.
+- The fixed-asset pgTAP plan was reconciled to the actual assertion count: 46/46 (35 existing plus 11 new chronological assertions).
+- Latest exact head: `5fef0ed30004b1210615bb1945c2cfb2b2bef392`.
+- Exact-head Backend `50320304812`, CodeQL `50320304962`, and clean-room database `50320304850` were running at the time of this documentation update. Do not treat the earlier 35/35 database result as validation of the new chronology assertions.
+- PR #79 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
