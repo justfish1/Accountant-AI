@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(36);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -170,6 +170,9 @@ from public.create_inventory_adjustment_reversal(
 select is((select movement_type from public.inventory_adjustment_lines
  where adjustment_id=current_setting('test.issue_reversal_id')::uuid),
  'receipt','issue reversal creates an opposite receipt line');
+select is((select unit_cost from public.inventory_adjustment_lines
+ where adjustment_id=current_setting('test.issue_reversal_id')::uuid),4.25::numeric,
+ 'issue reversal receipt carries forward the original moving-average unit cost');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
 select is((select status from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid),'draft','issue reversal awaits approval');
