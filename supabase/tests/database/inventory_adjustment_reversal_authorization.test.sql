@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(16);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -69,6 +69,12 @@ select throws_ok(
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000091',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000091","role":"authenticated"}',true);
+select is((select count(*)::integer from public.inventory_adjustments
+ where adjustment_number='AUTH-REC-CROSS-1'),0,
+ 'denied cross-tenant creation leaves no reversal adjustment behind');
+select is((select status from public.inventory_adjustments
+ where id=current_setting('test.receipt_id')::uuid),'posted',
+ 'denied cross-tenant creation leaves the posted source unchanged');
 select set_config('test.reversal_id',r.reversal_adjustment_id::text,true)
 from public.create_inventory_adjustment_reversal(
  '20000000-0000-4000-8000-000000000091',current_setting('test.receipt_id')::uuid,
