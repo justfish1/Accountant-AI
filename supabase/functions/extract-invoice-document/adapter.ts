@@ -23,11 +23,17 @@ export function validateAdapterUrl(rawUrl: string, allowedHost: string): URL {
   return url;
 }
 
-export async function readLimitedJson(response: Response): Promise<unknown> {
+export async function readLimitedJson(
+  response: { headers: Headers; body: ReadableStream<Uint8Array> | null },
+  maxBytes = MAX_ADAPTER_RESPONSE_BYTES,
+): Promise<unknown> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_ADAPTER_RESPONSE_BYTES) {
+    throw new Error("Invalid adapter response byte limit");
+  }
   const declaredLength = response.headers.get("content-length");
   if (declaredLength !== null) {
     const length = Number(declaredLength);
-    if (!Number.isSafeInteger(length) || length < 0 || length > MAX_ADAPTER_RESPONSE_BYTES) {
+    if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
       throw new Error("Adapter response exceeds the permitted size");
     }
   }
@@ -40,7 +46,7 @@ export async function readLimitedJson(response: Response): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_ADAPTER_RESPONSE_BYTES) {
+      if (total > maxBytes) {
         await reader.cancel();
         throw new Error("Adapter response exceeds the permitted size");
       }
