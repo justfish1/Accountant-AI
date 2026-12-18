@@ -1482,7 +1482,7 @@ def list_commercial_payments(
     """List tenant-visible receipts and supplier payments with their invoice allocations."""
     settings = get_settings()
     params = {
-        "select": "id,organization_id,company_id,partner_id,payment_type,payment_number,payment_date,currency,amount,cash_account_id,reference,notes,status,approved_by,approved_at,journal_entry_id,voided_at,void_reason,created_at,commercial_payment_allocations(invoice_id,amount)",
+        "select": "id,organization_id,company_id,partner_id,payment_type,payment_number,payment_date,currency,amount,cash_account_id,reference,notes,status,approved_by,approved_at,journal_entry_id,reversal_journal_entry_id,voided_at,void_reason,created_at,commercial_payment_allocations(invoice_id,amount)",
         "company_id": f"eq.{company_id}",
         "order": "payment_date.desc,created_at.desc",
         "limit": str(limit),
@@ -1620,7 +1620,13 @@ def create_commercial_payment(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid commercial payment response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or not rows[0].get("payment_id")
+        or rows[0].get("status") != "draft"
+    ):
         raise HTTPException(status_code=502, detail="Commercial payment save could not be confirmed")
     return {"commercial_payment": rows[0], "draft_only": True, "journal_created": False, "journal_posted": False}
 
@@ -1652,7 +1658,13 @@ def approve_commercial_payment(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid payment approval response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or str(rows[0].get("payment_id")) != str(payment_id)
+        or rows[0].get("status") != "approved"
+    ):
         raise HTTPException(status_code=502, detail="Payment approval could not be confirmed")
     return {"commercial_payment": rows[0], "journal_created": False, "journal_posted": False}
 
@@ -1685,7 +1697,13 @@ def void_commercial_payment_draft(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid payment void response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or str(rows[0].get("payment_id")) != str(payment_id)
+        or rows[0].get("status") != "voided"
+    ):
         raise HTTPException(status_code=502, detail="Payment void could not be confirmed")
     return {"commercial_payment": rows[0], "journal_created": False, "journal_posted": False}
 
@@ -1717,7 +1735,14 @@ def create_commercial_payment_journal_draft(
         rows = response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Invalid payment journal response") from exc
-    if not isinstance(rows, list) or len(rows) != 1:
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 1
+        or not isinstance(rows[0], dict)
+        or str(rows[0].get("payment_id")) != str(payment_id)
+        or rows[0].get("status") != "journal_draft_created"
+        or not rows[0].get("journal_entry_id")
+    ):
         raise HTTPException(status_code=502, detail="Payment journal draft could not be confirmed")
     return {"commercial_payment_journal": rows[0], "journal_posted": False}
 
@@ -2058,6 +2083,75 @@ class JournalReversalRequest(BaseModel):
     period_id: str = Field(min_length=1, max_length=100)
     reversal_date: date
     description: str | None = Field(default=None, max_length=500)
+
+
+@app.get("/v1/companies/{company_id}/commercial-payment-reversals",
+         tags=["commercial payments"])
+def list_pending_commercial_payment_reversals(
+    company_id: str,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Return only this tenant's pending payment reversal drafts."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/list_commercial_payment_reversal_requests",
+            json={"p_company_id": company_id},
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment reversal status service temporarily unavailable") from exc
+    return {"payment_reversals": _statement_rows(response, "Payment reversal status")}
+
+
+@app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/reverse",
+          tags=["commercial payments"], status_code=201)
+def create_commercial_payment_reversal(
+    company_id: str,
+    payment_id: UUID,
+    payload: JournalReversalRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create a module-specific payment reversal draft; approval and posting remain separate."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_payment_reversal",
+            json={
+                "p_company_id": company_id,
+                "p_payment_id": str(payment_id),
+                "p_period_id": payload.period_id,
+                "p_reversal_date": payload.reversal_date.isoformat(),
+                "p_description": payload.description,
+            },
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment reversal service temporarily unavailable") from exc
+    return {"commercial_payment_reversal": _rpc_result(response, "Commercial payment reversal")}
+
+
+@app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/cancel-reversal",
+          tags=["commercial payments"])
+def cancel_commercial_payment_reversal(
+    company_id: str,
+    payment_id: UUID,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Cancel only an unposted module-specific payment reversal draft."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/cancel_commercial_payment_reversal",
+            json={"p_company_id": company_id, "p_payment_id": str(payment_id)},
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment reversal cancellation service temporarily unavailable") from exc
+    return {"commercial_payment_reversal": _rpc_result(response, "Commercial payment reversal cancellation")}
 
 
 @app.post("/v1/companies/{company_id}/journal-entries/{entry_id}/reverse",
