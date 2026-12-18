@@ -1,3 +1,5 @@
+-- Migration version 02650 intentionally follows fixed-asset foundation (02600)
+-- and precedes financial budgets (02700), avoiding the parallel-stack collision.
 -- Inventory costing and controlled GL integration.
 -- Uses moving weighted-average cost per warehouse/item. Costed adjustments require
 -- a linked, separately approved and posted journal before the quantity subledger posts.
