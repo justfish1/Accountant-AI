@@ -90,7 +90,7 @@ export default function FixedAssetsPage() {
     return()=>{active=false;};
   },[organizationId,token,request]);
 
-  useEffect(()=>{setPeriodId("");},[companyId]);
+  useEffect(()=>{setPeriodId("");setAccounts([]);setExpenseAccountId("");setAccumulatedAccountId("");},[companyId]);
   useEffect(()=>{if(companyId&&token)void load().catch(e=>setError(e instanceof Error?e.message:"تعذر تحميل سجل الأصول"));},[companyId,token,load]);
 
   async function action(fn:()=>Promise<void>,message:string){
