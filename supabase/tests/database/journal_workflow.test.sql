@@ -125,15 +125,13 @@ select is(
   'owner can post an independently approved balanced journal'
 );
 
--- The inventory GL-link migration is on a parallel feature branch. Add its
--- nullable link column transactionally when absent so this guard is tested
--- both before and after that branch is integrated.
+-- Inventory GL-link column is introduced on a parallel branch. Add it
+-- transactionally if absent so the guard is tested before/after integration.
 reset role;
 alter table public.inventory_adjustments add column if not exists journal_entry_id uuid;
 set local role service_role;
-insert into public.inventory_warehouses(
- id,organization_id,company_id,code,name,created_by
-) values (
+insert into public.inventory_warehouses(id,organization_id,company_id,code,name,created_by)
+values (
  '90000000-0000-4000-8000-000000000071',
  '10000000-0000-4000-8000-000000000071',
  '20000000-0000-4000-8000-000000000071',
@@ -154,13 +152,13 @@ insert into public.inventory_adjustments(
 reset role;
 set local role authenticated;
 select throws_ok(
-  $$select * from public.create_journal_reversal(
+  $select * from public.create_journal_reversal(
     '20000000-0000-4000-8000-000000000071',
     (select entry_id from journal_workflow_test_ids),
     '50000000-0000-4000-8000-000000000071',
     '2026-06-02',
     'Attempt generic inventory reversal'
-  )$$,
+  )$,
   '55000',
   'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
   'generic reversal is blocked for an inventory adjustment journal'
@@ -175,13 +173,13 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 
 set local role service_role;
 select throws_ok(
-  $sql$update public.journal_entries set description = 'tampered' where id = (select entry_id from journal_workflow_test_ids)$sql$$,
+  $sql$update public.journal_entries set description = 'tampered' where id = (select entry_id from journal_workflow_test_ids)$sql$,
   '55000',
   'Posted journal entries are immutable',
   'posted journal header cannot be modified even by a privileged database role'
 );
 select throws_ok(
-  $sql$update public.journal_entry_lines set debit = 101, credit = 0 where journal_entry_id = (select entry_id from journal_workflow_test_ids) and line_number = 1$sql$$,
+  $sql$update public.journal_entry_lines set debit = 101, credit = 0 where journal_entry_id = (select entry_id from journal_workflow_test_ids) and line_number = 1$sql$,
   '55000',
   'Lines of posted journal entries are immutable',
   'posted journal lines cannot be modified even by a privileged database role'
