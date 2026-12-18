@@ -188,11 +188,14 @@ with (security_invoker=true) as
 select i.organization_id,i.company_id,i.id as invoice_id,i.partner_id,i.document_type,
   i.document_number,i.document_date,i.due_date,i.currency,i.total_amount,
   coalesce(sum(case when p.status='journal_draft_created' and p.journal_reversed is false and je.status='posted' then a.amount else 0 end),0)::numeric(20,4) as settled_amount,
-  (i.total_amount-coalesce(sum(case when p.status='journal_draft_created' and p.journal_reversed is false and je.status='posted' then a.amount else 0 end),0))::numeric(20,4) as outstanding_amount,
+  (i.total_amount
+    -coalesce(sum(case when p.status='journal_draft_created' and p.journal_reversed is false and je.status='posted' then a.amount else 0 end),0)
+    -coalesce(max(na.note_effect),0))::numeric(20,4) as outstanding_amount,
   coalesce(sum(case when p.id is not null and p.status<>'voided' and p.journal_reversed is false
     and not (p.status='journal_draft_created' and p.journal_reversed is false and je.status='posted') then a.amount else 0 end),0)::numeric(20,4) as reserved_amount,
   greatest((i.total_amount
     -coalesce(sum(case when p.status='journal_draft_created' and p.journal_reversed is false and je.status='posted' then a.amount else 0 end),0)
+    -coalesce(max(na.note_effect),0)
     -coalesce(sum(case when p.id is not null and p.status<>'voided' and p.journal_reversed is false
       and not (p.status='journal_draft_created' and p.journal_reversed is false and je.status='posted') then a.amount else 0 end),0)),0)::numeric(20,4) as available_to_allocate,
   greatest(current_date-coalesce(i.due_date,i.document_date),0) as days_past_due
@@ -203,6 +206,15 @@ left join public.commercial_payments p
   on p.id=a.payment_id and p.company_id=a.company_id
 left join public.journal_entries je
   on je.id=p.journal_entry_id and je.company_id=p.company_id
+left join lateral (
+  select coalesce(sum(case when n.note_type in ('sales_credit_note','purchase_credit_note')
+      then n.total_amount else -n.total_amount end),0) as note_effect
+  from public.commercial_credit_debit_notes n
+  join public.journal_entries nje
+    on nje.id=n.journal_entry_id and nje.company_id=n.company_id and nje.status='posted'
+  where n.source_invoice_id=i.id and n.company_id=i.company_id
+    and n.status='journal_draft_created'
+) na on true
 where i.status='journal_draft_created'
 group by i.organization_id,i.company_id,i.id,i.partner_id,i.document_type,
   i.document_number,i.document_date,i.due_date,i.currency,i.total_amount;
