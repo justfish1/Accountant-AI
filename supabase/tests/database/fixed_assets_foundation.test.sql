@@ -30,7 +30,7 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 
 select throws_ok(
- $$$select * from public.create_fixed_asset(
+ $$select * from public.create_fixed_asset(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  'FA-BAD','Bad mapping','2026-01-01','2026-01-01',1000,0,12,
  '30000000-0000-4000-8000-000000000092','30000000-0000-4000-8000-000000000092')$$,
@@ -42,7 +42,7 @@ select set_config('test.asset_id',(select asset_id::text from public.create_fixe
 select is((select status from public.fixed_assets where id=current_setting('test.asset_id')::uuid),'draft',
  'new fixed asset starts as a draft');
 select throws_ok(
- $$$select * from public.approve_fixed_asset('20000000-0000-4000-8000-000000000081',current_setting('test.asset_id')::uuid)$$,
+ $$select * from public.approve_fixed_asset('20000000-0000-4000-8000-000000000081',current_setting('test.asset_id')::uuid)$$,
  '42501','Fixed asset creator cannot approve their own asset',
  'fixed asset creator cannot self-approve');
 
@@ -65,7 +65,7 @@ select is((select accumulated_depreciation from public.fixed_assets where id=cur
  'draft depreciation does not change the asset book balance');
 
 select throws_ok(
- $$$select * from public.approve_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
+ $$select * from public.approve_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
  '42501','Depreciation run creator cannot approve their own run',
  'depreciation run creator cannot self-approve');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
@@ -77,7 +77,7 @@ select is((select status from public.approve_fixed_asset_depreciation_run(
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select throws_ok(
- $$$select * from public.post_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
+ $$select * from public.post_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
  '22023','Linked depreciation journal must be posted before the asset subledger run',
  'asset subledger cannot post before its linked general-ledger journal');
 select set_config('test.journal_id',(select journal_entry_id::text from public.create_fixed_asset_depreciation_journal(
@@ -88,7 +88,7 @@ select is((select sum(debit) from public.journal_entry_lines where journal_entry
  (select sum(credit) from public.journal_entry_lines where journal_entry_id=current_setting('test.journal_id')::uuid),
  'depreciation journal draft is balanced');
 select throws_ok(
- $$$select * from public.post_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
+ $$select * from public.post_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
  '22023','Linked depreciation journal must be posted before the asset subledger run',
  'asset subledger remains blocked while the general-ledger journal is only a draft');
 
@@ -98,15 +98,6 @@ select * from public.approve_journal_entry('20000000-0000-4000-8000-000000000081
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select * from public.post_journal_entry('20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid);
-select throws_ok(
- $$select * from public.create_journal_reversal(
- '20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid,
- '25000000-0000-4000-8000-000000000081','2026-12-31','Attempt generic depreciation reversal'
- )$$,
- '55000',
- 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
- 'generic reversal is blocked for a fixed-asset depreciation journal'
-);
 select is((select status from public.post_fixed_asset_depreciation_run(
  '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)),'posted',
  'depreciation subledger posts only after its linked GL journal posts');
@@ -128,13 +119,13 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 
 select throws_ok(
- $$$select * from public.create_fixed_asset_depreciation_run(
+ $$select * from public.create_fixed_asset_depreciation_run(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  '25000000-0000-4000-8000-000000000081','DEP-DUP','2026-12-31')$$,
  '23505',null,
  'only one depreciation run can be recorded for an accounting period');
 select throws_ok(
- $$$select * from public.create_fixed_asset_depreciation_run(
+ $$select * from public.create_fixed_asset_depreciation_run(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  '25000000-0000-4000-8000-000000000082','DEP-CLOSED','2027-12-31')$$,
  '22023','Depreciation date must be within an open accounting period',
@@ -144,6 +135,19 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000083'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000083","role":"authenticated"}',true);
 select is((select count(*)::integer from public.fixed_assets),0,
  'another tenant cannot read this company fixed assets');
+
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select throws_ok(
+ $select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid,
+ '25000000-0000-4000-8000-000000000081','2026-12-31','Attempt generic depreciation reversal'
+ )$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal is blocked for a fixed-asset depreciation journal'
+);
 
 select * from finish();
 reset role;
