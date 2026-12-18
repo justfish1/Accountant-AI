@@ -257,6 +257,45 @@ class SetCashBankAccountRequest(BaseModel):
     enabled: bool
 
 
+
+class CreateBankReconciliationStatementRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bank_account_id: UUID
+    statement_number: str = Field(min_length=1, max_length=120)
+    period_start: date
+    period_end: date
+    opening_balance: Decimal = Field(max_digits=20, decimal_places=4)
+    closing_balance: Decimal = Field(max_digits=20, decimal_places=4)
+
+    @model_validator(mode="after")
+    def validate_period(self):
+        if self.period_end < self.period_start:
+            raise ValueError("Statement end date must not precede its start date")
+        return self
+
+
+class AddBankReconciliationLineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transaction_date: date
+    description: str = Field(min_length=1, max_length=500)
+    signed_amount: Decimal = Field(max_digits=20, decimal_places=4)
+    reference: str | None = Field(default=None, max_length=120)
+
+
+class MatchBankReconciliationLineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    statement_line_id: UUID
+    journal_entry_line_id: UUID
+
+
+class VoidBankReconciliationStatementRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=5, max_length=500)
+
 class VoidCommercialPaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -940,6 +979,223 @@ def set_cash_bank_account(
     if not isinstance(rows, list) or len(rows) != 1:
         raise HTTPException(status_code=502, detail="Cash/bank classification could not be confirmed")
     return {"account": rows[0]}
+
+
+
+
+@app.get("/v1/companies/{company_id}/bank-ledger-lines", tags=["bank reconciliation"])
+def list_posted_bank_ledger_lines(
+    company_id: str,
+    bank_account_id: UUID,
+    limit: int = Query(default=200, ge=1, le=500),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List posted journal lines for one bank account that may be matched to a statement."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/journal_entry_lines",
+            params={
+                "select": "id,account_id,line_number,description,debit,credit,journal_entries!inner(id,entry_number,entry_date,description,status)",
+                "company_id": f"eq.{company_id}",
+                "account_id": f"eq.{bank_account_id}",
+                "journal_entries.status": "eq.posted",
+                "order": "created_at.desc",
+                "limit": str(limit),
+            },
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank ledger service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve posted bank ledger lines")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid bank ledger response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid bank ledger response")
+    return {"bank_ledger_lines": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/bank-reconciliation-statements", tags=["bank reconciliation"])
+def list_bank_reconciliation_statements(
+    company_id: str,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List tenant-visible bank statements, lines, and their matching evidence."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/bank_reconciliation_statements",
+            params={
+                "select": "id,organization_id,company_id,bank_account_id,statement_number,currency,period_start,period_end,opening_balance,closing_balance,status,created_at,reconciled_at,bank_reconciliation_lines(id,line_number,transaction_date,description,reference,signed_amount,bank_reconciliation_matches(id,journal_entry_line_id,matched_at,voided_at))",
+                "company_id": f"eq.{company_id}",
+                "order": "period_end.desc,created_at.desc",
+                "limit": str(limit),
+            },
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank reconciliation service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve bank statements")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid bank statement response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid bank statement response")
+    return {"bank_reconciliation_statements": rows, "limit": limit}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/bank-reconciliation-statements", tags=["bank reconciliation"], status_code=201)
+def create_bank_reconciliation_statement(
+    organization_id: str, company_id: str, payload: CreateBankReconciliationStatementRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create a draft statement through the audited tenant-scoped database RPC."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_bank_reconciliation_statement",
+            json={
+                "p_organization_id": organization_id, "p_company_id": company_id,
+                "p_bank_account_id": str(payload.bank_account_id),
+                "p_statement_number": payload.statement_number.strip(),
+                "p_period_start": payload.period_start.isoformat(), "p_period_end": payload.period_end.isoformat(),
+                "p_opening_balance": str(payload.opening_balance), "p_closing_balance": str(payload.closing_balance),
+            },
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank statement creation service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Bank statement creation permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Bank statement details were rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create bank statement")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Bank statement creation could not be confirmed")
+    return {"bank_reconciliation_statement": rows[0], "draft_only": True, "journal_created": False}
+
+
+@app.post("/v1/companies/{company_id}/bank-reconciliation-statements/{statement_id}/lines", tags=["bank reconciliation"], status_code=201)
+def add_bank_reconciliation_line(
+    company_id: str, statement_id: UUID, payload: AddBankReconciliationLineRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Append one statement line; the database restricts additions to draft statements."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/add_bank_reconciliation_line",
+            json={
+                "p_company_id": company_id, "p_statement_id": str(statement_id),
+                "p_transaction_date": payload.transaction_date.isoformat(),
+                "p_description": payload.description.strip(), "p_reference": payload.reference,
+                "p_signed_amount": str(payload.signed_amount),
+            },
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank statement line service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Bank statement line permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Bank statement line was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to add bank statement line")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Bank statement line could not be confirmed")
+    return {"bank_reconciliation_line": rows[0]}
+
+
+@app.post("/v1/companies/{company_id}/bank-reconciliation-statements/{statement_id}/matches", tags=["bank reconciliation"], status_code=201)
+def match_bank_reconciliation_line(
+    company_id: str, statement_id: UUID, payload: MatchBankReconciliationLineRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Match one statement line to an exact signed amount on a posted bank ledger line."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/match_bank_reconciliation_line",
+            json={
+                "p_company_id": company_id, "p_statement_line_id": str(payload.statement_line_id),
+                "p_journal_entry_line_id": str(payload.journal_entry_line_id),
+            },
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank matching service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Bank matching permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Bank matching was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to match bank statement line")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Bank line match could not be confirmed")
+    return {"bank_reconciliation_match": rows[0]}
+
+
+@app.post("/v1/companies/{company_id}/bank-reconciliation-statements/{statement_id}/finalize", tags=["bank reconciliation"])
+def finalize_bank_reconciliation_statement(
+    company_id: str, statement_id: UUID, user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Finalize only when all statement lines are matched and balances reconcile."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/finalize_bank_reconciliation_statement",
+            json={"p_company_id": company_id, "p_statement_id": str(statement_id)},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank reconciliation finalization service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Bank reconciliation finalization permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Bank reconciliation could not be finalized")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to finalize bank reconciliation")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Bank reconciliation finalization could not be confirmed")
+    return {"bank_reconciliation_statement": rows[0], "journal_created": False, "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/bank-reconciliation-statements/{statement_id}/void", tags=["bank reconciliation"])
+def void_bank_reconciliation_statement(
+    company_id: str, statement_id: UUID, payload: VoidBankReconciliationStatementRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Void only a draft statement, retaining voided match history for audit."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/void_bank_reconciliation_statement",
+            json={"p_company_id": company_id, "p_statement_id": str(statement_id), "p_reason": payload.reason.strip()},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Bank statement void service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Bank statement void permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Bank statement void was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to void bank statement")
+    rows = response.json()
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Bank statement void could not be confirmed")
+    return {"bank_reconciliation_statement": rows[0], "journal_created": False, "journal_posted": False}
 
 
 @app.get("/v1/companies/{company_id}/commercial-credit-debit-notes", tags=["commercial notes"])
