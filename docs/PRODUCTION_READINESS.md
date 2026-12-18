@@ -55,6 +55,17 @@ The dependency graph is #53 → #54 → #55 → #56 → (#57 → #58) and (#59 �
 
 PR #46 (this document refresh) is based on the supplier-payment lifecycle test branch; its current exact head passed the frontend workflow. The current PR #49 head `4dcbabbd53568523076df73babb06c194be30d10` passed frontend, backend, CodeQL, and clean-room database workflows; the clean-room run applied all migrations and passed 199 pgTAP assertions across 17 SQL test files.
 
+## Outstanding branch reconciliation — 2026-12-18
+
+The refreshed feature stacks supersede several older draft PRs; do not merge both versions of the same feature:
+
+- PR #53 is the refreshed AR/AP settlement implementation corresponding to the older, currently non-mergeable PR #25.
+- PR #54 is the refreshed credit/debit-note implementation corresponding to older, currently non-mergeable PR #26.
+- PR #58 is the refreshed budgeting implementation corresponding to older PR #32, which is currently reported non-mergeable.
+- PR #43 remains an independent source-document streaming-safety change. Its head is 10 commits ahead and 3 commits behind its base branch, and GitHub reports it non-mergeable. It needs a reviewed parent refresh and exact-head CI before it can enter the delivery stack. Do not silently close or merge the old branch as part of another feature stack.
+
+These are branch-management facts, not feature acceptance. The refreshed PRs still require code review and dependency-ordered integration. No PR was merged or closed during this reconciliation.
+
 ## Required before a controlled pilot
 
 1. **Finish CI on exact heads:** rerun backend, frontend, CodeQL, Edge Function, clean-room database and source-document E2E workflows on the final stacked PR heads. Resolve failures rather than suppressing tests.
