@@ -75,3 +75,45 @@ The hosted development database was assembled iteratively and its recorded migra
 5. Refresh this document whenever the main branch, exact PR heads, CI evidence, or hosted database state changes.
 
 No production deployment, hosted schema mutation, provider activation, or real-customer data processing is authorized by this document.
+
+
+---
+
+## Superseding delivery addendum — 2026-12-18 16:38 UTC
+
+This section supersedes earlier PR graph and exact-head entries above for PRs #80–#91.
+
+### Merged into main
+- PR #90 broadened Backend, CodeQL, and clean-room database triggers so stacked feature PRs receive CI.
+- PR #91 added a migration preflight that rejects non-numeric or duplicate migration version prefixes.
+- Both PRs passed Backend, CodeQL, and clean-room database checks before merging. These were workflow-only changes; no hosted database or production deployment was touched.
+
+### Feature-branch consolidation
+- PR #82 (unposted payment/fixed-asset reversal cancellation) and PR #81 (commercial invoice reversal) were merged into PR #80's feature branch.
+- PR #86 (unposted credit/debit note reversal cancellation) was merged into PR #85's feature branch.
+- PR #89's two-tenant authorization suite was merged into PR #87's branch; PR #87 (inventory reversal) was then merged into PR #85's branch.
+- PR #85 (credit/debit note reversal plus its cancellation and inventory stack) was merged into PR #83's branch using a merge commit.
+- PR #83 remains open, based on PR #80. PR #80 remains open, based on PR #79. None of these application features has reached main yet.
+
+### Current exact-head evidence
+- PR #80 head `c2eaab2b9751d35d761ec6e2d8911389cd8e2c90`: Backend, CodeQL, and clean-room DB passed; 366 assertions across 22 SQL test files.
+- PR #83 prior head `459257b65e2e1e47dc6f4f0131507a8af211714b`: all three checks passed; 376 assertions across 22 SQL files, including invoice cancellation 52/52.
+- PR #85 head `41a6c54dd6b57b63cfb0cdbcc9b76e0722b71ed5`: all three checks passed; 465 assertions across 24 SQL files, including note reversal, inventory reversal, and two-tenant authorization.
+- PR #86 head `d90122723ea106d0e5596745914842374c4729d4`: all three checks passed; 403 assertions across 22 SQL files before merging into #85.
+- PR #87 head `41057ee94bf8b1b02b8b88eeca07279a37178963`: all three checks passed; 438 assertions across 23 SQL files before merging into #85.
+- PR #89 head `d3997a561a672489fee897357ff203f546321ac5`: all three checks passed; 456 assertions across 24 SQL files before merging into #87.
+- Current PR #83 head `3fd03eed2e46078553c39678d1da5cfebf06cbd2`: Backend passed; CodeQL and clean-room DB checks were running at this snapshot. This is the combined PR #83/#85–#89 feature tree and must pass on its own exact head before merge.
+
+### Migration sequence and safeguard
+The combined feature branch uses unique, ordered versions:
+`00700` payment reversal → `00800` invoice reversal → `00850` module reversal cancellation → `00900` invoice reversal cancellation → `01000` credit/debit note reversal → `01100` note reversal cancellation → `01200` inventory reversal.
+
+The duplicate `00800` discovered while combining parallel branches was corrected by moving module cancellation to `00850`. PR #91 makes the uniqueness preflight part of main's clean-room CI.
+
+### Safe next sequence
+1. Complete fresh exact-head checks on PR #83 head `3fd03eed2e46078553c39678d1da5cfebf06cbd2`.
+2. If all pass, merge PR #83 into PR #80's feature branch using a merge commit, preserving parent history.
+3. Re-run all checks on the updated PR #80 head; then merge PR #80 into PR #79's feature branch using a merge commit.
+4. Continue upward through the fixed-asset and inventory foundation stack. Do not push the feature migrations to hosted Supabase until migration-baseline reconciliation and a reviewed staging plan exist.
+
+No hosted Supabase migration, production data write, deployment, provider activation, or repository-visibility change was made. The repository remains public and must be made private before production.
