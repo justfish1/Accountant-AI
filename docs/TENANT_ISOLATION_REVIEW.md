@@ -41,7 +41,7 @@ A hosted development transaction created two synthetic Auth users, two organizat
 
 All synthetic fixtures were rolled back. No customer data was used and no test rows were retained.
 
-The clean-room migration workflow runs against a fresh local Supabase stack. PR #82's exact head passed the clean-room database checks with 345 assertions across 22 SQL test files, in addition to Backend and CodeQL checks. PR #83 adds commercial-invoice reversal cancellation; its Backend and CodeQL checks passed on the observed head, while its clean-room migration job was still running at the time of this review. Do not treat PR #83 as fully validated until that job completes successfully.
+The clean-room migration workflow runs against a fresh local Supabase stack. PR #82's exact head passed the clean-room database checks with 345 assertions across 22 SQL test files, in addition to Backend and CodeQL checks. PR #83 adds commercial-invoice reversal cancellation. An earlier CI attempt for superseded head `b8cf8924ef9ea7d38f57cbc3f083fd3e34763b0d` was cancelled after the PR head advanced. The latest observed PR #83 head is `155cae0df9e899fd110bd52b3bff209b9f946c9a`; its fresh Backend, CodeQL, and clean-room checks were queued or running at the time of this review. Do not treat PR #83 as fully validated until all exact-head checks, especially clean-room migration, complete successfully.
 
 These tests are not a substitute for hosted end-to-end Storage/API tests with two authenticated synthetic sessions.
 
