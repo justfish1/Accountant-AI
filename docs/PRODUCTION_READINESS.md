@@ -245,14 +245,14 @@ The payment reversal workflow is still subject to independent accounting review,
 - Atomic reversal workflows for commercial invoices/credit/debit notes, inventory adjustments when GL-linked, and bank reconciliation-linked workflows remain future work.
 
 
-## Atomic commercial invoice reversal — PR #81 (validation pending)
-- Draft PR #81 adds a controlled module-specific reversal for posted commercial invoices, stacked on the fixed-asset reversal workflow in PR #79.
-- The reversal is refused while payment allocations, non-voided credit/debit notes, or active bank reconciliation matches remain linked to the invoice.
-- New payment allocations and credit/debit notes are blocked while the reversal journal is pending; the invoice remains posted until the reversal journal is independently approved and posted.
+## Atomic commercial invoice reversal — PR #81 (stacked on PR #80)
+- Draft PR #81 adds a controlled module-specific reversal for posted commercial invoices, now stacked on PR #80's commercial payment reversal workflow (which itself includes PR #79's fixed-asset reversal).
+- The invoice reversal is refused while active payment allocations, non-voided credit/debit notes, or active bank reconciliation matches remain linked. Payments in `reversed` or `voided` status no longer block invoice reversal; their allocation rows remain retained as history.
+- New payment allocations and credit/debit notes are blocked while the invoice reversal journal is pending; the invoice remains posted until the reversal journal is independently approved and posted.
 - Posting the reversal journal marks the invoice reversed, stores actor/journal metadata, and records an audit event. The existing invoice-balance view excludes the reversed document.
-- Regression plan: latest fixed-asset/invoice integration test has 42 assertions in `invoice_approval_journal_link.test.sql`, covering active payment allocations and credit-note dependencies, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
-- Prior exact head `ff1c876dcaa70e1fa69bd5eecb9e993712796027` passed Backend `50322021722`, CodeQL `50322021602`, and clean-room database `50322021704` (22 files, 336 assertions, zero failures; invoice 37/37, fixed-asset 46/46).
-- Latest exact head `192f88ba122d5001bd64b0cd5823e5fd8c728a86` adds payment-allocation dependency tests; Backend `50322840258`, CodeQL `50322840185`, and clean-room database `50322840130` are running.
+- Regression plan: 42 assertions in `invoice_approval_journal_link.test.sql`, covering active payment-allocation and credit-note dependency blocking, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
+- Previous exact head `ff1c876dcaa70e1fa69bd5eecb9e993712796027` passed Backend `50322021722`, CodeQL `50322021602`, and clean-room database `50322021704` (22 files, 336 assertions, zero failures; invoice 37/37, fixed-asset 46/46).
+- Latest rebased exact head `866d05bd68e3a5f31b6d85ce67e3469557e7927b` adds the payment-allocation cases and merges the invoice authorization into PR #80's payment-aware generic-reversal guard. Backend `50323743745`, CodeQL `50323743819`, and clean-room database `50323743806` are running.
 - PR #81 remains Draft/unmerged. No hosted migration or production data was changed.
 
 
@@ -279,3 +279,8 @@ The payment reversal workflow is still subject to independent accounting review,
 - Backend `50321968699`, CodeQL `50321968539`, and clean-room database `50321968509` all passed.
 - The clean-room run applied all migrations and passed 320 assertions across 22 SQL test files; fixed-asset chronology/reversal coverage passed 46/46.
 - PR #79 remains Draft/open/unmerged. No hosted migration or production data was changed.
+
+
+### PR #80 CI branch coverage update
+- Added `feat/commercial-payment-atomic-reversal` to the Backend, CodeQL, and Database migration workflow push/pull-request branch filters so stacked PR #81 can receive exact-head validation.
+- Updated PR #80 head: `e93070ccf302f58120a84726540f7fc3b0727e21`. Backend `50323427433` and CodeQL `50323427521` passed; clean-room database `50323427342` was still running at the time of this documentation update.
