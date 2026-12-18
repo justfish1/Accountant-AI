@@ -74,39 +74,81 @@ group by l.organization_id,l.company_id,a.warehouse_id,l.item_id;
 grant select on public.inventory_on_hand to authenticated;
 
 create or replace function private.post_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
-returns table(adjustment_id uuid,status text,posted_line_count integer)
+returns table(adjustment_id uuid,status text,posted_line_count integer,journal_entry_id uuid)
 language plpgsql security definer set search_path=''
 as $function$
-declare v_actor uuid:=auth.uid(); v_org uuid; v_warehouse uuid; v_item record; v_current numeric; v_needed numeric; v_count integer;
+declare
+ v_actor uuid:=auth.uid();
+ v_org uuid;
+ v_warehouse uuid;
+ v_journal uuid;
+ v_journal_status text;
+ v_item record;
+ v_current numeric;
+ v_count integer;
 begin
- select a.organization_id,a.warehouse_id into v_org,v_warehouse from public.inventory_adjustments a
- where a.id=p_adjustment_id and a.company_id=p_company_id and a.status='approved' for update;
+ select a.organization_id,a.warehouse_id,a.journal_entry_id
+ into v_org,v_warehouse,v_journal
+ from public.inventory_adjustments a
+ where a.id=p_adjustment_id and a.company_id=p_company_id and a.status='approved'
+ for update;
  if v_org is null then raise exception using errcode='22023',message='Approved inventory adjustment not found'; end if;
- if not exists(select 1 from public.organization_members m where m.organization_id=v_org and m.user_id=v_actor and m.role in ('owner','admin','accountant')) then
+ if not exists(
+  select 1 from public.organization_members m
+  where m.organization_id=v_org and m.user_id=v_actor and m.role in ('owner','admin','accountant')
+ ) then
   raise exception using errcode='42501',message='Inventory posting permission required';
  end if;
- -- Serialize all postings for a company to prevent concurrent issues from producing negative stock.
+ if v_journal is null then
+  raise exception using errcode='22023',message='Create and post the linked inventory journal before posting stock';
+ end if;
+ -- Serialize postings and journal-linked costed adjustments per company.
  perform 1 from public.companies c where c.id=p_company_id and c.organization_id=v_org for update;
- select count(*) into v_count from public.inventory_adjustment_lines l where l.adjustment_id=p_adjustment_id and l.company_id=p_company_id;
+ select je.status into v_journal_status
+ from public.journal_entries je where je.id=v_journal and je.company_id=p_company_id;
+ if v_journal_status is distinct from 'posted' then
+  raise exception using errcode='22023',message='Linked inventory journal must be posted before stock posting';
+ end if;
+ if exists(
+  select 1 from public.inventory_adjustments a
+  where a.company_id=p_company_id and a.status<>'posted'
+    and a.journal_entry_id is not null and a.id<>p_adjustment_id
+ ) then
+  raise exception using errcode='55000',message='Resolve the other costed inventory adjustment before posting stock';
+ end if;
+ select count(*) into v_count
+ from public.inventory_adjustment_lines l
+ where l.adjustment_id=p_adjustment_id and l.company_id=p_company_id;
  if v_count=0 then raise exception using errcode='22023',message='Adjustment has no lines'; end if;
- for v_item in select l.item_id,l.movement_type,l.quantity from public.inventory_adjustment_lines l
-   where l.adjustment_id=p_adjustment_id and l.company_id=p_company_id order by l.item_id
+ for v_item in
+  select l.item_id,l.movement_type,l.quantity
+  from public.inventory_adjustment_lines l
+  where l.adjustment_id=p_adjustment_id and l.company_id=p_company_id
+  order by l.item_id
  loop
   if v_item.movement_type='issue' then
    select coalesce(sum(case when l.movement_type='receipt' then l.quantity else -l.quantity end),0)
-    into v_current from public.inventory_adjustment_lines l
-    join public.inventory_adjustments a on a.id=l.adjustment_id and a.company_id=l.company_id
-    where a.company_id=p_company_id and a.warehouse_id=v_warehouse and a.status in ('posted','reversed') and l.item_id=v_item.item_id;
-   if v_current<v_item.quantity then raise exception using errcode='22023',message='Insufficient on-hand quantity for inventory issue'; end if;
+   into v_current
+   from public.inventory_adjustment_lines l
+   join public.inventory_adjustments a on a.id=l.adjustment_id and a.company_id=l.company_id
+   where a.company_id=p_company_id and a.warehouse_id=v_warehouse
+     and a.status in ('posted','reversed') and l.item_id=v_item.item_id;
+   if v_current<v_item.quantity then
+    raise exception using errcode='22023',message='Insufficient on-hand quantity for inventory issue';
+   end if;
   end if;
  end loop;
- update public.inventory_adjustments as ia set status='posted',posted_by=v_actor,posted_at=pg_catalog.now()
+ update public.inventory_adjustments as ia
+ set status='posted',posted_by=v_actor,posted_at=pg_catalog.now()
  where ia.id=p_adjustment_id and ia.company_id=p_company_id and ia.status='approved';
  if not found then raise exception using errcode='40001',message='Adjustment state changed before posting'; end if;
- insert into public.audit_events(organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details)
- values(v_org,p_company_id,v_actor,'inventory.adjustment_posted','inventory_adjustment',p_adjustment_id,
-  pg_catalog.jsonb_build_object('line_count',v_count,'warehouse_id',v_warehouse));
- return query select p_adjustment_id,'posted'::text,v_count;
+ insert into public.audit_events(
+  organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details
+ ) values(
+  v_org,p_company_id,v_actor,'inventory.adjustment_posted','inventory_adjustment',p_adjustment_id,
+  pg_catalog.jsonb_build_object('line_count',v_count,'warehouse_id',v_warehouse,'journal_entry_id',v_journal)
+ );
+ return query select p_adjustment_id,'posted'::text,v_count,v_journal;
 end;
 $function$;
 revoke all on function private.post_inventory_adjustment(uuid,uuid) from public,anon,authenticated;
