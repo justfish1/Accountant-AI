@@ -136,6 +136,12 @@ Current tested heads: #53 `697052a358c2bc66d21850fee703c289ab64be1d`; #54 `2da94
 
 These refresh branches reconcile parent snapshots; they do not merge the features. Review and merge only in dependency order after checking the current diff and exact-head CI. No deployment or hosted migration is implied.
 
+## Branch reconciliation status — 2026-12-18
+
+The refreshed PRs #53 and #54 supersede older non-mergeable draft PRs #25 and #26; PR #58 supersedes the older non-mergeable budgeting PR #32. Review and integrate only one implementation of each feature, following the refreshed dependency graph documented in `docs/PRODUCTION_READINESS.md`.
+
+PR #43 (bounded invoice-source streaming safety) is not yet reconciled: its branch is 10 commits ahead / 3 behind its base and GitHub reports it non-mergeable. Refresh its parent deliberately, preserve the source-read and cancellation tests, then run exact-head Edge Function, source-document E2E, backend/frontend as applicable, CodeQL, and clean-room checks. No automatic rebase, merge, or close was performed.
+
 ## Current status and limitations
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and two deployed Edge Functions: `verify-source-document` and `download-source-document`. The latest Supabase security and health checks returned no findings. The performance advisor no longer reports unindexed foreign keys; it reports informational unused-index notices because the development project has almost no workload.
