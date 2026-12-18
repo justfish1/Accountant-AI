@@ -220,3 +220,20 @@ The reversal workflow is an initial module-specific implementation, not completi
 - Corrected exact head: `8bba9bd5c19d83b472f5c9b62455b8b21d2e957c` passed Backend `50320833847`, CodeQL `50320833869`, and clean-room database migration/security checks `50320833855`.
 - The corrected clean-room run applied every migration and passed 320 assertions across 22 SQL test files, zero failures; the fixed-asset test passed 46/46. The chronology scenario covers both the primary asset and the additional mid-month asset in the run.
 - PR #79 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
+
+
+## Atomic commercial payment reversal — 2026-12-18
+
+- Draft PR #80 adds a controlled reversal path for posted customer receipts and supplier payments, stacked on the fixed-asset reversal work in PR #79.
+- The module-specific RPC creates a balanced reversal journal draft through a private transaction-scoped authorization. The generic journal reversal path remains blocked for payment journals and for the module reversal journal itself.
+- Original payment allocation rows remain stored as audit evidence. The invoice balance view and payment-allocation validation exclude payments in `reversed` state.
+- The payment remains settled while the reversal journal is draft/approved. When the linked reversal journal posts, one database transaction marks the payment reversed, records the reversal journal and posting actor/timestamp, releases the invoice settlement/reservation effect, and writes an audit event.
+- Reversal is blocked while the original payment journal has an active bank reconciliation match. The bank-match function now locks journal lines and refuses to match a payment with a pending or completed reversal; reversal creation/posting takes the same locks and rechecks for active matches.
+- The replacement bank-match function retains the existing future-date guard and prior-period clearing behavior.
+- Regression test plan for commercial payments: 57 assertions (up from 41).
+- Corrected exact head `6482bdeb7dbe2619f785a59f5d079653488a0b4f` passed backend (`50321089738`), CodeQL (`50321089736`), clean-room database push (`50321089761`), and clean-room database PR (`50321096682`).
+- The push clean-room run applied all migrations and passed 325 assertions across 22 SQL test files. The PR merge-head run applied all migrations and passed 336 assertions across 22 files, including the latest parent-branch depreciation regression coverage.
+- Initial validation found a dropped future-date guard and malformed SQL test delimiters; both were corrected. A stale merge-ref test issue from the parent branch was refreshed, and the corrected exact head passed both push and PR checks.
+- PR #80 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
+
+The payment reversal workflow is still subject to independent accounting review, especially foreign-currency settlement, partially allocated payments, supplier disbursement timing, bank-clearing policy, and tax-credit-note interactions. It does not authorize live financial operations.
