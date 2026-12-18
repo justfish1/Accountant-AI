@@ -2,9 +2,9 @@ name: Backend checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/business-partners-foundation]
   pull_request:
-    branches: [main]
+    branches: [main, feature/business-partners-foundation]
 
 jobs:
   test:
