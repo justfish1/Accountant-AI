@@ -258,6 +258,42 @@ class SetCashBankAccountRequest(BaseModel):
 
 
 
+class CreateInventoryItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sku: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    unit_of_measure: str = Field(min_length=1, max_length=24)
+
+
+class CreateInventoryWarehouseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=160)
+
+
+class InventoryAdjustmentLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    movement_type: Literal["receipt", "issue"]
+    quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+
+
+class CreateInventoryAdjustmentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    warehouse_id: UUID
+    adjustment_number: str = Field(min_length=1, max_length=80)
+    adjustment_date: date
+    reason: str = Field(min_length=5, max_length=500)
+    lines: list[InventoryAdjustmentLineInput] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_unique_items(self):
+        item_ids = [line.item_id for line in self.lines]
+        if len(item_ids) != len(set(item_ids)):
+            raise ValueError("Each item can appear only once per adjustment")
+        return self
+
+
 class CreateBankReconciliationStatementRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -2711,3 +2747,138 @@ def list_invoice_extractions(
         "limit": 20,
         "human_review_required": True,
     }
+
+
+@app.get("/v1/companies/{company_id}/inventory-items", tags=["inventory"])
+def list_inventory_items(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_items",
+            params={"select": "id,sku,name,unit_of_measure,is_active,created_at", "company_id": f"eq.{company_id}", "order": "sku.asc", "limit": "500"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory item service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve inventory items")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid inventory item response")
+    return {"inventory_items": rows}
+
+
+@app.get("/v1/companies/{company_id}/inventory-warehouses", tags=["inventory"])
+def list_inventory_warehouses(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_warehouses",
+            params={"select": "id,code,name,is_active,created_at", "company_id": f"eq.{company_id}", "order": "code.asc", "limit": "300"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory warehouse service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve inventory warehouses")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid inventory warehouse response")
+    return {"inventory_warehouses": rows}
+
+
+@app.get("/v1/companies/{company_id}/inventory-adjustments", tags=["inventory"])
+def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, ge=1, le=300), user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_adjustments",
+            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,created_at,approved_at,posted_at,inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory adjustment service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve inventory adjustments")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid inventory adjustment response")
+    return {"inventory_adjustments": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/inventory-on-hand", tags=["inventory"])
+def list_inventory_on_hand(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_on_hand",
+            params={"select": "organization_id,company_id,warehouse_id,item_id,quantity_on_hand", "company_id": f"eq.{company_id}", "order": "warehouse_id.asc,item_id.asc", "limit": "2000"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory balance service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve inventory balances")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid inventory balance response")
+    return {"inventory_on_hand": rows}
+
+
+def _inventory_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Inventory permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Inventory request was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail=failure_detail)
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid inventory service response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Inventory operation could not be confirmed")
+    return rows
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/inventory-items", tags=["inventory"], status_code=201)
+def create_inventory_item(organization_id: str, company_id: str, payload: CreateInventoryItemRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _inventory_rpc(user, "create_inventory_item", {"p_organization_id": organization_id, "p_company_id": company_id, "p_sku": payload.sku.strip(), "p_name": payload.name.strip(), "p_unit_of_measure": payload.unit_of_measure.strip()}, "Unable to create inventory item")
+    return {"inventory_item": rows[0]}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/inventory-warehouses", tags=["inventory"], status_code=201)
+def create_inventory_warehouse(organization_id: str, company_id: str, payload: CreateInventoryWarehouseRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _inventory_rpc(user, "create_inventory_warehouse", {"p_organization_id": organization_id, "p_company_id": company_id, "p_code": payload.code.strip(), "p_name": payload.name.strip()}, "Unable to create inventory warehouse")
+    return {"inventory_warehouse": rows[0]}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/inventory-adjustments", tags=["inventory"], status_code=201)
+def create_inventory_adjustment(organization_id: str, company_id: str, payload: CreateInventoryAdjustmentRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    lines = [{"item_id": str(line.item_id), "movement_type": line.movement_type, "quantity": str(line.quantity)} for line in payload.lines]
+    rows = _inventory_rpc(user, "create_inventory_adjustment", {
+        "p_organization_id": organization_id, "p_company_id": company_id, "p_warehouse_id": str(payload.warehouse_id),
+        "p_adjustment_number": payload.adjustment_number.strip(), "p_adjustment_date": payload.adjustment_date.isoformat(),
+        "p_reason": payload.reason.strip(), "p_lines": lines,
+    }, "Unable to create inventory adjustment")
+    return {"inventory_adjustment": rows[0], "draft_only": True, "stock_updated": False}
+
+
+@app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/approve", tags=["inventory"])
+def approve_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _inventory_rpc(user, "approve_inventory_adjustment", {"p_company_id": company_id, "p_adjustment_id": str(adjustment_id)}, "Unable to approve inventory adjustment")
+    return {"inventory_adjustment": rows[0], "stock_updated": False}
+
+
+@app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/post", tags=["inventory"])
+def post_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _inventory_rpc(user, "post_inventory_adjustment", {"p_company_id": company_id, "p_adjustment_id": str(adjustment_id)}, "Unable to post inventory adjustment")
+    return {"inventory_adjustment": rows[0], "stock_updated": True, "journal_created": False, "journal_posted": False}
