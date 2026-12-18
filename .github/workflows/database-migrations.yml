@@ -9,7 +9,6 @@ on:
       - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
   pull_request:
-    branches: [main]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
