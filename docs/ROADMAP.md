@@ -168,4 +168,4 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 ## Additional accounting fixes in review — 2026-12-18
 
 - PR #68: fail-closed database guard blocks generic reversals of journals linked to invoices, payments, credit/debit notes, inventory adjustments, and fixed-asset depreciation runs. Backend and CodeQL passed on its latest branch head; clean-room migration/pgTAP checks are still running. Issue #67 remains open for full module-specific reversal workflows.
-- PR #69: payment allocation now reserves credit notes in both creation orders, adds posted debit-note effects, and aligns the invoice-balance view. Exact-head database, backend and CodeQL checks are still running. Issue #64 remains open pending validation and review.
+- PR #70: payment allocation now reserves credit notes in both creation orders, adds posted debit-note effects, and aligns the invoice-balance view. Exact-head database, backend and CodeQL checks are still running. Issue #64 remains open pending validation and review.
