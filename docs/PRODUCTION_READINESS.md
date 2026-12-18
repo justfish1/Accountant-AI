@@ -177,3 +177,9 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - Regression plan: 23 assertions, verified 23/23; the fixed-asset test also retains PR #68's generic-reversal guard assertion.
 - Corrected exact head `948a280aa0c4e528a7ffdcf41c941e1500c0307a` passed database migration checks (push `50314109734`, PR `50314119259`), backend checks (push `50314109712`, PR `50314119542`), and CodeQL (push `50314109768`, PR `50314119944`). Both clean-room runs applied all migrations and passed all database security assertions. The initial test-fixture issue was corrected before this passing run.
 - Interim book-depreciation policy only; daily proration and Egyptian tax-depreciation policy remain out of scope pending accounting review.
+
+### PR #78 — bank reconciliation reversal safeguard
+- Draft PR #78 extends the private generic-reversal guard to active bank reconciliation matches by joining matched journal lines back to their original journal entry.
+- Regression coverage verifies a matched bank movement cannot be generically reversed; bank reconciliation pgTAP plan is 23/23.
+- Exact-head backend and CodeQL checks passed; clean-room database migration/security checks are still running on head `6f1d336698df0f0cb6132bfb01b3e7bb455cb044`.
+- No hosted Supabase migration or production data was changed.
