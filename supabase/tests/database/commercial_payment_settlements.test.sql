@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(24);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -116,6 +116,16 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='RCT-1'))),
  'posted','receipt journal posted through existing journal workflow');
+select throws_ok(
+ $select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041','2026-06-03','Attempt generic receipt reversal'
+ )$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal is blocked for a commercial payment journal'
+);
 
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=(select id from public.commercial_invoices where document_number='INV-PAY-1')),
