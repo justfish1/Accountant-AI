@@ -181,7 +181,7 @@ Treat all four as release blockers for the affected modules. Passing migration a
 ### PR #78 — bank reconciliation reversal safeguard
 - Draft PR #78 extends the private generic-reversal guard to active bank reconciliation matches by joining matched journal lines back to their original journal entry.
 - Regression coverage verifies a matched bank movement cannot be generically reversed; bank reconciliation pgTAP plan is 23/23.
-- Exact-head backend and CodeQL checks passed; clean-room database migration/security checks are still running on head `6f1d336698df0f0cb6132bfb01b3e7bb455cb044`.
+- Corrected exact head `67e86ae25ca857849ca7265a4239d2d7030ecd51` passed all six exact-head push and pull-request workflows: database `50315461325` / `50315469165`, backend `50315461311` / `50315469335`, and CodeQL `50315461363` / `50315469132`.
 - No hosted Supabase migration or production data was changed.
 
 
