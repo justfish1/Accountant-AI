@@ -154,13 +154,13 @@ insert into public.inventory_adjustments(
 reset role;
 set local role authenticated;
 select throws_ok(
-  $select * from public.create_journal_reversal(
+  $$select * from public.create_journal_reversal(
     '20000000-0000-4000-8000-000000000071',
     (select entry_id from journal_workflow_test_ids),
     '50000000-0000-4000-8000-000000000071',
     '2026-06-02',
     'Attempt generic inventory reversal'
-  )$,
+  )$$,
   '55000',
   'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
   'generic reversal is blocked for an inventory adjustment journal'
