@@ -1,5 +1,5 @@
 begin;
-select plan(37);
+select plan(44);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -180,6 +180,33 @@ call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000
 select is((select status from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid),'posted','issue reversal and linked journal post');
 select is((select status from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid),
  'reversed','original issue is marked reversed only after offset posts');
+select ok((select journal_entry_id is not null from public.inventory_adjustments
+ where id=current_setting('test.issue_reversal_id')::uuid),
+ 'issue reversal is linked to its own GL journal');
+select is((select count(*)::integer from (
+  ((select account_id,debit,credit,description from public.journal_entry_lines
+   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid))
+   except all
+   (select account_id,credit,debit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid)))
+  union all
+  ((select account_id,credit,debit,description from public.journal_entry_lines
+   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid))
+   except all
+   (select account_id,debit,credit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid)))
+) differences),0,'issue reversal journal exactly swaps original account-side amounts and descriptions');
+select is((select count(*)::integer from public.inventory_cost_allocations original_ca
+ join public.inventory_adjustments original_h on original_h.id=original_ca.adjustment_id
+ join public.inventory_cost_allocations reversal_ca
+   on reversal_ca.adjustment_id=current_setting('test.issue_reversal_id')::uuid
+  and reversal_ca.item_id=original_ca.item_id
+ where original_ca.adjustment_id=current_setting('test.issue_id')::uuid
+   and reversal_ca.movement_type='receipt'
+   and reversal_ca.quantity=original_ca.quantity
+   and reversal_ca.unit_cost=original_ca.unit_cost
+   and reversal_ca.extended_cost=original_ca.extended_cost),1,
+ 'issue reversal preserves the original issue cost allocation');
 select is((select quantity_on_hand from public.inventory_on_hand
  where company_id='20000000-0000-4000-8000-000000000081'
   and warehouse_id=current_setting('test.warehouse_id')::uuid
@@ -198,6 +225,32 @@ call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000
 select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid),'posted','final receipt reversal and linked journal post');
 select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),
  'reversed','original receipt is marked reversed only after offset posts');
+select ok((select journal_entry_id is not null from public.inventory_adjustments
+ where id=current_setting('test.receipt_reversal_id')::uuid),
+ 'receipt reversal is linked to its own GL journal');
+select is((select count(*)::integer from (
+  ((select account_id,debit,credit,description from public.journal_entry_lines
+   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid))
+   except all
+   (select account_id,credit,debit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid)))
+  union all
+  ((select account_id,credit,debit,description from public.journal_entry_lines
+   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid))
+   except all
+   (select account_id,debit,credit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid)))
+) differences),0,'receipt reversal journal exactly swaps original account-side amounts and descriptions');
+select is((select count(*)::integer from public.inventory_cost_allocations original_ca
+ join public.inventory_cost_allocations reversal_ca
+   on reversal_ca.adjustment_id=current_setting('test.receipt_reversal_id')::uuid
+  and reversal_ca.item_id=original_ca.item_id
+ where original_ca.adjustment_id=current_setting('test.receipt_id')::uuid
+   and reversal_ca.movement_type='issue'
+   and reversal_ca.quantity=original_ca.quantity
+   and reversal_ca.unit_cost=original_ca.unit_cost
+   and reversal_ca.extended_cost=original_ca.extended_cost),1,
+ 'receipt reversal preserves the original receipt cost allocation');
 select ok((select reversed_at is not null and reversed_by='00000000-0000-4000-8000-000000000081'::uuid
  and reversal_adjustment_id=current_setting('test.receipt_reversal_id')::uuid
  from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),
@@ -207,6 +260,11 @@ select is((select quantity_on_hand from public.inventory_on_hand
   and warehouse_id=current_setting('test.warehouse_id')::uuid
   and item_id=current_setting('test.item_id')::uuid),0::numeric,
  'original and reversal movements remain in history and net to zero');
+select is((select inventory_value from public.inventory_valuation
+ where company_id='20000000-0000-4000-8000-000000000081'
+  and warehouse_id=current_setting('test.warehouse_id')::uuid
+  and item_id=current_setting('test.item_id')::uuid),0::numeric,
+ 'reversed source allocations remain included so inventory valuation nets to zero');
 
 select throws_ok(
  $$select * from public.cancel_inventory_adjustment_reversal('20000000-0000-4000-8000-000000000081',current_setting('test.receipt_id')::uuid)$$,
