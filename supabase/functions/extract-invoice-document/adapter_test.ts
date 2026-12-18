@@ -1,4 +1,4 @@
-import { readLimitedBytes } from "./adapter.ts";
+import { readLimitedBytes, readLimitedJson } from "./adapter.ts";
 
 Deno.test("bounded source reader accepts bytes within the declared ceiling", async () => {
   const source = new TextEncoder().encode("invoice bytes");
