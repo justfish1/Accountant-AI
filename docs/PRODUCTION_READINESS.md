@@ -194,3 +194,19 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - Both clean-room database runs applied all migrations to a fresh local Supabase stack and completed database security assertions successfully.
 - An earlier head failed database parsing due to malformed dollar quoting in the new test assertion; the named SQL delimiter corrected the issue, and the corrected exact head passed both database runs.
 - PR #78 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
+
+
+## Atomic fixed-asset depreciation reversal — 2026-12-18
+
+- Draft PR #79 adds a controlled reversal path for a posted fixed-asset depreciation run, stacked on PR #78.
+- A private, transaction-scoped authorization lets the module-specific RPC create the linked reversal journal draft without reopening generic journal reversal for fixed-asset journals.
+- The asset subledger remains unchanged while the reversal journal is awaiting independent approval and posting.
+- When the linked reversal journal posts, one database transaction restores the exact opening accumulated-depreciation amounts for all assets in the run, records reversal metadata on the original run, and writes an audit event.
+- Reversal is allowed only in an open accounting period, not before the depreciation run date, and only when each affected asset still has the run's recorded closing balance. Later posted depreciation runs affecting the same assets must be reversed first.
+- Generic reversal of the module-specific reversal journal is also blocked.
+- Regression plan: fixed-asset database test expanded from 23 to 35 assertions.
+- Corrected exact head `96cb29e0d136fff8982f0ee53ba2dc6b03daac50` passed backend (`50318118936`), CodeQL Python and JavaScript/TypeScript (`50318118931`), and clean-room database migration/security checks (`50318119076`). The clean-room run applied all migrations and passed 309 assertions across 22 SQL test files; fixed-asset coverage passed 35/35.
+- The first clean-room run had two stale expected error strings in tests. They were corrected, and the corrected exact head passed.
+- PR #79 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
+
+The reversal workflow is an initial module-specific implementation, not completion of all subledger reversal work. Commercial invoices, payments, credit/debit notes, inventory adjustments, and bank reconciliation still need their own controlled reversal/cancellation semantics and independent accounting review.
