@@ -515,3 +515,41 @@ def test_create_commercial_payment_rejects_missing_payment_identity(monkeypatch)
 
     assert response.status_code == 502
     assert response.json()["detail"] == "Commercial payment save could not be confirmed"
+
+def test_create_commercial_payment_reversal_uses_module_specific_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["json"] = kwargs["json"]
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
+            "status": "reversal_draft_created",
+            "reversal_journal_entry_id": "90000000-0000-4000-8000-000000000041",
+            "journal_status": "draft",
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.post(
+            "/v1/companies/company-1/commercial-payments/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3/reverse",
+            json={
+                "period_id": "25000000-0000-4000-8000-000000000041",
+                "reversal_date": "2026-12-15",
+                "description": "Reverse duplicate supplier payment",
+            },
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 201
+    assert captured["url"].endswith("/rpc/create_commercial_payment_reversal")
+    assert captured["json"] == {
+        "p_company_id": "company-1",
+        "p_payment_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c3",
+        "p_period_id": "25000000-0000-4000-8000-000000000041",
+        "p_reversal_date": "2026-12-15",
+        "p_description": "Reverse duplicate supplier payment",
+    }
+    assert response.json()["commercial_payment_reversal"]["status"] == "reversal_draft_created"
