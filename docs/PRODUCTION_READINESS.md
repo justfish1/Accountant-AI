@@ -139,3 +139,24 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - PR #71 rejects matching a journal entry dated after the bank statement period end, while preserving prior-period clearing. Exact-head checks passed on `09120755fef925823c3729c7e81fbef522a8e5c3`: database `50311844400`, backend `50311844424`, CodeQL `50311844516`. PR #71 remains Draft/unmerged.
 - PR #73 enforces monthly-only depreciation periods, requires the month-end date, defers mid-month in-service assets to the next full month, and caps the final installment at remaining depreciable basis. This is an interim book-depreciation policy; daily partial-month proration and Egyptian tax depreciation remain outside scope and require accounting review. On head `294ef2795791dd241d8a0378609da4b45def91e4`, backend passed; clean-room database and CodeQL are pending.
 - All four accounting issues (#63, #64, #65, #67) remain release blockers until their draft PRs are reviewed and integrated. No PR has been merged and no hosted Supabase migration has been applied.
+
+## Subledger reversal guard and payment allocation — 2026-12-18
+
+### PR #68 — generic reversal guard
+- Draft PR #68 head `c89c2bd87abf11080adae915512c4f1b8189561f`.
+- Exact-head pull-request workflows passed: database migration checks (`50312146010`), backend checks (`50312146149`), and CodeQL (`50312146094`).
+- Clean-room database workflow applied all migrations and passed database security assertions.
+- Generic journal reversal is blocked when the journal is linked to a commercial invoice, payment, credit/debit note, fixed-asset depreciation run, or inventory adjustment.
+- This is a fail-closed safeguard, not a complete module-specific reversal workflow.
+
+### PR #72 — payment allocation and credit/debit note balance
+- Draft PR #72 head `e34ea6fd18191477877cbc5c0dfbde0d924608e6`, based on the latest PR #68 head.
+- Exact-head push workflows passed: database migration checks (`50312209829`), backend checks (`50312209844`), and CodeQL (`50312212357`).
+- The duplicate pull-request-event database workflow is still completing on the same exact head; the push-triggered clean-room run already applied all migrations and passed database security assertions.
+- Non-voided credit notes reserve allocation headroom; debit-note effects apply only after their linked journal is posted. Payment and credit-note creation serialize on the source invoice row.
+- Payment settlement regression test plan: 41 assertions, independently checked against 41 actual assertions.
+
+### PR housekeeping
+- PR #70 was closed as superseded by PR #72. The migration and test blobs are identical; PR #72 preserves the work on the corrected parent.
+- Issue #64 now points to PR #72.
+- No PR was merged, no hosted Supabase migration was applied, and no production deployment or data change occurred.
