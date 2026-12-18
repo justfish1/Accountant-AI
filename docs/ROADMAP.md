@@ -104,6 +104,15 @@
 - [ ] Configure and rehearse backup/restore, monitoring, and operational controls (runbook documented in docs/OPERATIONS_RUNBOOK.md; controls not yet verified).
 - [ ] Pilot with professional accounting review.
 
+## Additional commercial workflow development (stacked draft PRs)
+
+The following work exists on a dependent draft pull-request stack and is not merged or released:
+
+- PR #47 (`feature/commercial-csv-exports`): spreadsheet-safe UTF-8 CSV exports for commercial invoices, invoice balances, aging reports, and payment registers. Exact head `b0a796926bdd97374538e16a3d3e4e01131430c9` passed frontend, Edge Function, and backend checks.
+- PR #48 (`fix/commercial-payments-api-config`): removes silent localhost API fallbacks from commercial invoice, payment, and partner workspaces; requires explicit `NEXT_PUBLIC_API_BASE_URL`. Exact head `5ce36586096151fade308fc4a230d727247ffdb1` passed frontend and backend checks.
+- PR #49 (`fix/payment-reversal-settlement`): tracks posted reversals of customer receipts and supplier payments, restores invoice balances only after the reversal journal is posted, releases allocations, audits the transition, and exposes the state in API/UI/CSV. Exact head `4dcbabbd53568523076df73babb06c194be30d10` passed frontend, backend, CodeQL, and clean-room migration/database checks; all migrations and 199 pgTAP assertions across 17 SQL files passed.
+- These PRs are stacked in order #47 → #48 → #49. Their checks do not make them merged, deployed, or production-approved.
+
 ## Current status and limitations
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and two deployed Edge Functions: `verify-source-document` and `download-source-document`. The latest Supabase security and health checks returned no findings. The performance advisor no longer reports unindexed foreign keys; it reports informational unused-index notices because the development project has almost no workload.
