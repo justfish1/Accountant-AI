@@ -92,3 +92,22 @@ These are branch-management facts, not feature acceptance. The refreshed PRs sti
 ## Release decision
 
 **Not production-ready.** Continue development with synthetic data. Do not use this build as the sole accounting system, submit statutory returns, transfer funds, or remove professional review. Production readiness requires passing commit-specific tests plus the independent reviews and operational actions above.
+
+
+## Additional code-review blockers — 2026-12-18
+
+Static review of the refreshed accounting stack found three material integrity gaps that are now tracked as open GitHub issues:
+
+- **Issue #63 — depreciation period coverage:** the depreciation engine records one monthly installment per run while allowing one run per accounting period, including a 12-month FY period. Define whether the module supports monthly-only periods or multi-month periods, then implement and test the correct period coverage and partial-month policy.
+- **Issue #64 — payment/credit-note ordering:** payment allocation validation does not subtract existing non-voided credit notes, although credit-note creation checks existing payment allocations. The invariant is order-dependent and can permit payment allocations plus credit notes to exceed the source invoice.
+- **Issue #65 — bank reconciliation date integrity:** a statement line can be matched to a posted bank-account journal line from outside the statement date range when the signed amounts match.
+
+Treat all three as release blockers for the affected modules. Passing migration and API tests does not close these accounting correctness gaps. Add regression tests for both transaction orderings and boundary dates before merge.
+
+## Bounded invoice extraction refresh — 2026-12-18
+
+- Original PR #43 remains open and dirty; do not merge it in its current state.
+- PR #66 is the refreshed draft on the latest source-document E2E base. Exact head: `22eb95acdd2b93b7121435a0235a39464ff2cb2f`.
+- The refreshed work consolidates bounded JSON reading for both incoming extraction requests and OCR provider responses, caps incoming request bodies at 16 KiB, cancels oversized streams, and preserves the 15 MiB source-file ceiling, digest verification, storage timeout, and review-only extraction boundary.
+- Exact-head Edge Function and isolated source-document E2E workflows have started; record them as pending until their final conclusions are available.
+- PRs #61 and #62 were closed as superseded by newer refreshed drafts; their code branches were retained. No merge or deployment occurred.
