@@ -126,11 +126,17 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select is((select status from public.inventory_adjustments where id=current_setting('test.failed_receipt_reversal_id')::uuid),'draft','receipt reversal awaits approval');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
-call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid,false);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select is((select status from public.approve_inventory_adjustment(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid)),
+ 'approved','independent approver approves receipt reversal');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select throws_ok(
- $select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid)$,
- '22023','Insufficient on-hand quantity for inventory issue',
- 'receipt reversal cannot drive on-hand stock below zero');
+ $select * from public.create_inventory_adjustment_journal('20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid)$,
+ '22023','Insufficient valued on-hand stock for inventory issue',
+ 'receipt reversal cannot create a costed journal when consumed stock is unavailable');
 select is((select quantity_on_hand from public.inventory_on_hand
  where company_id='20000000-0000-4000-8000-000000000081'
   and warehouse_id=current_setting('test.warehouse_id')::uuid
