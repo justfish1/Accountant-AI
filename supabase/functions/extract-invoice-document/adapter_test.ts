@@ -55,3 +55,20 @@ Deno.test("bounded source reader rejects invalid byte ceilings", async () => {
   try { await readLimitedBytes(new Response("x"), 15 * 1024 * 1024 + 1); } catch { rejected = true; }
   if (!rejected) throw new Error("invalid byte ceiling was accepted");
 });
+
+Deno.test("limited JSON reader rejects and cancels streamed responses above its byte ceiling", async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(new TextEncoder().encode('{"ok":true}'));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  let rejected = false;
+  try { await readLimitedJson(new Response(body), 8); } catch { rejected = true; }
+  if (!rejected || !cancelled) {
+    throw new Error("oversized JSON response was not rejected and cancelled");
+  }
+});
