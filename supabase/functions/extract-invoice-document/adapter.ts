@@ -24,7 +24,7 @@ export function validateAdapterUrl(rawUrl: string, allowedHost: string): URL {
 }
 
 export async function readLimitedJson(
-  response: Response,
+  response: { headers: Headers; body: ReadableStream<Uint8Array> | null },
   maxBytes = MAX_ADAPTER_RESPONSE_BYTES,
 ): Promise<unknown> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_ADAPTER_RESPONSE_BYTES) {
