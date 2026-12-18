@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(23);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000071','authenticated','authenticated','bank-admin@example.invalid','',now(),now(),now()),
@@ -75,6 +75,18 @@ select set_config('test.line_one',(select line_id::text from public.add_bank_rec
 select is((select status from public.match_bank_reconciliation_line(
  '20000000-0000-4000-8000-000000000071',current_setting('test.line_one')::uuid,
  current_setting('test.ledger_one')::uuid)),'matched','posted bank ledger line matched exactly');
+
+select throws_ok(
+ $bankrev$select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000071',
+ current_setting('test.entry_one')::uuid,
+ '25000000-0000-4000-8000-000000000071','2026-06-30',
+ 'Attempt generic reversal of an actively reconciled bank movement'
+ )$bankrev$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal is blocked for a bank-reconciled journal entry'
+);
 select throws_ok(
  $$select * from public.match_bank_reconciliation_line('20000000-0000-4000-8000-000000000071',
  current_setting('test.line_one')::uuid,current_setting('test.ledger_two')::uuid)$$,
@@ -162,6 +174,74 @@ select ok(not has_table_privilege('authenticated','public.bank_reconciliation_st
  and not has_table_privilege('authenticated','public.bank_reconciliation_lines','UPDATE')
  and not has_table_privilege('authenticated','public.bank_reconciliation_matches','DELETE'),
  'authenticated clients cannot directly mutate reconciliation evidence');
+
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+select set_config('test.entry_prior',created.entry_id::text,true)
+from public.create_journal_draft(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '25000000-0000-4000-8000-000000000071','2026-05-29','Prior-period bank receipt 7',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',7,'credit',0),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',7)
+ )) as created;
+select set_config('test.entry_future',created.entry_id::text,true)
+from public.create_journal_draft(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '25000000-0000-4000-8000-000000000071','2026-07-02','Future-dated bank receipt 5',
+ pg_catalog.jsonb_build_array(
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000071','debit',5,'credit',0),
+  pg_catalog.jsonb_build_object('account_id','30000000-0000-4000-8000-000000000072','debit',0,'credit',5)
+ )) as created;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000074',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000074","role":"authenticated"}',true);
+select public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_prior')::uuid);
+select public.approve_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_future')::uuid);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000071","role":"authenticated"}',true);
+select public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_prior')::uuid);
+select public.post_journal_entry('20000000-0000-4000-8000-000000000071',current_setting('test.entry_future')::uuid);
+select set_config('test.ledger_prior',(select id::text from public.journal_entry_lines
+ where journal_entry_id=current_setting('test.entry_prior')::uuid
+ and account_id='30000000-0000-4000-8000-000000000071'),true);
+select set_config('test.ledger_future',(select id::text from public.journal_entry_lines
+ where journal_entry_id=current_setting('test.entry_future')::uuid
+ and account_id='30000000-0000-4000-8000-000000000071'),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000072',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000072","role":"authenticated"}',true);
+
+select set_config('test.statement_prior',(select statement_id::text from public.create_bank_reconciliation_statement(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '30000000-0000-4000-8000-000000000071','BANK-JUN-PRIOR','2026-06-01','2026-06-30',100,107)),true);
+select set_config('test.line_prior',(select line_id::text from public.add_bank_reconciliation_line(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.statement_prior')::uuid,
+ '2026-06-02','Prior-period cheque cleared','BR-PRIOR',7)),true);
+select is((select status from public.match_bank_reconciliation_line(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.line_prior')::uuid,
+ current_setting('test.ledger_prior')::uuid)), 'matched',
+ 'legitimate prior-period ledger entry can clear in a later statement');
+
+select set_config('test.statement_future',(select statement_id::text from public.create_bank_reconciliation_statement(
+ '10000000-0000-4000-8000-000000000071','20000000-0000-4000-8000-000000000071',
+ '30000000-0000-4000-8000-000000000071','BANK-JUN-FUTURE','2026-06-01','2026-06-30',100,105)),true);
+select set_config('test.line_future',(select line_id::text from public.add_bank_reconciliation_line(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.statement_future')::uuid,
+ '2026-06-15','Future-dated book entry','BR-FUTURE',5)),true);
+select throws_ok(
+ $sql$select * from public.match_bank_reconciliation_line(
+ '20000000-0000-4000-8000-000000000071',
+ current_setting('test.line_future')::uuid,
+ current_setting('test.ledger_future')::uuid)$sql$,
+ '22023','Journal entry date cannot be after the bank statement period end',
+ 'future-dated ledger entry cannot match an earlier statement'
+);
+select * from public.void_bank_reconciliation_statement(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.statement_prior')::uuid,
+ 'Release prior-period clearing test statement');
+select * from public.void_bank_reconciliation_statement(
+ '20000000-0000-4000-8000-000000000071',current_setting('test.statement_future')::uuid,
+ 'Release future-date rejection test statement');
 
 select * from finish();
 reset role;
