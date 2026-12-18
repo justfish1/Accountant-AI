@@ -272,3 +272,10 @@ The payment reversal workflow is still subject to independent accounting review,
 - Corrected parent-based head `81aa75af56d7819f7d642c1d91cfaeda61c1104f` passed Backend (`50322521767`), CodeQL Python and JavaScript/TypeScript (`50322521806`), and clean-room Database (`50322521776`) checks.
 - The PR merge-head clean-room run applied all migrations to a fresh local Supabase database and passed 336 assertions across 22 SQL test files, including the latest PR #79 depreciation chronology tests and PR #80 payment reversal assertions.
 - PR #80 remains Draft/open/unmerged and GitHub reports it mergeable. No hosted migration or production data was changed.
+
+
+## Latest fixed-asset reversal parent validation — 2026-12-18
+- PR #79 latest exact head: `2b2f9f383234fb67df7db72364d45bd6a6453b5d`.
+- Backend `50321968699`, CodeQL `50321968539`, and clean-room database `50321968509` all passed.
+- The clean-room run applied all migrations and passed 320 assertions across 22 SQL test files; fixed-asset chronology/reversal coverage passed 46/46.
+- PR #79 remains Draft/open/unmerged. No hosted migration or production data was changed.
