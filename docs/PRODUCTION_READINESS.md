@@ -13,11 +13,10 @@ The repository and stacked development branches contain the following foundation
 - Arabic RTL Next.js application, authentication flows, organization/company administration, tenant roles, and protected dashboard.
 - Chart of accounts, accounting periods, journal drafts, independent approval, posting, reversal workflow, period close/reopen, trial balance, general ledger, income statement, and balance sheet.
 - Customer/supplier master data and controlled sales invoice/purchase bill drafts, editing/voiding, independent approval, linked journal drafts, and separate journal approval/posting.
-- Credit/debit notes with controlled approval and journal workflow (PR #26).
-- Manual bank reconciliation foundation (PR #27): statement capture, exact posted-ledger matching, balance validation, and audit history. Exact-head frontend, backend, CodeQL, and clean-room database checks passed; PR #27 remains dependent on PR #26.
+- Credit/debit notes with controlled approval and journal workflow (PR #26); exact-head frontend, backend, CodeQL, and clean-room database checks passed, but GitHub reports `mergeable_state: dirty`, so merge is blocked pending conflict resolution.
+- Manual bank reconciliation foundation (PR #27): statement capture, exact posted-ledger matching, balance validation, and audit history. Exact-head frontend, backend, CodeQL, and clean-room database checks passed; PR #27 remains dependent on unresolved PR #26 and must not merge ahead of it.
 - Consolidated React/React DOM dependency alignment (PR #50): exact-head frontend, backend, and CodeQL checks passed; replaces closed Dependabot PRs #3 and #7.
 - Additional dependency updates #5, #6, #8, #9, and #10 passed exact-head backend and CodeQL checks; #12, #13, and #15 passed exact-head frontend, backend, and CodeQL checks. These PRs remain unmerged and still require review and coordinated release.
-- Manual bank reconciliation foundation (PR #27): statement capture, exact posted-ledger matching, audited finalization and void history; no bank-feed import, fuzzy matching, or automatic journal creation. Exact-head frontend, backend, CodeQL, and clean-room database checks passed; the PR remains draft/open and unmerged.
 - Inventory costing and GL journal integration, budgets versus actuals, fixed-asset register/depreciation drafts, and cash-flow activity mapping/report foundation (PRs #31–34). These are development foundations and require domain validation before production use.
 - Egyptian tax-code/mapping foundations, invoice tax calculations and draft journals, ETA schema validation and master-data mapping/review, schema synchronization, invoice preflight and read-only preflight history (PRs #35–41). ETA submission/signing is not implemented or enabled.
 - Private source-document upload, server-side verification, tenant-scoped verified reads, audited short-lived signed downloads, and end-to-end security tests using synthetic documents (PR #42).
@@ -30,7 +29,7 @@ The repository and stacked development branches contain the following foundation
 ## Verification evidence and limits
 
 - Earlier development milestones have passed backend, frontend, CodeQL, Edge Function, clean-room migration, and synthetic document E2E checks. The evidence is commit-specific; re-run required checks against the exact release candidate.
-- PR #26's backend, frontend, CodeQL and clean-room database checks passed on its recorded head.
+- PR #26's backend, frontend, CodeQL and clean-room database checks passed on its recorded head, but GitHub currently reports its mergeability as `dirty`; its parent PR #25 is also dirty and two commits behind its base. Both branch histories must be reconciled before merge.
 - PR #42's source-document E2E, backend, and CodeQL checks passed on its application-code head; a workflow-only correction then made the Edge Function checks pass on `518b71d698d6cc664e706677e1a53516268ae9b6` (run `50062981217`).
 - PR #44's Edge Function tests/type checks and isolated local Supabase E2E checks passed on its recorded head.
 - PR #45's earlier clean-room runs exposed a test-fixture identity issue, SQL dollar-quote syntax error, and an incorrect pgTAP plan. These were corrected; the exact latest head passed the full clean-room migration and database assertion workflow (`50062771541`).
