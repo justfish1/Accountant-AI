@@ -24,7 +24,7 @@ insert into public.accounts(id,organization_id,company_id,code,name,account_type
 insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status)
 values ('25000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY2026','2026-01-01','2026-12-31','open');
 
-create or replace procedure pg_temp.post_costed_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
+create or replace procedure pg_temp.post_costed_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid,p_post_stock boolean default true)
 language plpgsql
 as $test$
 declare v_journal uuid;
@@ -42,7 +42,7 @@ begin
  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
  perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
  perform public.post_journal_entry(p_company_id,v_journal);
- perform public.post_inventory_adjustment(p_company_id,p_adjustment_id);
+ if p_post_stock then perform public.post_inventory_adjustment(p_company_id,p_adjustment_id); end if;
 end;
 $test$;
 
@@ -126,8 +126,7 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select is((select status from public.inventory_adjustments where id=current_setting('test.failed_receipt_reversal_id')::uuid),'draft','receipt reversal awaits approval');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid,false);
 select throws_ok(
  $select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid)$,
  '22023','Insufficient on-hand quantity for inventory issue',
