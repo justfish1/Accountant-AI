@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { hasAccountingMembership, sha256Hex, validateDocumentBytes } from "./verification.ts";
+import { hasAccountingMembership, readLimitedDocumentBytes, sha256Hex, validateDocumentBytes } from "./verification.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -61,6 +61,7 @@ Deno.serve(async (req: Request) => {
   try {
     const authResponse = await fetch(`${baseUrl}/auth/v1/user`, {
       headers: { apikey: publishableKey, Authorization: authorization },
+      signal: AbortSignal.timeout(15_000),
     });
     if (!authResponse.ok) return json({ error: "Invalid or expired session" }, 401);
     user = await authResponse.json();
@@ -90,6 +91,7 @@ Deno.serve(async (req: Request) => {
     });
     const response = await fetch(`${baseUrl}/rest/v1/source_documents?${query}`, {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) return json({ error: "Document metadata unavailable" }, 502);
     const rows = await response.json();
@@ -137,6 +139,7 @@ Deno.serve(async (req: Request) => {
   try {
     fileResponse = await fetch(storageObjectUrl(baseUrl, document.storage_path), {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(30_000),
     });
   } catch {
     return json({ error: "Stored file could not be checked" }, 503);
@@ -146,7 +149,7 @@ Deno.serve(async (req: Request) => {
 
   let bytes: Uint8Array;
   try {
-    bytes = new Uint8Array(await fileResponse.arrayBuffer());
+    bytes = await readLimitedDocumentBytes(fileResponse);
   } catch {
     return json({ error: "Stored file could not be read" }, 502);
   }
