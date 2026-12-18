@@ -1,5 +1,5 @@
 begin;
-select plan(68);
+select plan(79);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -170,6 +170,62 @@ select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.invoice_id')::uuid),80::numeric,
  'posted debit note increases invoice outstanding balance');
 
+-- An unposted credit-note reversal can be cancelled and retried safely.
+select set_config('test.cancelled_credit_note_reversal_id',r.reversal_journal_entry_id::text,true)
+from public.create_commercial_credit_debit_note_reversal(
+ '20000000-0000-4000-8000-000000000061',
+ (select id from public.commercial_credit_debit_notes where note_number='SCN-1'),
+ '25000000-0000-4000-8000-000000000061','2026-06-08','Credit note reversal draft to cancel'
+) r;
+select is((select status from public.cancel_commercial_credit_debit_note_reversal(
+ '20000000-0000-4000-8000-000000000061',
+ (select id from public.commercial_credit_debit_notes where note_number='SCN-1')
+)), 'cancelled','unposted credit note reversal draft can be cancelled');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_credit_note_reversal_id')::uuid),
+ 0,'cancelled credit note reversal journal is deleted');
+select is((select status from public.commercial_credit_debit_notes where note_number='SCN-1'),
+ 'journal_draft_created','cancelling credit note reversal leaves source note posted');
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),80::numeric,
+ 'cancelling credit note reversal leaves invoice balance unchanged');
+select is((select count(*)::integer from public.audit_events
+ where entity_type='commercial_credit_debit_note'
+  and entity_id=(select id from public.commercial_credit_debit_notes where note_number='SCN-1')
+  and event_type='commercial_note.reversal_draft_cancelled'),
+ 1,'credit note reversal draft cancellation writes one audit event');
+
+-- The approved-but-unposted state can also be cancelled, after which a new
+-- reversal request for the same note is permitted.
+select set_config('test.cancelled_approved_credit_note_reversal_id',r.reversal_journal_entry_id::text,true)
+from public.create_commercial_credit_debit_note_reversal(
+ '20000000-0000-4000-8000-000000000061',
+ (select id from public.commercial_credit_debit_notes where note_number='SCN-1'),
+ '25000000-0000-4000-8000-000000000061','2026-06-08','Approved credit note reversal draft to cancel'
+) r;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000062',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000062","role":"authenticated"}',true);
+select is((select status from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000061',
+ current_setting('test.cancelled_approved_credit_note_reversal_id')::uuid
+)), 'approved','credit note reversal journal can be approved before cancellation');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000063',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000063","role":"authenticated"}',true);
+select is((select status from public.cancel_commercial_credit_debit_note_reversal(
+ '20000000-0000-4000-8000-000000000061',
+ (select id from public.commercial_credit_debit_notes where note_number='SCN-1')
+)), 'cancelled','approved but unposted credit note reversal can be cancelled');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_approved_credit_note_reversal_id')::uuid),
+ 0,'approved credit note reversal journal is deleted on cancellation');
+select is((select count(*)::integer from public.audit_events
+ where entity_type='commercial_credit_debit_note'
+  and entity_id=(select id from public.commercial_credit_debit_notes where note_number='SCN-1')
+  and event_type='commercial_note.reversal_draft_cancelled'),
+ 2,'each credit note reversal draft cancellation is audited');
+select is((select status from public.commercial_credit_debit_notes where note_number='SCN-1'),
+ 'journal_draft_created','cancelling approved reversal leaves credit note active');
+
 -- Reverse the posted sales credit note through a module-specific, balanced journal.
 select set_config('test.sales_credit_note_reversal_id',r.reversal_journal_entry_id::text,true)
 from public.create_commercial_credit_debit_note_reversal(
@@ -212,6 +268,14 @@ select is((select status from public.post_journal_entry(
  'posted','sales credit note reversal journal posts');
 select is((select status from public.commercial_credit_debit_notes where note_number='SCN-1'),
  'reversed','sales credit note subledger is reversed only after GL posting');
+select throws_ok(
+ $postednotecancel$select * from public.cancel_commercial_credit_debit_note_reversal(
+ '20000000-0000-4000-8000-000000000061',
+ (select id from public.commercial_credit_debit_notes where note_number='SCN-1')
+ )$postednotecancel$,
+ 'P0002','Pending credit/debit note reversal draft not found',
+ 'posted credit note reversal cannot be cancelled'
+);
 select ok((select reversed_at is not null and reversed_by='00000000-0000-4000-8000-000000000063'::uuid
  and reversal_journal_entry_id=current_setting('test.sales_credit_note_reversal_id')::uuid
  from public.commercial_credit_debit_notes where note_number='SCN-1'),
