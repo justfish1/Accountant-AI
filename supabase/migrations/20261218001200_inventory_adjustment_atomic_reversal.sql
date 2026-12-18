@@ -111,7 +111,7 @@ begin
  end if;
  if exists(
   select 1 from public.inventory_adjustments a
-  where a.company_id=p_company_id and a.status<>'posted'
+  where a.company_id=p_company_id and a.status not in ('posted','reversed')
     and a.journal_entry_id is not null and a.id<>p_adjustment_id
  ) then
   raise exception using errcode='55000',message='Resolve the other costed inventory adjustment before posting stock';
