@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(21);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -116,8 +116,31 @@ select is((select count(*)::integer from public.journal_entry_lines where journa
 select is((select sum(debit) from public.journal_entry_lines where journal_entry_id=(select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1')),100::numeric,'sales journal debits receivables for invoice total');
 select is((select sum(credit) from public.journal_entry_lines where journal_entry_id=(select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1')),100::numeric,'sales journal credits revenue for invoice total');
 select throws_ok(
- $$select * from public.create_commercial_invoice_journal_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$$,
+ $select * from public.create_commercial_invoice_journal_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$,
  '22023','Approved invoice without a journal draft was not found','duplicate journal generation is prevented'
+);
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000032',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000032","role":"authenticated"}',true);
+select * from public.approve_journal_entry(
+ '20000000-0000-4000-8000-000000000031',
+ (select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1')
+);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000033',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000033","role":"authenticated"}',true);
+select * from public.post_journal_entry(
+ '20000000-0000-4000-8000-000000000031',
+ (select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1')
+);
+select throws_ok(
+ $select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000031',
+ (select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1'),
+ '25000000-0000-4000-8000-000000000031','2026-06-02','Attempt generic invoice reversal'
+ )$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal is blocked for an invoice-linked journal'
 );
 
 select * from finish();
