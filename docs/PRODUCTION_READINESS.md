@@ -106,10 +106,10 @@ Treat all four as release blockers for the affected modules. Passing migration a
 
 ## Bounded invoice extraction refresh — 2026-12-18
 
-- Original PR #43 remains open and dirty; do not merge it in its current state.
+- Original PR #43 remains open and dirty and is superseded by refreshed PR #66; do not merge PR #43 in its current state.
 - PR #66 is the refreshed draft on the latest source-document E2E base. Exact head: `22eb95acdd2b93b7121435a0235a39464ff2cb2f`.
 - The refreshed work consolidates bounded JSON reading for both incoming extraction requests and OCR provider responses, caps incoming request bodies at 16 KiB, cancels oversized streams, and preserves the 15 MiB source-file ceiling, digest verification, storage timeout, and review-only extraction boundary.
-- Exact-head Edge Function and isolated source-document E2E workflows have started; record them as pending until their final conclusions are available.
+- Exact-head validation passed on PR #66: Edge Function checks (run `50307985968`) and isolated source-document E2E (run `50307985919`) both completed successfully.
 - PRs #61 and #62 were closed as superseded by newer refreshed drafts; their code branches were retained. No merge or deployment occurred.
 
 - **Issue #67 — linked-document reversals:** the generic journal reversal flow leaves the original journal marked posted, while several subledger modules continue to treat that original status as sufficient. A posted reversal can therefore leave inventory, depreciation, AR/AP and related document balances inconsistent with the GL. Require coordinated module reversals or block generic reversals for linked journals.
