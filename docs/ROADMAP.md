@@ -167,5 +167,8 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 
 ## Additional accounting fixes in review — 2026-12-18
 
-- PR #68: fail-closed database guard blocks generic reversals of journals linked to invoices, payments, credit/debit notes, inventory adjustments, and fixed-asset depreciation runs. Backend and CodeQL passed on its latest branch head; clean-room migration/pgTAP checks are still running. Issue #67 remains open for full module-specific reversal workflows.
-- PR #70: payment allocation now reserves credit notes in both creation orders, adds posted debit-note effects, and aligns the invoice-balance view. Exact-head database, backend and CodeQL checks are still running. Issue #64 remains open pending validation and review.
+- PR #68: fail-closed database guard blocks generic reversals of journals linked to invoices, payments, credit/debit notes, inventory adjustments, and fixed-asset depreciation runs. Exact-head clean-room database, backend and CodeQL checks all passed on `c89c2bd87abf11080adae915512c4f1b8189561f`. Issue #67 remains open for full module-specific reversal workflows. Issue #67 remains open for full module-specific reversal workflows.
+- PR #70: payment allocation now reserves credit notes in both creation orders, adds posted debit-note effects, and aligns the invoice-balance view. Exact-head database, backend and CodeQL checks all passed on `df2d9756a1d2616805a03c05eb5bd895c0b70f04`. Issue #64 remains open pending review and integration.
+
+- PR #71: exact-head database, backend and CodeQL checks all passed on `09120755fef925823c3729c7e81fbef522a8e5c3`. It rejects future-dated bank-ledger matches while allowing prior-period clearing; Issue #65 remains open pending review/integration.
+- PR #73: monthly-only depreciation guard; backend passed on `294ef2795791dd241d8a0378609da4b45def91e4`; clean-room database and CodeQL are pending. It is an interim book policy, not tax depreciation or daily partial-month proration; Issue #63 remains open pending accounting review.
