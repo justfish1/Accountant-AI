@@ -175,5 +175,5 @@ Treat all four as release blockers for the affected modules. Passing migration a
 ### PR #76 — fixed-asset monthly period policy
 - Draft PR #76 is rebuilt on PR #74 and includes the monthly-only depreciation period guard and mid-month service-date deferral.
 - Regression plan: 23 assertions, verified 23/23; the fixed-asset test also retains PR #68's generic-reversal guard assertion.
-- Exact-head backend, CodeQL and clean-room database checks are still running. Do not treat it as validated until all pass.
+- Corrected exact head `948a280aa0c4e528a7ffdcf41c941e1500c0307a` passed database migration checks (push `50314109734`, PR `50314119259`), backend checks (push `50314109712`, PR `50314119542`), and CodeQL (push `50314109768`, PR `50314119944`). Both clean-room runs applied all migrations and passed all database security assertions. The initial test-fixture issue was corrected before this passing run.
 - Interim book-depreciation policy only; daily proration and Egyptian tax-depreciation policy remain out of scope pending accounting review.
