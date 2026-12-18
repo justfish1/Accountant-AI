@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(35);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -51,6 +51,18 @@ select is((select quantity_on_hand from public.inventory_on_hand
   and warehouse_id=current_setting('test.warehouse_id')::uuid
   and item_id=current_setting('test.item_id')::uuid),10::numeric,
  'posted receipt increases on-hand quantity');
+
+-- A user who belongs only to another organization cannot create a reversal.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000073',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000073","role":"authenticated"}',true);
+select throws_ok(
+ $select * from public.create_inventory_adjustment_reversal(
+  '20000000-0000-4000-8000-000000000081',current_setting('test.receipt_id')::uuid,
+  'REV-REC-CROSS-TENANT','2026-06-02','Cross-tenant reversal attempt')$,
+ '42501','Inventory reversal permission required',
+ 'cross-tenant member cannot create an inventory reversal');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 
 select set_config('test.issue_id',(select adjustment_id::text from public.create_inventory_adjustment(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
