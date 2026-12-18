@@ -113,3 +113,13 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - PRs #61 and #62 were closed as superseded by newer refreshed drafts; their code branches were retained. No merge or deployment occurred.
 
 - **Issue #67 — linked-document reversals:** the generic journal reversal flow leaves the original journal marked posted, while several subledger modules continue to treat that original status as sufficient. A posted reversal can therefore leave inventory, depreciation, AR/AP and related document balances inconsistent with the GL. Require coordinated module reversals or block generic reversals for linked journals.
+
+
+## Generic journal reversal safeguard — 2026-12-18
+
+- PR #68 adds a private database trigger that blocks generic reversal of journals linked to commercial invoices, payments, credit/debit notes, fixed-asset depreciation runs, and inventory adjustments.
+- The inventory link is checked dynamically because its GL-link migration is on a parallel branch.
+- Regression assertions were added to the invoice, payment, note, fixed-asset, and journal workflow tests.
+- This is an interim fail-closed safeguard. It does not replace atomic module-specific reversal workflows, so Issue #67 remains open until those workflows exist.
+- CI is pending on PR #68. Do not merge until clean-room database migrations and pgTAP tests pass, and backend/CodeQL checks finish.
+- The Supabase CLI and PostgreSQL client are unavailable in the local execution container. No hosted Supabase migration or production database change was made.
