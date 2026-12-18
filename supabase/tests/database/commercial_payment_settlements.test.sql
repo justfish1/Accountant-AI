@@ -300,6 +300,10 @@ select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='SPY-1'))),
  'posted','supplier payment journal posted through existing journal workflow');
 
+select is((select outstanding_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),60::numeric,
+ 'posted supplier payment reduces payable balance');
+
 select set_config('test.supplier_payment_reversal_id', (select entry_id::text from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000041',
  (select journal_entry_id from public.commercial_payments where payment_number='SPY-1'),
@@ -343,10 +347,6 @@ select is((select status from public.create_commercial_payment(
  '30000000-0000-4000-8000-000000000044',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.purchase_invoice_id')::uuid,'amount','20'))
 )), 'draft','reversed supplier payment allocation can be reassigned');
-
-select is((select outstanding_amount from public.commercial_invoice_balances
- where invoice_id=current_setting('test.purchase_invoice_id')::uuid),60::numeric,
- 'posted supplier payment reduces payable balance');
 
 select is((select overdue_over_90 from public.commercial_invoice_aging
  where partner_id='40000000-0000-4000-8000-000000000042' and document_type='purchase_bill' and currency='EGP'),
