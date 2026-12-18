@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { hasAccountingMembership, sha256Hex, validateDocumentBytes } from "./verification.ts";
+import { hasAccountingMembership, readLimitedDocumentBytes, sha256Hex, validateDocumentBytes } from "./verification.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -137,6 +137,7 @@ Deno.serve(async (req: Request) => {
   try {
     fileResponse = await fetch(storageObjectUrl(baseUrl, document.storage_path), {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(30_000),
     });
   } catch {
     return json({ error: "Stored file could not be checked" }, 503);
@@ -146,7 +147,7 @@ Deno.serve(async (req: Request) => {
 
   let bytes: Uint8Array;
   try {
-    bytes = new Uint8Array(await fileResponse.arrayBuffer());
+    bytes = await readLimitedDocumentBytes(fileResponse);
   } catch {
     return json({ error: "Stored file could not be read" }, 502);
   }
