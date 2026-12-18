@@ -2,14 +2,14 @@ name: Edge function checks
 
 on:
   push:
-    branches: [main, feature/source-document-e2e-tests]
+    branches: [main, feature/source-document-e2e-tests, feature/invoice-extraction-response-limits]
     paths:
       - "supabase/functions/**"
       - "frontend/lib/journal-csv.ts"
       - "frontend/tests/journal-csv.test.ts"
       - ".github/workflows/edge-function-tests.yml"
   pull_request:
-    branches: [main, feature/eta-preflight-history, feature/source-document-e2e-tests]
+    branches: [main, feature/eta-preflight-history, feature/source-document-e2e-tests, feature/bounded-invoice-source-download]
     paths:
       - "supabase/functions/**"
       - ".github/workflows/edge-function-tests.yml"
@@ -30,7 +30,7 @@ jobs:
       - name: Run document verification tests
         run: deno test supabase/functions/verify-source-document/verification_test.ts
       - name: Run invoice extraction safety tests
-        run: deno test supabase/functions/extract-invoice-document/adapter_test.ts
+        run: deno test supabase/functions/extract-invoice-document/extraction_test.ts supabase/functions/extract-invoice-document/adapter_test.ts
       - name: Type-check Edge Functions
         run: |
           deno check supabase/functions/verify-source-document/index.ts
