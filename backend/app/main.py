@@ -193,6 +193,49 @@ class UpdateCommercialInvoiceDraftRequest(BaseModel):
         return self
 
 
+class CommercialPaymentAllocationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invoice_id: UUID
+    amount: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+
+
+class CreateCommercialPaymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    partner_id: UUID
+    payment_type: Literal["customer_receipt", "supplier_payment"]
+    payment_number: str = Field(min_length=1, max_length=80)
+    payment_date: date
+    currency: str = Field(min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")
+    amount: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    cash_account_id: UUID
+    allocations: list[CommercialPaymentAllocationInput] = Field(min_length=1, max_length=100)
+    reference: str | None = Field(default=None, max_length=120)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_allocations(self):
+        invoice_ids = [item.invoice_id for item in self.allocations]
+        if len(invoice_ids) != len(set(invoice_ids)):
+            raise ValueError("An invoice may appear only once in a payment")
+        if sum((item.amount for item in self.allocations), Decimal("0")) > self.amount:
+            raise ValueError("Allocated amount cannot exceed payment amount")
+        return self
+
+
+class SetCashBankAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool
+
+
+class VoidCommercialPaymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class JournalLineInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -833,12 +876,301 @@ def create_commercial_invoice_journal_draft(
     return {"commercial_invoice_journal": rows[0], "journal_posted": False}
 
 
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/accounts/{account_id}/cash-bank", tags=["accounting"])
+def set_cash_bank_account(
+    organization_id: str,
+    company_id: str,
+    account_id: UUID,
+    payload: SetCashBankAccountRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Explicitly classify an active asset ledger as cash/bank through an audited RPC."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/set_cash_bank_account",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_account_id": str(account_id),
+                "p_enabled": payload.enabled,
+            },
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cash/bank classification service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Cash/bank classification permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Cash/bank classification was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to classify cash/bank account")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid cash/bank classification response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Cash/bank classification could not be confirmed")
+    return {"account": rows[0]}
+
+
+@app.get("/v1/companies/{company_id}/commercial-payments", tags=["commercial payments"])
+def list_commercial_payments(
+    company_id: str,
+    payment_type: Literal["customer_receipt", "supplier_payment"] | None = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """List tenant-visible receipts and supplier payments with their invoice allocations."""
+    settings = get_settings()
+    params = {
+        "select": "id,organization_id,company_id,partner_id,payment_type,payment_number,payment_date,currency,amount,cash_account_id,reference,notes,status,approved_by,approved_at,journal_entry_id,voided_at,void_reason,created_at,commercial_payment_allocations(invoice_id,amount)",
+        "company_id": f"eq.{company_id}",
+        "order": "payment_date.desc,created_at.desc",
+        "limit": str(limit),
+    }
+    if payment_type:
+        params["payment_type"] = f"eq.{payment_type}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/commercial_payments",
+            params=params,
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial payment service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve commercial payments")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid commercial payment response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid commercial payment response")
+    return {"commercial_payments": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/invoice-balances", tags=["commercial payments"])
+def list_commercial_invoice_balances(
+    company_id: str,
+    limit: int = Query(default=200, ge=1, le=500),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Return posted-payment-only balances; draft payments do not reduce receivables/payables."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/commercial_invoice_balances",
+            params={
+                "select": "invoice_id,partner_id,document_type,document_number,document_date,due_date,currency,total_amount,settled_amount,outstanding_amount,reserved_amount,available_to_allocate,days_past_due",
+                "company_id": f"eq.{company_id}",
+                "outstanding_amount": "gt.0",
+                "order": "due_date.asc,document_date.asc",
+                "limit": str(limit),
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice balance service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve invoice balances")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice balance response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid invoice balance response")
+    return {"invoice_balances": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/invoice-aging", tags=["commercial payments"])
+def list_commercial_invoice_aging(
+    company_id: str,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Return tenant-scoped receivables/payables aging buckets from open posted invoices."""
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/commercial_invoice_aging",
+            params={
+                "select": "partner_id,document_type,currency,invoice_count,current_amount,overdue_1_30,overdue_31_60,overdue_61_90,overdue_over_90,total_outstanding",
+                "company_id": f"eq.{company_id}",
+                "order": "document_type.asc,partner_id.asc,currency.asc",
+            },
+            headers=_supabase_headers(user),
+            timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Invoice aging service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve invoice aging")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid invoice aging response") from exc
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid invoice aging response")
+    return {"invoice_aging": rows}
+
+
+@app.post(
+    "/v1/organizations/{organization_id}/companies/{company_id}/commercial-payments",
+    tags=["commercial payments"],
+    status_code=201,
+)
+def create_commercial_payment(
+    organization_id: str,
+    company_id: str,
+    payload: CreateCommercialPaymentRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create an audited payment draft; no journal is approved or posted."""
+    settings = get_settings()
+    allocations = [{"invoice_id": str(item.invoice_id), "amount": str(item.amount)} for item in payload.allocations]
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_payment",
+            json={
+                "p_organization_id": organization_id,
+                "p_company_id": company_id,
+                "p_partner_id": str(payload.partner_id),
+                "p_payment_type": payload.payment_type,
+                "p_payment_number": payload.payment_number,
+                "p_payment_date": payload.payment_date.isoformat(),
+                "p_currency": payload.currency.upper(),
+                "p_amount": str(payload.amount),
+                "p_cash_account_id": str(payload.cash_account_id),
+                "p_allocations": allocations,
+                "p_reference": payload.reference,
+                "p_notes": payload.notes,
+            },
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial payment service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Commercial payment creation permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Commercial payment details were rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create commercial payment")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid commercial payment response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Commercial payment save could not be confirmed")
+    return {"commercial_payment": rows[0], "draft_only": True, "journal_created": False, "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/approve", tags=["commercial payments"])
+def approve_commercial_payment(
+    company_id: str,
+    payment_id: UUID,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Approve a payment independently; creator self-approval is rejected by the database."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/approve_commercial_payment",
+            json={"p_company_id": company_id, "p_payment_id": str(payment_id)},
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment approval service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Payment approval permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Payment approval was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to approve commercial payment")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid payment approval response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Payment approval could not be confirmed")
+    return {"commercial_payment": rows[0], "journal_created": False, "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/void", tags=["commercial payments"])
+def void_commercial_payment_draft(
+    company_id: str,
+    payment_id: UUID,
+    payload: VoidCommercialPaymentRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Void an unapproved payment draft with a mandatory audit reason."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/void_commercial_payment_draft",
+            json={"p_company_id": company_id, "p_payment_id": str(payment_id), "p_reason": payload.reason.strip()},
+            headers=_supabase_headers(user),
+            timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment void service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Payment void permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Payment void was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to void commercial payment")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid payment void response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Payment void could not be confirmed")
+    return {"commercial_payment": rows[0], "journal_created": False, "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/commercial-payments/{payment_id}/journal-draft", tags=["commercial payments"])
+def create_commercial_payment_journal_draft(
+    company_id: str,
+    payment_id: UUID,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Create a linked payment journal draft; journal approval and posting remain separate."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_commercial_payment_journal_draft",
+            json={"p_company_id": company_id, "p_payment_id": str(payment_id)},
+            headers=_supabase_headers(user),
+            timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payment journal service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Payment journal permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Payment journal draft was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create payment journal draft")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid payment journal response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Payment journal draft could not be confirmed")
+    return {"commercial_payment_journal": rows[0], "journal_posted": False}
+
+
 @app.get("/v1/companies/{company_id}/accounts", tags=["accounting"])
 def list_accounts(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings=get_settings()
     try:
         response=httpx.get(f"{str(settings.supabase_url).rstrip('/')}/rest/v1/accounts",
-            params={"select":"id,organization_id,company_id,code,name,account_type,parent_account_id,is_active,created_at",
+            params={"select":"id,organization_id,company_id,code,name,account_type,parent_account_id,is_active,is_cash_bank,created_at",
                     "company_id":f"eq.{company_id}","order":"code.asc"},
             headers=_supabase_headers(user),timeout=8.0)
     except httpx.RequestError as exc:
