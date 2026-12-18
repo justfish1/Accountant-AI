@@ -123,3 +123,12 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - This is an interim fail-closed safeguard. It does not replace atomic module-specific reversal workflows, so Issue #67 remains open until those workflows exist.
 - CI is pending on PR #68. Do not merge until clean-room database migrations and pgTAP tests pass, and backend/CodeQL checks finish.
 - The Supabase CLI and PostgreSQL client are unavailable in the local execution container. No hosted Supabase migration or production database change was made.
+
+## Payment and credit/debit note balance safeguard — 2026-12-18
+
+- PR #69 updates payment allocation validation so non-voided credit notes reserve invoice headroom regardless of whether the note or payment is created first.
+- Posted debit notes increase the settleable balance; pending debit notes do not increase it before their journal posts.
+- The invoice-balance view exposes `reserved_credit_note_amount` and subtracts it from `available_to_allocate`, keeping the UI aligned with database enforcement.
+- Both payment and credit-note creation lock the source invoice row, serializing concurrent changes to the same balance.
+- Regression coverage now includes draft, approved, voided credit notes and a posted debit note. The payment test plan is 41 assertions.
+- PR #69 is Draft; clean-room database, backend and CodeQL checks are pending. Do not merge until all exact-head checks pass.
