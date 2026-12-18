@@ -1,5 +1,5 @@
 begin;
-select plan(54);
+select plan(58);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -124,6 +124,17 @@ select set_config('test.payment_reversal_id', (select entry_id::text from public
  '20000000-0000-4000-8000-000000000041',
  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
  '25000000-0000-4000-8000-000000000041','2026-06-05','Reverse synthetic customer receipt')), true);
+
+select ok((select not journal_reversed from public.commercial_payments where payment_number='RCT-1'),
+ 'customer payment remains active while reversal is only a draft');
+
+select throws_ok(
+ $q$select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041','2026-06-05','Duplicate customer receipt reversal')$q$,
+ '23505','Journal entry has already been reversed',
+ 'duplicate customer payment reversal is rejected');
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.invoice_id')::uuid),
  60::numeric,'reversal draft does not release the settlement before posting');
@@ -309,6 +320,9 @@ select set_config('test.supplier_payment_reversal_id', (select entry_id::text fr
  (select journal_entry_id from public.commercial_payments where payment_number='SPY-1'),
  '25000000-0000-4000-8000-000000000041','2026-06-05','Reverse synthetic supplier payment')), true);
 
+select ok((select not journal_reversed from public.commercial_payments where payment_number='SPY-1'),
+ 'supplier payment remains active while reversal is only a draft');
+
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.purchase_invoice_id')::uuid),60::numeric,
  'supplier reversal draft does not release payable before posting');
@@ -347,6 +361,10 @@ select is((select status from public.create_commercial_payment(
  '30000000-0000-4000-8000-000000000044',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('invoice_id',current_setting('test.purchase_invoice_id')::uuid,'amount','20'))
 )), 'draft','reversed supplier payment allocation can be reassigned');
+
+select is((select reserved_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.purchase_invoice_id')::uuid),20::numeric,
+ 'replacement supplier payment reserves the newly allocated amount');
 
 select is((select overdue_over_90 from public.commercial_invoice_aging
  where partner_id='40000000-0000-4000-8000-000000000042' and document_type='purchase_bill' and currency='EGP'),
