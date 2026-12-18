@@ -13,6 +13,7 @@ type Aging = { partner_id: string; document_type: "sales_invoice" | "purchase_bi
 type Period = { id: string; name: string; starts_on: string; ends_on: string; status: string };
 type Allocation = { invoice_id: string; amount: string };
 type Payment = { id: string; partner_id: string; payment_type: "customer_receipt" | "supplier_payment"; payment_number: string; payment_date: string; currency: string; amount: string; status: string; journal_entry_id: string | null; reversal_journal_entry_id: string | null; commercial_payment_allocations?: { invoice_id: string; amount: string }[] };
+type PendingReversal = { payment_id: string; reversal_journal_entry_id: string; requested_at: string; journal_status: string };
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "";
 const money = (value: string, currency: string) => new Intl.NumberFormat("ar-EG", { style: "currency", currency }).format(Number(value || 0));
@@ -28,6 +29,7 @@ export default function CommercialPaymentsPage() {
   const [reversalPeriodId, setReversalPeriodId] = useState("");
   const [reversalDate, setReversalDate] = useState(new Date().toISOString().slice(0, 10));
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [pendingReversals, setPendingReversals] = useState<PendingReversal[]>([]);
   const [organizationId, setOrganizationId] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [token, setToken] = useState("");
@@ -58,18 +60,20 @@ export default function CommercialPaymentsPage() {
 
   const loadData = useCallback(async () => {
     if (!companyId || !token) return;
-    const [partnerResult, accountResult, balanceResult, paymentResult, agingResult, periodResult] = await Promise.all([
+    const [partnerResult, accountResult, balanceResult, paymentResult, agingResult, periodResult, reversalResult] = await Promise.all([
       request("/v1/companies/" + companyId + "/business-partners"),
       request("/v1/companies/" + companyId + "/accounts"),
       request("/v1/companies/" + companyId + "/invoice-balances"),
       request("/v1/companies/" + companyId + "/commercial-payments"),
       request("/v1/companies/" + companyId + "/invoice-aging"),
       request("/v1/companies/" + companyId + "/accounting-periods"),
+      request("/v1/companies/" + companyId + "/commercial-payment-reversals"),
     ]);
     setPartners((partnerResult.business_partners || []).filter((p: Partner) => p.partner_type === "both" || (filter === "customer_receipt" ? p.partner_type === "customer" : p.partner_type === "supplier")));
     setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active && a.account_type === "asset"));
     setBalances((balanceResult.invoice_balances || []).filter((b: Balance) => b.document_type === (filter === "customer_receipt" ? "sales_invoice" : "purchase_bill")));
     setPayments(paymentResult.commercial_payments || []);
+    setPendingReversals(reversalResult.payment_reversals || []);
     setAging(agingResult.invoice_aging || []);
     const openPeriods: Period[] = (periodResult.accounting_periods || []).filter((p: Period) => p.status === "open");
     setPeriods(periodResult.accounting_periods || []);
@@ -181,7 +185,7 @@ export default function CommercialPaymentsPage() {
     }
   }
 
-  async function action(payment: Payment, kind: "approve" | "journal-draft" | "void" | "reverse") {
+  async function action(payment: Payment, kind: "approve" | "journal-draft" | "void" | "reverse" | "cancel-reversal") {
     setSaving(true); setError(""); setNotice("");
     try {
       let body: RequestInit = { method: "POST" };
@@ -190,13 +194,13 @@ export default function CommercialPaymentsPage() {
         if (reason === null) return;
         body = { ...body, body: JSON.stringify({ reason }) };
       }
-      const endpoint = kind === "reverse" ? "reverse" : kind;
+      const endpoint = kind === "reverse" ? "reverse" : kind === "cancel-reversal" ? "cancel-reversal" : kind;
       if (kind === "reverse") {
         if (!reversalPeriodId) throw new Error("اختر فترة محاسبية مفتوحة لعكس القيد.");
         body = { ...body, body: JSON.stringify({ period_id: reversalPeriodId, reversal_date: reversalDate, description: "عكس حركة " + payment.payment_number }) };
       }
       await request("/v1/companies/" + companyId + "/commercial-payments/" + payment.id + "/" + endpoint, body);
-      setNotice(kind === "approve" ? "تم اعتماد الحركة بشكل مستقل." : kind === "journal-draft" ? "تم إنشاء مسودة القيد؛ ما زالت بحاجة إلى اعتماد وترحيل منفصلين." : kind === "reverse" ? "تم إنشاء مسودة عكس القيد. يجب اعتمادها وترحيلها من دفتر الأستاذ قبل تحرير تخصيص الفاتورة." : "تم إلغاء المسودة وتحرير مخصصاتها.");
+      setNotice(kind === "approve" ? "تم اعتماد الحركة بشكل مستقل." : kind === "journal-draft" ? "تم إنشاء مسودة القيد؛ ما زالت بحاجة إلى اعتماد وترحيل منفصلين." : kind === "reverse" ? "تم إنشاء مسودة عكس القيد. يجب اعتمادها وترحيلها من دفتر الأستاذ قبل تحرير تخصيص الفاتورة." : kind === "cancel-reversal" ? "تم إلغاء مسودة العكس وتحرير الحركة لمحاولة جديدة." : "تم إلغاء المسودة وتحرير مخصصاتها.");
       await loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء");
@@ -262,8 +266,8 @@ export default function CommercialPaymentsPage() {
         </div>
       </section>
       <section className="bp-panel">
-        <div className="bp-list-head"><h2>سجل التحصيلات والمدفوعات</h2><button type="button" className="bp-submit" disabled={!payments.length} onClick={() => downloadCsv("commercial-payments.csv", ["رقم الحركة", "النوع", "معرف الطرف", "التاريخ", "العملة", "المبلغ", "الحالة", "معرف القيد"], payments.map(p => [p.payment_number, p.payment_type, p.partner_id, p.payment_date, p.currency, p.amount, p.status === "reversed" ? "معكوس" : p.reversal_journal_entry_id ? "عكس قيد قيد المراجعة" : p.status, p.journal_entry_id || ""]))}>تصدير CSV</button></div>
-        {!payments.length ? <p className="bp-empty">لا توجد حركات مسجلة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الحركة</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>{payments.map(p => <tr key={p.id}><td>{p.payment_number}</td><td>{p.payment_type === "customer_receipt" ? "تحصيل عميل" : "سداد مورد"}</td><td>{p.payment_date}</td><td>{money(p.amount,p.currency)}</td><td>{p.status === "reversed" ? "قيد معكوس" : p.reversal_journal_entry_id ? "مسودة عكس قيد" : p.status === "draft" ? "مسودة" : p.status === "approved" ? "معتمدة" : p.status === "journal_draft_created" ? "قيد منشأ" : "ملغاة"}</td><td>{p.status === "reversed" ? <small>القيد عُكس؛ تم تحرير تخصيص الفاتورة.</small> : p.reversal_journal_entry_id ? <small>قيد العكس: {p.reversal_journal_entry_id} · بانتظار الترحيل</small> : p.status === "journal_draft_created" ? <button type="button" className="bp-remove" disabled={saving || !reversalPeriodId} onClick={() => void action(p,"reverse")}>عكس القيد</button> : p.status === "draft" ? <div className="bp-actions"><button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"approve")}>اعتماد</button><button type="button" className="bp-remove" disabled={saving} onClick={() => void action(p,"void")}>إلغاء</button></div> : p.status === "approved" ? <button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"journal-draft")}>إنشاء مسودة القيد</button> : p.journal_entry_id ? <small>القيد: {p.journal_entry_id}</small> : "—"}</td></tr>)}</tbody></table></div>}
+        <div className="bp-list-head"><h2>سجل التحصيلات والمدفوعات</h2><button type="button" className="bp-submit" disabled={!payments.length} onClick={() => downloadCsv("commercial-payments.csv", ["رقم الحركة", "النوع", "معرف الطرف", "التاريخ", "العملة", "المبلغ", "الحالة", "معرف القيد"], payments.map(p => [p.payment_number, p.payment_type, p.partner_id, p.payment_date, p.currency, p.amount, p.status === "reversed" ? "معكوس" : pendingReversals.some(r => r.payment_id === p.id) ? "عكس قيد قيد المراجعة" : p.status, p.journal_entry_id || ""]))}>تصدير CSV</button></div>
+        {!payments.length ? <p className="bp-empty">لا توجد حركات مسجلة.</p> : <div className="bp-table-wrap"><table className="bp-table"><thead><tr><th>رقم الحركة</th><th>النوع</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>الإجراءات</th></tr></thead><tbody>{payments.map(p => <tr key={p.id}><td>{p.payment_number}</td><td>{p.payment_type === "customer_receipt" ? "تحصيل عميل" : "سداد مورد"}</td><td>{p.payment_date}</td><td>{money(p.amount,p.currency)}</td><td>{p.status === "reversed" ? "قيد معكوس" : pendingReversals.some(r => r.payment_id === p.id) ? "مسودة عكس قيد" : p.status === "draft" ? "مسودة" : p.status === "approved" ? "معتمدة" : p.status === "journal_draft_created" ? "قيد منشأ" : "ملغاة"}</td><td>{p.status === "reversed" ? <small>القيد عُكس؛ تم تحرير تخصيص الفاتورة.</small> : pendingReversals.find(r => r.payment_id === p.id) ? <div className="bp-actions"><small>قيد العكس: {pendingReversals.find(r => r.payment_id === p.id)?.reversal_journal_entry_id} · {pendingReversals.find(r => r.payment_id === p.id)?.journal_status === "posted" ? "مرحّل" : "بانتظار الاعتماد والترحيل"}</small><button type="button" className="bp-remove" disabled={saving} onClick={() => void action(p,"cancel-reversal")}>إلغاء طلب العكس</button></div> : p.status === "journal_draft_created" ? <button type="button" className="bp-remove" disabled={saving || !reversalPeriodId} onClick={() => void action(p,"reverse")}>عكس القيد</button> : p.status === "draft" ? <div className="bp-actions"><button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"approve")}>اعتماد</button><button type="button" className="bp-remove" disabled={saving} onClick={() => void action(p,"void")}>إلغاء</button></div> : p.status === "approved" ? <button type="button" className="bp-submit" disabled={saving} onClick={() => void action(p,"journal-draft")}>إنشاء مسودة القيد</button> : p.journal_entry_id ? <small>القيد: {p.journal_entry_id}</small> : "—"}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
   </main>;
