@@ -208,6 +208,10 @@ begin
     where c.id=p_company_id and c.organization_id=v_run.organization_id
     for update;
 
+  if p_reversal_date<v_run.depreciation_date then
+    raise exception using errcode='22023',message='Reversal date cannot be earlier than the depreciation run';
+  end if;
+
   if not exists (
     select 1 from public.accounting_periods ap
     where ap.id=p_period_id and ap.company_id=p_company_id
@@ -232,6 +236,7 @@ begin
     join public.fixed_asset_depreciation_runs later_run
       on later_run.company_id=target_line.company_id
      and later_run.status='posted'
+     and later_run.reversed_at is null
      and later_run.depreciation_date>v_run.depreciation_date
     join public.fixed_asset_depreciation_run_lines later_line
       on later_line.company_id=later_run.company_id
@@ -361,6 +366,7 @@ begin
     join public.fixed_asset_depreciation_runs later_run
       on later_run.company_id=target_line.company_id
      and later_run.status='posted'
+     and later_run.reversed_at is null
      and later_run.depreciation_date>v_run.depreciation_date
     join public.fixed_asset_depreciation_run_lines later_line
       on later_line.company_id=later_run.company_id
