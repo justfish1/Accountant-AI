@@ -1,0 +1,108 @@
+begin;
+select plan(15);
+
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
+values
+ ('00000000-0000-4000-8000-000000000081','authenticated','authenticated','asset-admin@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000082','authenticated','authenticated','asset-approver@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000083','authenticated','authenticated','asset-other@example.invalid','',now(),now(),now());
+insert into public.organizations(id,name) values
+ ('10000000-0000-4000-8000-000000000081','Fixed asset tenant A'),
+ ('10000000-0000-4000-8000-000000000082','Fixed asset tenant B');
+insert into public.organization_members(organization_id,user_id,role) values
+ ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000081','admin'),
+ ('10000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082','approver'),
+ ('10000000-0000-4000-8000-000000000082','00000000-0000-4000-8000-000000000083','owner');
+insert into public.companies(id,organization_id,legal_name)
+values ('20000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','Fixed asset company A'),
+       ('20000000-0000-4000-8000-000000000082','10000000-0000-4000-8000-000000000082','Fixed asset company B');
+insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status)
+values ('25000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY 2026','2026-01-01','2026-12-31','open'),
+       ('25000000-0000-4000-8000-000000000082','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY 2027','2027-01-01','2027-12-31','closed');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+
+select set_config('test.asset_id',(select asset_id::text from public.create_fixed_asset(
+ '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
+ 'FA-001','Office equipment','2026-01-01','2026-01-01',12000,1200,12)),true);
+select is((select status from public.fixed_assets where id=current_setting('test.asset_id')::uuid),'draft',
+ 'new fixed asset starts as a draft');
+select throws_ok(
+ $$select * from public.approve_fixed_asset('20000000-0000-4000-8000-000000000081',current_setting('test.asset_id')::uuid)$$,
+ '42501','Fixed asset creator cannot approve their own asset',
+ 'fixed asset creator cannot self-approve');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select is((select status from public.approve_fixed_asset(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.asset_id')::uuid)),'active',
+ 'independent approver activates the asset');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select set_config('test.run_id',(select run_id::text from public.create_fixed_asset_depreciation_run(
+ '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
+ '25000000-0000-4000-8000-000000000081','DEP-2026-12','2026-12-31')),true);
+select is((select status from public.fixed_asset_depreciation_runs where id=current_setting('test.run_id')::uuid),'draft',
+ 'depreciation run is created as a draft');
+select is((select depreciation_amount from public.fixed_asset_depreciation_run_lines where run_id=current_setting('test.run_id')::uuid),900::numeric,
+ 'straight-line monthly depreciation respects residual value and useful life');
+select is((select accumulated_depreciation from public.fixed_assets where id=current_setting('test.asset_id')::uuid),0::numeric,
+ 'draft depreciation does not change the asset book balance');
+
+select throws_ok(
+ $$select * from public.approve_fixed_asset_depreciation_run('20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)$$,
+ '42501','Depreciation run creator cannot approve their own run',
+ 'depreciation run creator cannot self-approve');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select is((select status from public.approve_fixed_asset_depreciation_run(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)),'approved',
+ 'separate approver approves depreciation run');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select is((select status from public.post_fixed_asset_depreciation_run(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)),'posted',
+ 'depreciation posting is a separate action');
+select is((select accumulated_depreciation from public.fixed_assets where id=current_setting('test.asset_id')::uuid),900::numeric,
+ 'posted depreciation updates accumulated depreciation');
+
+set local role service_role;
+select throws_ok(
+ $$update public.fixed_assets set acquisition_cost=13000 where id=current_setting('test.asset_id')::uuid$$,
+ '55000','Approved fixed asset master data is immutable',
+ 'approved fixed asset master data cannot be altered');
+select throws_ok(
+ $$update public.fixed_asset_depreciation_runs set run_number='TAMPERED' where id=current_setting('test.run_id')::uuid$$,
+ '55000','Posted depreciation runs are immutable',
+ 'posted depreciation run metadata cannot be altered');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+
+select throws_ok(
+ $$select * from public.create_fixed_asset_depreciation_run(
+ '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
+ '25000000-0000-4000-8000-000000000081','DEP-DUP','2026-12-31')$$,
+ '23505',null,
+ 'only one depreciation run can be recorded for an accounting period');
+select throws_ok(
+ $$select * from public.create_fixed_asset_depreciation_run(
+ '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
+ '25000000-0000-4000-8000-000000000082','DEP-CLOSED','2027-12-31')$$,
+ '22023','Depreciation date must be within an open accounting period',
+ 'depreciation cannot be created in a closed period');
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000083',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000083","role":"authenticated"}',true);
+select is((select count(*)::integer from public.fixed_assets),0,
+ 'another tenant cannot read this company fixed assets');
+
+select * from finish();
+reset role;
+rollback;
