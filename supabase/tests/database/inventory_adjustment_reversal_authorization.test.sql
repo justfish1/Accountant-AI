@@ -20,6 +20,35 @@ insert into public.companies(id,organization_id,legal_name) values
  ('20000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091','Inventory authorization company A'),
  ('20000000-0000-4000-8000-000000000092','10000000-0000-4000-8000-000000000092','Inventory authorization company B');
 
+insert into public.accounts(id,organization_id,company_id,code,name,account_type) values
+ ('30000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091','20000000-0000-4000-8000-000000000091','1300','Inventory asset','asset'),
+ ('30000000-0000-4000-8000-000000000092','10000000-0000-4000-8000-000000000091','20000000-0000-4000-8000-000000000091','5100','Cost of goods sold','expense'),
+ ('30000000-0000-4000-8000-000000000093','10000000-0000-4000-8000-000000000091','20000000-0000-4000-8000-000000000091','2100','Receipt clearing','liability');
+insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status)
+values ('25000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000091','20000000-0000-4000-8000-000000000091','FY2026','2026-01-01','2026-12-31','open');
+
+create or replace procedure pg_temp.post_costed_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
+language plpgsql
+as $test$
+declare v_journal uuid;
+begin
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000092',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000092","role":"authenticated"}',true);
+ perform public.approve_inventory_adjustment(p_company_id,p_adjustment_id);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000091',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000091","role":"authenticated"}',true);
+ select journal_entry_id into v_journal
+ from public.create_inventory_adjustment_journal(p_company_id,p_adjustment_id);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000092',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000092","role":"authenticated"}',true);
+ perform public.approve_journal_entry(p_company_id,v_journal);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000091',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000091","role":"authenticated"}',true);
+ perform public.post_journal_entry(p_company_id,v_journal);
+ perform public.post_inventory_adjustment(p_company_id,p_adjustment_id);
+end;
+$test$;
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000091',true);
 select set_config('request.jwt.claim.role','authenticated',true);
@@ -27,7 +56,7 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 
 select set_config('test.item_id',(select item_id::text from public.create_inventory_item(
  '10000000-0000-4000-8000-000000000091','20000000-0000-4000-8000-000000000091',
- 'SKU-AUTH-1','Authorization test item','pcs')),true);
+ 'SKU-AUTH-1','Authorization test item','pcs','30000000-0000-4000-8000-000000000091','30000000-0000-4000-8000-000000000092','30000000-0000-4000-8000-000000000093')),true);
 select is((select count(*)::integer from public.inventory_items
  where id=current_setting('test.item_id')::uuid),1,'authorized tenant creates its inventory item');
 
@@ -41,7 +70,7 @@ select set_config('test.receipt_id',(select adjustment_id::text from public.crea
  '10000000-0000-4000-8000-000000000091','20000000-0000-4000-8000-000000000091',
  current_setting('test.warehouse_id')::uuid,'AUTH-REC-001','2026-06-01','Authorization test stock receipt',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','5')))),true);
+  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','5','unit_cost','4.25')))),true);
 select is((select status from public.inventory_adjustments
  where id=current_setting('test.receipt_id')::uuid),'draft','source receipt starts as a draft');
 
@@ -51,11 +80,8 @@ select is((select status from public.approve_inventory_adjustment(
  '20000000-0000-4000-8000-000000000091',current_setting('test.receipt_id')::uuid)),
  'approved','independent approver approves source receipt');
 
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000091',true);
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000091","role":"authenticated"}',true);
-select is((select status from public.post_inventory_adjustment(
- '20000000-0000-4000-8000-000000000091',current_setting('test.receipt_id')::uuid)),
- 'posted','authorized accountant posts source receipt');
+call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000091',current_setting('test.receipt_id')::uuid);
+select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),'posted','authorized accountant posts source receipt and linked journal');
 
 -- An owner in a different organization must not create a reversal for this tenant.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000093',true);
