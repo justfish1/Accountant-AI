@@ -289,6 +289,9 @@ class CreateInventoryItemRequest(BaseModel):
     sku: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=200)
     unit_of_measure: str = Field(min_length=1, max_length=24)
+    inventory_asset_account_id: UUID
+    cogs_account_id: UUID
+    receipt_clearing_account_id: UUID
 
 
 class CreateInventoryWarehouseRequest(BaseModel):
@@ -302,6 +305,15 @@ class InventoryAdjustmentLineInput(BaseModel):
     item_id: UUID
     movement_type: Literal["receipt", "issue"]
     quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    unit_cost: Decimal | None = Field(default=None, gt=0, max_digits=20, decimal_places=4)
+
+    @model_validator(mode="after")
+    def validate_cost(self):
+        if self.movement_type == "receipt" and self.unit_cost is None:
+            raise ValueError("Receipt lines require a unit cost")
+        if self.movement_type == "issue" and self.unit_cost is not None:
+            raise ValueError("Issue lines use the moving average cost")
+        return self
 
 
 class CreateInventoryAdjustmentRequest(BaseModel):
@@ -2781,7 +2793,7 @@ def list_inventory_items(company_id: str, user: dict = Depends(get_current_user)
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_items",
-            params={"select": "id,sku,name,unit_of_measure,is_active,created_at", "company_id": f"eq.{company_id}", "order": "sku.asc", "limit": "500"},
+            params={"select": "id,sku,name,unit_of_measure,is_active,inventory_asset_account_id,cogs_account_id,receipt_clearing_account_id,created_at", "company_id": f"eq.{company_id}", "order": "sku.asc", "limit": "500"},
             headers=_supabase_headers(user), timeout=10.0,
         )
     except httpx.RequestError as exc:
@@ -2819,7 +2831,7 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_adjustments",
-            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,created_at,approved_at,posted_at,inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
+            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,journal_entry_id,created_at,approved_at,posted_at,journal_entries(status),inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity,unit_cost)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
             headers=_supabase_headers(user), timeout=10.0,
         )
     except httpx.RequestError as exc:
@@ -2830,6 +2842,25 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid inventory adjustment response")
     return {"inventory_adjustments": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/inventory-valuation", tags=["inventory"])
+def list_inventory_valuation(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_valuation",
+            params={"select": "organization_id,company_id,warehouse_id,item_id,quantity_on_hand,inventory_value,weighted_average_unit_cost", "company_id": f"eq.{company_id}", "order": "warehouse_id.asc,item_id.asc", "limit": "2000"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory valuation service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve inventory valuation")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid inventory valuation response")
+    return {"inventory_valuation": rows}
 
 
 @app.get("/v1/companies/{company_id}/inventory-on-hand", tags=["inventory"])
@@ -2877,7 +2908,7 @@ def _inventory_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_d
 
 @app.post("/v1/organizations/{organization_id}/companies/{company_id}/inventory-items", tags=["inventory"], status_code=201)
 def create_inventory_item(organization_id: str, company_id: str, payload: CreateInventoryItemRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
-    rows = _inventory_rpc(user, "create_inventory_item", {"p_organization_id": organization_id, "p_company_id": company_id, "p_sku": payload.sku.strip(), "p_name": payload.name.strip(), "p_unit_of_measure": payload.unit_of_measure.strip()}, "Unable to create inventory item")
+    rows = _inventory_rpc(user, "create_inventory_item", {"p_organization_id": organization_id, "p_company_id": company_id, "p_sku": payload.sku.strip(), "p_name": payload.name.strip(), "p_unit_of_measure": payload.unit_of_measure.strip(), "p_inventory_asset_account_id": str(payload.inventory_asset_account_id), "p_cogs_account_id": str(payload.cogs_account_id), "p_receipt_clearing_account_id": str(payload.receipt_clearing_account_id)}, "Unable to create inventory item")
     return {"inventory_item": rows[0]}
 
 
@@ -2889,13 +2920,19 @@ def create_inventory_warehouse(organization_id: str, company_id: str, payload: C
 
 @app.post("/v1/organizations/{organization_id}/companies/{company_id}/inventory-adjustments", tags=["inventory"], status_code=201)
 def create_inventory_adjustment(organization_id: str, company_id: str, payload: CreateInventoryAdjustmentRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
-    lines = [{"item_id": str(line.item_id), "movement_type": line.movement_type, "quantity": str(line.quantity)} for line in payload.lines]
+    lines = [{"item_id": str(line.item_id), "movement_type": line.movement_type, "quantity": str(line.quantity), "unit_cost": str(line.unit_cost) if line.unit_cost is not None else None} for line in payload.lines]
     rows = _inventory_rpc(user, "create_inventory_adjustment", {
         "p_organization_id": organization_id, "p_company_id": company_id, "p_warehouse_id": str(payload.warehouse_id),
         "p_adjustment_number": payload.adjustment_number.strip(), "p_adjustment_date": payload.adjustment_date.isoformat(),
         "p_reason": payload.reason.strip(), "p_lines": lines,
     }, "Unable to create inventory adjustment")
     return {"inventory_adjustment": rows[0], "draft_only": True, "stock_updated": False}
+
+
+@app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/journal", tags=["inventory"])
+def create_inventory_adjustment_journal(company_id: str, adjustment_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _inventory_rpc(user, "create_inventory_adjustment_journal", {"p_company_id": company_id, "p_adjustment_id": str(adjustment_id)}, "Unable to create inventory journal")
+    return {"inventory_adjustment_journal": rows[0], "journal_created": True, "journal_posted": False, "stock_updated": False}
 
 
 @app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/approve", tags=["inventory"])
@@ -2907,7 +2944,7 @@ def approve_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dic
 @app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/post", tags=["inventory"])
 def post_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     rows = _inventory_rpc(user, "post_inventory_adjustment", {"p_company_id": company_id, "p_adjustment_id": str(adjustment_id)}, "Unable to post inventory adjustment")
-    return {"inventory_adjustment": rows[0], "stock_updated": True, "journal_created": False, "journal_posted": False}
+    return {"inventory_adjustment": rows[0], "stock_updated": True, "journal_required": True, "journal_posted": True}
 
 
 @app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
