@@ -119,7 +119,15 @@ begin
            and ca.item_id=rl.item_id and h.status in ('posted','reversed')
          group by ca.item_id
          having sum(case when ca.movement_type='receipt' then ca.quantity else -ca.quantity end)>=rl.quantity
-           and sum(case when ca.movement_type='receipt' then ca.extended_cost else -ca.extended_cost end)>0
+           and sum(case when ca.movement_type='receipt' then ca.extended_cost else -ca.extended_cost end)>=(
+             select coalesce(sum(orig_ca.extended_cost),0)
+             from public.inventory_adjustment_lines orig_line
+             join public.inventory_cost_allocations orig_ca
+               on orig_ca.company_id=orig_line.company_id and orig_ca.adjustment_line_id=orig_line.id
+             where orig_line.company_id=p_company_id
+               and orig_line.adjustment_id=v_original_adjustment
+               and orig_line.item_id=rl.item_id
+           )
        )
    ) then
      raise exception using errcode='22023',message='Insufficient valued on-hand stock for inventory issue';
