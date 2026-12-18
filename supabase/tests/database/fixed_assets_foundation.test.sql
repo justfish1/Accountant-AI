@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(23);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -17,8 +17,9 @@ insert into public.companies(id,organization_id,legal_name)
 values ('20000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','Fixed asset company A'),
        ('20000000-0000-4000-8000-000000000082','10000000-0000-4000-8000-000000000082','Fixed asset company B');
 insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status)
-values ('25000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY 2026','2026-01-01','2026-12-31','open'),
-       ('25000000-0000-4000-8000-000000000082','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY 2027','2027-01-01','2027-12-31','closed');
+values ('25000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000082','20000000-0000-4000-8000-000000000082','FY 2026','2026-01-01','2026-12-31','open'),
+       ('25000000-0000-4000-8000-000000000082','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY 2027','2027-01-01','2027-12-31','closed'),
+       ('25000000-0000-4000-8000-000000000083','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','December 2026','2026-12-01','2026-12-31','open');
 insert into public.accounts(id,organization_id,company_id,code,name,account_type)
 values
  ('30000000-0000-4000-8000-000000000091','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','6100','Depreciation expense','expense'),
@@ -52,15 +53,36 @@ select is((select status from public.approve_fixed_asset(
  '20000000-0000-4000-8000-000000000081',current_setting('test.asset_id')::uuid)),'active',
  'independent approver activates the asset');
 
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000083',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000083","role":"authenticated"}',true);
+select throws_ok(
+ $sql$select * from public.create_fixed_asset_depreciation_run(
+ '10000000-0000-4000-8000-000000000082','20000000-0000-4000-8000-000000000082',
+ '25000000-0000-4000-8000-000000000081','DEP-ANNUAL-REJECT','2026-12-31')$sql$,
+ '22023','Depreciation runs require a single calendar-month period and its final date',
+ 'annual accounting period cannot be used for one monthly depreciation installment'
+);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select set_config('test.midmonth_asset_id',(select asset_id::text from public.create_fixed_asset(
+ '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
+ 'FA-002','Mid-month office equipment','2026-12-15','2026-12-15',2400,0,12,
+ '30000000-0000-4000-8000-000000000091','30000000-0000-4000-8000-000000000092')),true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+select * from public.approve_fixed_asset('20000000-0000-4000-8000-000000000081',current_setting('test.midmonth_asset_id')::uuid);
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select set_config('test.run_id',(select run_id::text from public.create_fixed_asset_depreciation_run(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
- '25000000-0000-4000-8000-000000000081','DEP-2026-12','2026-12-31')),true);
+ '25000000-0000-4000-8000-000000000083','DEP-2026-12','2026-12-31')),true);
 select is((select status from public.fixed_asset_depreciation_runs where id=current_setting('test.run_id')::uuid),'draft',
  'depreciation run is created as a draft');
 select is((select depreciation_amount from public.fixed_asset_depreciation_run_lines where run_id=current_setting('test.run_id')::uuid),900::numeric,
  'straight-line monthly depreciation respects residual value and useful life');
+select ok(not exists(select 1 from public.fixed_asset_depreciation_run_lines
+ where run_id=current_setting('test.run_id')::uuid and asset_id=current_setting('test.midmonth_asset_id')::uuid),
+ 'asset placed in service mid-month is deferred to the first full month');
 select is((select accumulated_depreciation from public.fixed_assets where id=current_setting('test.asset_id')::uuid),0::numeric,
  'draft depreciation does not change the asset book balance');
 
@@ -121,7 +143,7 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select throws_ok(
  $$select * from public.create_fixed_asset_depreciation_run(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
- '25000000-0000-4000-8000-000000000081','DEP-DUP','2026-12-31')$$,
+ '25000000-0000-4000-8000-000000000083','DEP-DUP','2026-12-31')$$,
  '23505',null,
  'only one depreciation run can be recorded for an accounting period');
 select throws_ok(
