@@ -112,6 +112,7 @@ The following work exists on a dependent draft pull-request stack and is not mer
 - PR #48 (`fix/commercial-payments-api-config`): removes silent localhost API fallbacks from commercial invoice, payment, and partner workspaces; requires explicit `NEXT_PUBLIC_API_BASE_URL`. Exact head `5ce36586096151fade308fc4a230d727247ffdb1` passed frontend and backend checks.
 - PR #49 (`fix/payment-reversal-settlement`): tracks posted reversals of customer receipts and supplier payments, restores invoice balances only after the reversal journal is posted, releases allocations, audits the transition, and exposes the state in API/UI/CSV. Exact head `4dcbabbd53568523076df73babb06c194be30d10` passed frontend, backend, CodeQL, and clean-room migration/database checks; all migrations and 199 pgTAP assertions across 17 SQL files passed.
 - These PRs are stacked in order #47 → #48 → #49. Their checks do not make them merged, deployed, or production-approved.
+- PR #27 (`feature/bank-reconciliation`), on a separate draft stack based on PR #26, adds manual bank-statement capture, exact matching to posted bank-account journal lines, balance validation, audited finalization, and void-history preservation. It deliberately does not import bank feeds, fuzzy-match transactions, or create automatic journal entries. Its exact head `8df69d2d41f71f05cc117368c5bafd7587f9f6db` passed frontend (`49890785646`), backend (`49890786116`), CodeQL (`49890785725`), and clean-room database checks (`49890785664`). It remains draft/open/unmerged.
 
 ## Current status and limitations
 
