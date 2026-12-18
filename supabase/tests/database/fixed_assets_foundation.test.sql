@@ -140,10 +140,10 @@ select is((select count(*)::integer from public.fixed_assets),0,
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select throws_ok(
- $select * from public.create_journal_reversal(
+ $sql$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000081',current_setting('test.journal_id')::uuid,
  '25000000-0000-4000-8000-000000000081','2026-12-31','Attempt generic depreciation reversal'
- )$,
+ )$sql$,
  '55000',
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
  'generic reversal is blocked for a fixed-asset depreciation journal'
