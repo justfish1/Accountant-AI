@@ -288,12 +288,14 @@ begin
   ) returning id into v_reversal_id;
 
   insert into public.inventory_adjustment_lines(
-    organization_id,company_id,adjustment_id,item_id,line_number,movement_type,quantity
+    organization_id,company_id,adjustment_id,item_id,line_number,movement_type,quantity,unit_cost
   )
   select l.organization_id,l.company_id,v_reversal_id,l.item_id,l.line_number,
          case when l.movement_type='receipt' then 'issue' else 'receipt' end,
-         l.quantity
+         l.quantity,case when l.movement_type='issue' then ca.unit_cost else null end
   from public.inventory_adjustment_lines l
+  left join public.inventory_cost_allocations ca
+    on ca.company_id=l.company_id and ca.adjustment_line_id=l.id
   where l.company_id=p_company_id and l.adjustment_id=p_adjustment_id
   order by l.line_number;
 
