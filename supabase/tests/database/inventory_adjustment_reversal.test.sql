@@ -184,17 +184,17 @@ select ok((select journal_entry_id is not null from public.inventory_adjustments
  where id=current_setting('test.issue_reversal_id')::uuid),
  'issue reversal is linked to its own GL journal');
 select is((select count(*)::integer from (
-  (select account_id,debit,credit,description from public.journal_entry_lines
+  ((select account_id,debit,credit,description from public.journal_entry_lines
    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid))
-  except all
-  (select account_id,credit,debit,description from public.journal_entry_lines
-   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid))
+   except all
+   (select account_id,credit,debit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid)))
   union all
-  (select account_id,credit,debit,description from public.journal_entry_lines
+  ((select account_id,credit,debit,description from public.journal_entry_lines
    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid))
-  except all
-  (select account_id,debit,credit,description from public.journal_entry_lines
-   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid))
+   except all
+   (select account_id,debit,credit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid)))
 ) differences),0,'issue reversal journal exactly swaps original account-side amounts and descriptions');
 select is((select count(*)::integer from public.inventory_cost_allocations original_ca
  join public.inventory_adjustments original_h on original_h.id=original_ca.adjustment_id
@@ -229,17 +229,17 @@ select ok((select journal_entry_id is not null from public.inventory_adjustments
  where id=current_setting('test.receipt_reversal_id')::uuid),
  'receipt reversal is linked to its own GL journal');
 select is((select count(*)::integer from (
-  (select account_id,debit,credit,description from public.journal_entry_lines
+  ((select account_id,debit,credit,description from public.journal_entry_lines
    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid))
-  except all
-  (select account_id,credit,debit,description from public.journal_entry_lines
-   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid))
+   except all
+   (select account_id,credit,debit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid)))
   union all
-  (select account_id,credit,debit,description from public.journal_entry_lines
+  ((select account_id,credit,debit,description from public.journal_entry_lines
    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid))
-  except all
-  (select account_id,debit,credit,description from public.journal_entry_lines
-   where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid))
+   except all
+   (select account_id,debit,credit,description from public.journal_entry_lines
+    where journal_entry_id=(select journal_entry_id from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid)))
 ) differences),0,'receipt reversal journal exactly swaps original account-side amounts and descriptions');
 select is((select count(*)::integer from public.inventory_cost_allocations original_ca
  join public.inventory_cost_allocations reversal_ca
