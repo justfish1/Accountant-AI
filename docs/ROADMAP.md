@@ -164,3 +164,8 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 - [ ] Re-run exact-head checks after all accounting fixes; passing parent-refresh checks alone is not release acceptance.
 
 - [ ] Resolve [Issue #67](https://github.com/justfish1/Accountant-AI/issues/67): coordinate generic journal reversals with linked invoices, payments, credit/debit notes, inventory and depreciation subledgers.
+
+## Additional accounting fixes in review — 2026-12-18
+
+- PR #68: fail-closed database guard blocks generic reversals of journals linked to invoices, payments, credit/debit notes, inventory adjustments, and fixed-asset depreciation runs. Backend and CodeQL passed on its latest branch head; clean-room migration/pgTAP checks are still running. Issue #67 remains open for full module-specific reversal workflows.
+- PR #69: payment allocation now reserves credit notes in both creation orders, adds posted debit-note effects, and aligns the invoice-balance view. Exact-head database, backend and CodeQL checks are still running. Issue #64 remains open pending validation and review.
