@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateInvoiceExtraction } from "./validation.ts";
-import { validateAdapterUrl } from "./adapter.ts";
+import { readLimitedBytes, readLimitedJson, validateAdapterUrl } from "./adapter.ts";
 
 const BUCKET = "accounting-documents";
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -36,36 +36,6 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes.slice().buffer as ArrayBuffer);
   return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
 }
-async function readJsonLimited(response: Response, maxBytes: number): Promise<unknown> {
-  const declaredLength = Number(response.headers.get("content-length") ?? "0");
-  if (declaredLength > maxBytes) throw new Error("Provider response too large");
-  if (!response.body) throw new Error("Provider response body is empty");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel();
-        throw new Error("Provider response too large");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return JSON.parse(new TextDecoder().decode(merged));
-}
-
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
@@ -95,13 +65,16 @@ Deno.serve(async (req: Request) => {
 
   let documentId: string;
   try {
-    const body = await req.json();
-    documentId = body?.document_id;
+    const body = await readLimitedJson(req, 16 * 1024);
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return json({ error: "Invalid JSON request" }, 400);
+    }
+    documentId = (body as Record<string, unknown>).document_id as string;
     if (typeof documentId !== "string" || !UUID_PATTERN.test(documentId)) {
       return json({ error: "A valid document_id is required" }, 400);
     }
   } catch {
-    return json({ error: "Invalid JSON request" }, 400);
+    return json({ error: "Invalid or oversized JSON request" }, 400);
   }
 
   let userId: string;
@@ -180,13 +153,13 @@ Deno.serve(async (req: Request) => {
   try {
     const fileResponse = await fetch(`${baseUrl}/storage/v1/object/${BUCKET}/${encodePath(document.storage_path)}`, {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(30_000),
     });
     if (!fileResponse.ok) return json({ error: "Verified invoice file could not be retrieved" }, 502);
-    const buffer = await fileResponse.arrayBuffer();
-    if (buffer.byteLength !== document.byte_size || buffer.byteLength > MAX_BYTES) {
+    bytes = await readLimitedBytes(fileResponse, Math.min(document.byte_size, MAX_BYTES));
+    if (bytes.byteLength !== document.byte_size) {
       return json({ error: "Stored invoice size does not match verified metadata" }, 422);
     }
-    bytes = new Uint8Array(buffer);
   } catch {
     return json({ error: "Invoice storage service unavailable" }, 503);
   }
@@ -216,7 +189,7 @@ Deno.serve(async (req: Request) => {
   if (!providerResponse.ok) return json({ error: "Invoice OCR provider rejected the request", code: "invoice_ocr_provider_error" }, 502);
   let extraction: Record<string, unknown>;
   try {
-    extraction = validateInvoiceExtraction(await readJsonLimited(providerResponse, 2 * 1024 * 1024));
+    extraction = validateInvoiceExtraction(await readLimitedJson(providerResponse));
   } catch {
     return json({ error: "Invoice OCR provider returned an invalid extraction contract", code: "invoice_ocr_invalid_response" }, 502);
   }
