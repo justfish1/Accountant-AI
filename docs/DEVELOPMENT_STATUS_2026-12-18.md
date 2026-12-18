@@ -117,6 +117,12 @@ The duplicate `00800` version discovered while combining parallel stacks was cor
 
 The clean-room workflow applies all repository migrations to a fresh local Supabase database and runs pgTAP assertions. These runs do not modify the hosted Supabase project.
 
+### Current consolidated feature position
+- PR #80 was merged into PR #79's feature branch with merge commit `db3aa17e9c8fa7b254334b1a40a873c12e083e8c`.
+- PR #80's exact head `5aac5656046a93d99d6a95a1c02969f20d2145b5` passed Backend, CodeQL, and clean-room database checks; the clean-room database applied all migrations and passed 465 assertions across 24 SQL files.
+- PR #79's new merged head `db3aa17e9c8fa7b254334b1a40a873c12e083e8c` is now undergoing fresh exact-head Backend, CodeQL, and clean-room database checks (runs `50390708093`, `50390708275`, `50390708146` on push; PR checks `50390717843`, `50390717755`, `50390717769`). It must pass all three before PR #79 is merged into PR #78.
+- All application features remain on stacked feature branches, not main.
+ 
 ### Safe next sequence
 1. Finish exact-head checks on PR #80 head `5aac5656046a93d99d6a95a1c02969f20d2145b5`.
 2. If all pass, merge PR #80 into PR #79's feature branch using a merge commit.
