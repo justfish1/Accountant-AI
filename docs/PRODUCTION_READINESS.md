@@ -164,3 +164,16 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - PR #72 is the current payment/credit-note settlement PR; exact-head database, backend and CodeQL checks all passed on `e34ea6fd18191477877cbc5c0dfbde0d924608e6`.
 - PR #74 is the current bank-reconciliation future-date guard; backend and CodeQL passed on `f2236ec28a963450be67fe17ae34747114f52418`, with clean-room database validation still running.
 - PR #76 is the current monthly depreciation guard; exact-head checks are queued on `f367ffe9ab7e7d83a8465427ffe688d40e20f17b`.
+
+### PR #74 — bank reconciliation date integrity
+- Draft PR #74 head `f2236ec28a963450be67fe17ae34747114f52418`, rebuilt on PR #72.
+- Exact-head database migration checks passed (push `50313133398`, PR `50313152333`); backend passed (push `50313133327`, PR `50313152420`); CodeQL passed (push `50313133379`, PR `50313152293`).
+- Clean-room database runs applied all migrations and passed security assertions.
+- Future-dated journal entries are rejected from earlier statement periods while valid prior-period clearings remain allowed.
+- Regression plan: 22 assertions, verified 22/22.
+
+### PR #76 — fixed-asset monthly period policy
+- Draft PR #76 is rebuilt on PR #74 and includes the monthly-only depreciation period guard and mid-month service-date deferral.
+- Regression plan: 23 assertions, verified 23/23; the fixed-asset test also retains PR #68's generic-reversal guard assertion.
+- Exact-head backend, CodeQL and clean-room database checks are still running. Do not treat it as validated until all pass.
+- Interim book-depreciation policy only; daily proration and Egyptian tax-depreciation policy remain out of scope pending accounting review.
