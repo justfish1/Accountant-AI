@@ -1,5 +1,7 @@
 name: Frontend checks
 
+# Keep this workflow path-filtered so UI changes are validated on every feature PR.
+
 on:
   push:
     paths:

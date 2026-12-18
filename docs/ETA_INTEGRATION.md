@@ -134,3 +134,12 @@ A read-only endpoint now prepares an approved EGP sales invoice for ETA Invoice 
 - Returns the unsigned document preview and schema validation errors. It does not create an accounting journal, sign, transmit, or poll ETA.
 
 This is a validation aid, not an invoice submission workflow or tax/legal approval. A qualified Egyptian accountant/tax reviewer must verify the taxpayer's mappings and the result. The exact active ETA schema remains authoritative.
+
+
+### ETA invoice preflight audit history (draft PR #41)
+
+- `GET /v1/companies/{company_id}/commercial-invoices/{invoice_id}/eta-preflight-runs`" returns the latest 1–100 immutable preflight records for one company invoice through the caller's JWT and database RLS.
+- The endpoint verifies company and invoice visibility before querying audit rows and never returns the generated taxpayer document.
+- The commercial-invoice workspace displays prior checks with result, issue time, recorded time, schema reference, shortened document hash, and validation-error count.
+- History is read-only; it cannot edit, delete, sign, submit, or change accounting records.
+- Backend tests cover scoped filtering and denial when the invoice is not visible.

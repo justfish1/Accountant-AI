@@ -15,6 +15,7 @@ type Line = { account_id: string; description: string; quantity: string; unit_pr
 type InventoryItem = { id: string; sku: string; name: string; unit_of_measure: string };
 type EtaProfile = { branch_code: string; status: string };
 type PreflightResult = { preflight: { valid: boolean; document_type_version: string; schema_sha256: string; preflight_run_id: string; document_sha256: string; errors: unknown[] }; document: Record<string, unknown> | null };
+type PreflightRun = { id: string; schema_id: string; schema_sha256: string; issue_time: string; result_status: "valid" | "invalid"; document_sha256: string; validation_errors: unknown[]; created_at: string };
 
 export default function CommercialInvoicesPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -48,6 +49,8 @@ export default function CommercialInvoicesPage() {
   const [preflightIssueTime, setPreflightIssueTime] = useState("");
   const [preflightBranchCode, setPreflightBranchCode] = useState("");
   const [preflightResult, setPreflightResult] = useState<PreflightResult | null>(null);
+  const [preflightHistory, setPreflightHistory] = useState<PreflightRun[]>([]);
+  const [preflightHistoryLoading, setPreflightHistoryLoading] = useState(false);
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
     const response = await fetch(API + path, {
@@ -247,6 +250,26 @@ export default function CommercialInvoicesPage() {
   }
 
 
+  useEffect(() => {
+    if (!preflightInvoice || !companyId || !token) {
+      setPreflightHistory([]);
+      setPreflightHistoryLoading(false);
+      return;
+    }
+    let active = true;
+    setPreflightHistoryLoading(true);
+    void request(
+      "/v1/companies/" + companyId + "/commercial-invoices/" + preflightInvoice.id + "/eta-preflight-runs?limit=50",
+    ).then(result => {
+      if (active) setPreflightHistory((result.preflight_runs || []) as PreflightRun[]);
+    }).catch(e => {
+      if (active) setError(e instanceof Error ? e.message : "تعذر تحميل سجل فحوص ETA");
+    }).finally(() => {
+      if (active) setPreflightHistoryLoading(false);
+    });
+    return () => { active = false; };
+  }, [preflightInvoice?.id, companyId, request, token]);
+
   function startEtaPreflight(invoice: Invoice) {
     const invoiceLines = invoice.commercial_invoice_lines || [];
     if (!invoiceLines.length) {
@@ -257,6 +280,7 @@ export default function CommercialInvoicesPage() {
     setPreflightItemMappings(invoiceLines.map(line => ({ line_id: line.id, item_id: "" })));
     setPreflightIssueTime("");
     setPreflightResult(null);
+    setPreflightHistory([]);
     setError("");
     setNotice("اختر الصنف المقابل لكل بند وحدد وقت الإصدار الفعلي بتوقيت جهازك؛ سيُحوّل إلى UTC قبل الفحص.");
   }
@@ -431,6 +455,28 @@ export default function CommercialInvoicesPage() {
           {preflightResult.preflight.errors?.length > 0 && <pre>{JSON.stringify(preflightResult.preflight.errors, null, 2)}</pre>}
           {preflightResult.document && <details><summary>عرض مستند ETA غير الموقّع</summary><pre>{JSON.stringify(preflightResult.document, null, 2)}</pre></details>}
         </div>}
+        <div className="ci-list-head">
+          <div><h3>سجل الفحوص السابقة</h3><p>آخر 50 عملية فحص محفوظة لهذه الفاتورة.</p></div>
+          <button type="button" className="ci-secondary" disabled={preflightHistoryLoading} onClick={() => {
+            setPreflightHistoryLoading(true);
+            void request("/v1/companies/" + companyId + "/commercial-invoices/" + preflightInvoice.id + "/eta-preflight-runs?limit=50")
+              .then(result => setPreflightHistory((result.preflight_runs || []) as PreflightRun[]))
+              .catch(e => setError(e instanceof Error ? e.message : "تعذر تحديث سجل فحوص ETA"))
+              .finally(() => setPreflightHistoryLoading(false));
+          }}>تحديث السجل</button>
+        </div>
+        {preflightHistoryLoading ? <p className="ci-hint">جارٍ تحميل سجل الفحوص...</p>
+          : preflightHistory.length === 0 ? <p className="ci-empty">لا توجد فحوص محفوظة لهذه الفاتورة حتى الآن.</p>
+          : <div className="ci-table-wrap"><table><thead><tr><th>وقت الفحص</th><th>وقت الإصدار</th><th>النتيجة</th><th>إصدار المخطط</th><th>بصمة المستند</th><th>ملاحظات</th></tr></thead><tbody>
+            {preflightHistory.map(run => <tr key={run.id}>
+              <td>{new Date(run.created_at).toLocaleString("ar-EG")}</td>
+              <td>{new Date(run.issue_time).toLocaleString("ar-EG")}</td>
+              <td><span className="ci-status">{run.result_status === "valid" ? "ناجح فنيًا" : "يحتاج مراجعة"}</span></td>
+              <td>{run.schema_id.slice(0, 8)}</td>
+              <td><code>{run.document_sha256.slice(0, 12)}…</code></td>
+              <td>{run.validation_errors.length}</td>
+            </tr>)}
+          </tbody></table></div>}
       </section>}
     </>}
   </main>;
