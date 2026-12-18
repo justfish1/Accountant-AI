@@ -318,3 +318,11 @@ The payment reversal workflow is still subject to independent accounting review,
 - The note workflow regression test expands from 68 to 79 assertions, covering draft and approved cancellation, audit events, retry, and rejection after posting.
 - Exact head `0f075bdf4b21c554e79026142e5a34cb5cefa0b1` passed Backend push/PR (`50329926824` / `50329955437`), CodeQL push/PR (`50329926706` / `50329955399`), and clean-room Database push/PR (`50329926637` / `50329955391`). Both database runs passed 403 assertions across 22 SQL test files, zero failures; note reversal/cancellation 79/79.
 - PR #86 remains Draft/unmerged. No hosted migration or production data changed.
+
+
+## Inventory adjustment atomic reversal — PR #87
+- Draft PR #87 adds offsetting quantity adjustments for posted inventory movements, with exact inverse receipt/issue lines, independent approval/posting, and audited cancellation of unposted reversal adjustments.
+- Original movements remain in the on-hand ledger as history; the posted offset nets them to zero. Reversing a receipt fails closed if the units have since been consumed and the offset would create negative stock.
+- Scope is the current quantity-only inventory subledger. Inventory costing and general-ledger journal integration are not implemented by this PR.
+- Exact head `49b51f19d0620edb19cfa3c4a872a128c975e331` passed Backend push/PR (`50331291933` / `50331321828`), CodeQL push/PR (`50331291917` / `50331321838`), and clean-room Database push/PR (`50331291767` / `50331321711`). Both database runs passed 437 assertions across 23 SQL files, zero failures; inventory reversal 34/34.
+- PR #87 remains Draft/unmerged. No hosted migration or production data changed.
