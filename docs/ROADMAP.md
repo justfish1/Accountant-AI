@@ -172,3 +172,12 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 
 - PR #71: exact-head database, backend and CodeQL checks all passed on `09120755fef925823c3729c7e81fbef522a8e5c3`. It rejects future-dated bank-ledger matches while allowing prior-period clearing; Issue #65 remains open pending review/integration.
 - PR #73: monthly-only depreciation guard; backend passed on `294ef2795791dd241d8a0378609da4b45def91e4`; clean-room database and CodeQL are pending. It is an interim book policy, not tax depreciation or daily partial-month proration; Issue #63 remains open pending accounting review.
+
+## Accounting safeguards added to review — 2026-12-18
+
+- [x] Add fail-closed trigger preventing generic reversal of journals linked to commercial invoices, payments, credit/debit notes, fixed-asset depreciation runs, and inventory adjustments (PR #68; exact-head database, backend and CodeQL checks passed).
+- [x] Add symmetric payment allocation protection for non-voided credit notes and posted debit notes; serialize payment/note creation through the source invoice row lock (PR #72; exact-head push database, backend and CodeQL checks passed).
+- [x] Add regression coverage for draft/approved/voided credit notes and posted debit notes (41 pgTAP assertions; plan/count verified).
+- [ ] Complete independent review and merge of PR #68 and PR #72 in dependency order.
+- [ ] Implement atomic, audited module-specific reversal workflows before enabling operational reversals.
+- [ ] Finish staging validation before any production deployment.
