@@ -258,6 +258,13 @@ class SetCashBankAccountRequest(BaseModel):
 
 
 
+class SetCashFlowAccountMappingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: UUID
+    activity: Literal["cash", "operating", "investing", "financing", "unclassified"]
+
+
+
 class CreateFixedAssetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     asset_number: str = Field(min_length=1, max_length=80)
@@ -2912,6 +2919,74 @@ def post_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dict =
     return {"inventory_adjustment": rows[0], "stock_updated": True, "journal_created": False, "journal_posted": False}
 
 
+@app.get("/v1/companies/{company_id}/cash-flow-account-mappings", tags=["cash flow"])
+def list_cash_flow_account_mappings(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/cash_flow_account_mappings",
+            params={"select": "id,account_id,activity,updated_at", "company_id": f"eq.{company_id}",
+                    "order": "account_id.asc", "limit": "2000"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cash flow mapping service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve cash flow mappings")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid cash flow mapping response")
+    return {"cash_flow_account_mappings": rows}
+
+
+@app.get("/v1/companies/{company_id}/cash-flow-statement", tags=["cash flow"])
+def list_cash_flow_statement(
+    company_id: str, from_month: date | None = None, to_month: date | None = None,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    if from_month is not None and from_month.day != 1:
+        raise HTTPException(status_code=422, detail="from_month must be the first day of a month")
+    if to_month is not None and to_month.day != 1:
+        raise HTTPException(status_code=422, detail="to_month must be the first day of a month")
+    if from_month is not None and to_month is not None and from_month > to_month:
+        raise HTTPException(status_code=422, detail="from_month cannot follow to_month")
+    settings = get_settings()
+    params = {"select": "month_start,activity,cash_inflows,cash_outflows,net_cash_flow,journal_count",
+              "company_id": f"eq.{company_id}", "order": "month_start.asc,activity.asc", "limit": "3000"}
+    if from_month is not None and to_month is not None:
+        params["and"] = f"(month_start.gte.{from_month.isoformat()},month_start.lte.{to_month.isoformat()})"
+    elif from_month is not None:
+        params["month_start"] = f"gte.{from_month.isoformat()}"
+    elif to_month is not None:
+        params["month_start"] = f"lte.{to_month.isoformat()}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/cash_flow_statement",
+            params=params, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cash flow report service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve cash flow report")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid cash flow report response")
+    return {"cash_flow_statement": rows}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/cash-flow-account-mappings", tags=["cash flow"])
+def set_cash_flow_account_mapping(
+    organization_id: str, company_id: str, payload: SetCashFlowAccountMappingRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    rows = _cash_flow_rpc(user, {
+        "p_organization_id": organization_id, "p_company_id": company_id,
+        "p_account_id": str(payload.account_id), "p_activity": payload.activity,
+    })
+    return {"cash_flow_account_mapping": rows[0]}
+
+
+
 @app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
 def list_fixed_assets(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
@@ -2948,6 +3023,31 @@ def list_fixed_asset_depreciation_runs(company_id: str, user: dict = Depends(get
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid depreciation run response")
     return {"fixed_asset_depreciation_runs": rows}
+
+
+def _cash_flow_rpc(user: dict, payload: dict[str, Any]) -> list[dict[str, Any]]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/set_cash_flow_account_mapping",
+            json=payload, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cash flow mapping service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Cash flow mapping permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Cash flow mapping request was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to save cash flow mapping")
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid cash flow mapping response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Cash flow mapping could not be confirmed")
+    return rows
+
 
 
 def _fixed_asset_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
