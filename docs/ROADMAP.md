@@ -162,3 +162,5 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 - [ ] Resolve [Issue #65](https://github.com/justfish1/Accountant-AI/issues/65): reject bank-reconciliation matches whose posted journal date is outside the statement period.
 - [ ] Validate [PR #66](https://github.com/justfish1/Accountant-AI/pull/66) on its exact current head with Edge Function and isolated source-document E2E workflows; do not merge until both pass.
 - [ ] Re-run exact-head checks after all accounting fixes; passing parent-refresh checks alone is not release acceptance.
+
+- [ ] Resolve [Issue #67](https://github.com/justfish1/Accountant-AI/issues/67): coordinate generic journal reversals with linked invoices, payments, credit/debit notes, inventory and depreciation subledgers.
