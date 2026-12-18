@@ -41,7 +41,7 @@ select set_config('test.invoice_id', (select invoice_id::text from public.create
 )), true);
 
 select throws_ok(
- $$$select * from public.create_commercial_payment(
+ $$select * from public.create_commercial_payment(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-0','2026-06-02','EGP',40,
  '30000000-0000-4000-8000-000000000045',
@@ -89,7 +89,7 @@ select is((select reserved_amount from public.commercial_invoice_balances
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
 select throws_ok(
- $$$select * from public.approve_commercial_payment('20000000-0000-4000-8000-000000000041',
+ $$select * from public.approve_commercial_payment('20000000-0000-4000-8000-000000000041',
  (select id from public.commercial_payments where payment_number='RCT-1'))$$,
  '42501','Payment creator cannot approve their own payment','payment creator cannot self-approve');
 
@@ -116,16 +116,6 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='RCT-1'))),
  'posted','receipt journal posted through existing journal workflow');
-select throws_ok(
- $$select * from public.create_journal_reversal(
- '20000000-0000-4000-8000-000000000041',
- (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
- '25000000-0000-4000-8000-000000000041','2026-06-03','Attempt generic receipt reversal'
- )$$,
- '55000',
- 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
- 'generic reversal is blocked for a commercial payment journal'
-);
 
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=(select id from public.commercial_invoices where document_number='INV-PAY-1')),
@@ -138,7 +128,7 @@ select is((select overdue_over_90 from public.commercial_invoice_aging
  60::numeric,'aging report places overdue invoice in over-90-day bucket');
 
 select throws_ok(
- $$$select * from public.create_commercial_payment(
+ $$select * from public.create_commercial_payment(
  '10000000-0000-4000-8000-000000000041','20000000-0000-4000-8000-000000000041',
  '40000000-0000-4000-8000-000000000041','customer_receipt','RCT-OVER','2026-06-03','EGP',61,
  '30000000-0000-4000-8000-000000000044',
@@ -156,7 +146,7 @@ select is((select status from public.create_commercial_payment(
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
 select throws_ok(
- $$$select * from public.approve_commercial_payment('20000000-0000-4000-8000-000000000041',
+ $$select * from public.approve_commercial_payment('20000000-0000-4000-8000-000000000041',
  (select id from public.commercial_payments where payment_number='RCT-UNALLOC'))$$,
  '22023','Payment must be fully allocated before approval','unapplied payment cannot be approved');
 
@@ -175,6 +165,20 @@ select is((select count(*)::integer from public.commercial_payments),0,
 select ok(not has_table_privilege('authenticated','public.commercial_payments','INSERT')
   and not has_table_privilege('authenticated','public.commercial_payment_allocations','INSERT'),
  'authenticated clients cannot directly insert payment or allocation rows');
+
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000043',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000043","role":"authenticated"}',true);
+select throws_ok(
+ $select * from public.create_journal_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041','2026-06-03','Attempt generic receipt reversal'
+ )$,
+ '55000',
+ 'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
+ 'generic reversal is blocked for a commercial payment journal'
+);
 
 select * from finish();
 reset role;
