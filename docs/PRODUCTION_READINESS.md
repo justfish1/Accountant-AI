@@ -38,6 +38,23 @@ The repository and stacked development branches contain the following foundation
 - PR #49's exact tested application head `c384b6d325c4024c20fb4ade7f691b003abb57be` passed frontend (`50298133883`), backend/tests/container (`50298134030`), CodeQL for Python and JavaScript/TypeScript (`50298134077`), and clean-room migration/database checks (`50298134010`). The clean-room workflow applied all migrations and passed 199 pgTAP assertions across 17 SQL test files, including 58 commercial-payment settlement assertions. The current head `4dcbabbd53568523076df73babb06c194be30d10` also removes duplicate database workflow path filters and has passed exact-head frontend (`50298738115`), backend (`50298738085`), CodeQL (`50298738139`), and clean-room database (`50298738094`) checks. All migrations applied and all 199 pgTAP assertions across 17 SQL test files passed. PR #49 remains draft/open and unmerged.
 - PRs #47–#49 are stacked in dependency order (#47 → #48 → #49), draft/open/unmerged. Review and merge order must respect their base-branch dependencies. No CI result should be attributed to a different commit SHA.
 
+## Latest stacked delivery update — 2026-12-18
+
+The following parent-refresh PRs were created to reconcile dependent feature branches without merging or rewriting the original feature history. All remain draft/open/unmerged. Exact-head GitHub Actions runs for each listed head completed successfully for backend, frontend, CodeQL, and clean-room database migration checks:
+
+- PR #53 `697052a358c2bc66d21850fee703c289ab64be1d`: AR/AP settlement refresh, based on the latest invoice-editing parent.
+- PR #54 `2da94936194b4e869e61a9d4badd7a039d1d81a6`: credit/debit note refresh, based on #53.
+- PR #55 `e40b31a449f4a83154c6d448829e8af0d5ad8e13`: bank-reconciliation refresh, based on #54.
+- PR #56 `bb30928c736660b5fa736e8c49f04fb3cb4e5ee6`: inventory foundation refresh, based on #55.
+- PR #57 `d12c03b0a2f51234072cadcd358351252e09ac9b`: inventory costing/GL refresh, based on #56.
+- PR #58 `d5e2e4bad11ccb7a9c01eee3d48f1bebb3d5bca7`: budgeting refresh, based on #57.
+- PR #59 `4b59342b88a95be5cbced17edd6ca7de3e8b4253`: fixed-asset foundation refresh, based on #56.
+- PR #60 `381d7bbf5bed81054c9c539242effac404eabf23`: fixed-asset depreciation/GL refresh, based on #59.
+
+The dependency graph is #53 → #54 → #55 → #56 → (#57 → #58) and (#59 → #60). These are parallel dependent stacks after #56; do not merge #58 as a prerequisite for #59 or #60. GitHub currently reports each of #53–#60 as mergeable, but passing CI and mergeability do not constitute code review, accounting approval, or release authorization. Preserve the dependency order during any later review/merge.
+
+PR #46 (this document refresh) is based on the supplier-payment lifecycle test branch; its current exact head passed the frontend workflow. The current PR #49 head `4dcbabbd53568523076df73babb06c194be30d10` passed frontend, backend, CodeQL, and clean-room database workflows; the clean-room run applied all migrations and passed 199 pgTAP assertions across 17 SQL test files.
+
 ## Required before a controlled pilot
 
 1. **Finish CI on exact heads:** rerun backend, frontend, CodeQL, Edge Function, clean-room database and source-document E2E workflows on the final stacked PR heads. Resolve failures rather than suppressing tests.
