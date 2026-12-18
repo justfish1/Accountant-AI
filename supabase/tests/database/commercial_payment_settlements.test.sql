@@ -117,11 +117,11 @@ select is((select status from public.post_journal_entry(
  '20000000-0000-4000-8000-000000000041',(select journal_entry_id from public.commercial_payments where payment_number='RCT-1'))),
  'posted','receipt journal posted through existing journal workflow');
 select throws_ok(
- $select * from public.create_journal_reversal(
+ $$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000041',
  (select journal_entry_id from public.commercial_payments where payment_number='RCT-1'),
  '25000000-0000-4000-8000-000000000041','2026-06-03','Attempt generic receipt reversal'
- )$,
+ )$$,
  '55000',
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
  'generic reversal is blocked for a commercial payment journal'
