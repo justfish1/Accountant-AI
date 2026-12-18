@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from math import isfinite
 from typing import Any, Literal
@@ -258,11 +258,76 @@ class SetCashBankAccountRequest(BaseModel):
 
 
 
+class FinancialBudgetLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: UUID
+    month_start: date
+    budget_amount: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+
+
+class CreateFinancialBudgetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=160)
+    starts_on: date
+    ends_on: date
+    lines: list[FinancialBudgetLineInput] = Field(min_length=1, max_length=1200)
+
+    @model_validator(mode="after")
+    def validate_budget_period_and_lines(self):
+        if self.starts_on > self.ends_on or self.starts_on.day != 1:
+            raise ValueError("Budget must start on the first day of a month")
+        next_month = self.ends_on.replace(day=28) + timedelta(days=4)
+        month_end = next_month.replace(day=1) - timedelta(days=1)
+        if self.ends_on != month_end:
+            raise ValueError("Budget must end on the last day of a month")
+        months = (self.ends_on.year - self.starts_on.year) * 12 + self.ends_on.month - self.starts_on.month + 1
+        if months < 1 or months > 12:
+            raise ValueError("Budget period must cover one to twelve months")
+        seen: set[tuple[UUID, date]] = set()
+        for line in self.lines:
+            if line.month_start.day != 1 or not self.starts_on <= line.month_start <= self.ends_on:
+                raise ValueError("Each budget line must reference a month inside the budget period")
+            key = (line.account_id, line.month_start)
+            if key in seen:
+                raise ValueError("An account may appear only once per month in a budget")
+            seen.add(key)
+        return self
+
+
+class CreateFixedAssetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    asset_number: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    acquisition_date: date
+    in_service_date: date
+    acquisition_cost: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    salvage_value: Decimal = Field(ge=0, max_digits=20, decimal_places=4)
+    useful_life_months: int = Field(ge=1, le=600)
+
+    @model_validator(mode="after")
+    def validate_asset_values(self):
+        if self.in_service_date < self.acquisition_date:
+            raise ValueError("In-service date cannot precede acquisition date")
+        if self.salvage_value > self.acquisition_cost:
+            raise ValueError("Salvage value cannot exceed acquisition cost")
+        return self
+
+
+class CreateFixedAssetDepreciationRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    period_id: UUID
+    run_number: str = Field(min_length=1, max_length=80)
+    depreciation_date: date
+
+
 class CreateInventoryItemRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     sku: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=200)
     unit_of_measure: str = Field(min_length=1, max_length=24)
+    inventory_asset_account_id: UUID
+    cogs_account_id: UUID
+    receipt_clearing_account_id: UUID
 
 
 class CreateInventoryWarehouseRequest(BaseModel):
@@ -276,6 +341,15 @@ class InventoryAdjustmentLineInput(BaseModel):
     item_id: UUID
     movement_type: Literal["receipt", "issue"]
     quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    unit_cost: Decimal | None = Field(default=None, gt=0, max_digits=20, decimal_places=4)
+
+    @model_validator(mode="after")
+    def validate_cost(self):
+        if self.movement_type == "receipt" and self.unit_cost is None:
+            raise ValueError("Receipt lines require a unit cost")
+        if self.movement_type == "issue" and self.unit_cost is not None:
+            raise ValueError("Issue lines use the moving average cost")
+        return self
 
 
 class CreateInventoryAdjustmentRequest(BaseModel):
@@ -2749,13 +2823,74 @@ def list_invoice_extractions(
     }
 
 
+@app.get("/v1/companies/{company_id}/budgets", tags=["budgets"])
+def list_financial_budgets(company_id: str, limit: int = Query(default=100, ge=1, le=300), user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/financial_budgets",
+            params={"select": "id,name,starts_on,ends_on,status,created_by,approved_by,approved_at,created_at",
+                    "company_id": f"eq.{company_id}", "order": "starts_on.desc,created_at.desc", "limit": str(limit)},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Budget service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve budgets")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid budget response")
+    return {"budgets": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/budget-vs-actual", tags=["budgets"])
+def list_budget_vs_actual(company_id: str, budget_id: UUID | None = None, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    params = {"select": "budget_id,budget_name,budget_status,account_id,account_code,account_name,account_type,month_start,budget_amount,actual_amount,variance_amount",
+              "company_id": f"eq.{company_id}", "order": "month_start.asc,account_code.asc", "limit": "5000"}
+    if budget_id is not None:
+        params["budget_id"] = f"eq.{budget_id}"
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/budget_vs_actual",
+            params=params, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Budget report service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve budget report")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid budget report response")
+    return {"budget_vs_actual": rows}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/budgets", tags=["budgets"], status_code=201)
+def create_financial_budget(organization_id: str, company_id: str, payload: CreateFinancialBudgetRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    lines = [{"account_id": str(line.account_id), "month_start": line.month_start.isoformat(),
+              "budget_amount": str(line.budget_amount)} for line in payload.lines]
+    rows = _financial_budget_rpc(user, "create_financial_budget", {
+        "p_organization_id": organization_id, "p_company_id": company_id, "p_name": payload.name.strip(),
+        "p_starts_on": payload.starts_on.isoformat(), "p_ends_on": payload.ends_on.isoformat(), "p_lines": lines,
+    }, "Unable to create financial budget")
+    return {"budget": rows[0], "draft_only": True}
+
+
+@app.post("/v1/companies/{company_id}/budgets/{budget_id}/approve", tags=["budgets"])
+def approve_financial_budget(company_id: str, budget_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _financial_budget_rpc(user, "approve_financial_budget", {
+        "p_company_id": company_id, "p_budget_id": str(budget_id),
+    }, "Unable to approve financial budget")
+    return {"budget": rows[0]}
+
+
 @app.get("/v1/companies/{company_id}/inventory-items", tags=["inventory"])
 def list_inventory_items(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_items",
-            params={"select": "id,sku,name,unit_of_measure,is_active,created_at", "company_id": f"eq.{company_id}", "order": "sku.asc", "limit": "500"},
+            params={"select": "id,sku,name,unit_of_measure,is_active,inventory_asset_account_id,cogs_account_id,receipt_clearing_account_id,created_at", "company_id": f"eq.{company_id}", "order": "sku.asc", "limit": "500"},
             headers=_supabase_headers(user), timeout=10.0,
         )
     except httpx.RequestError as exc:
@@ -2793,7 +2928,7 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     try:
         response = httpx.get(
             f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_adjustments",
-            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,created_at,approved_at,posted_at,inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
+            params={"select": "id,warehouse_id,adjustment_number,adjustment_date,reason,status,journal_entry_id,created_at,approved_at,posted_at,journal_entries(status),inventory_adjustment_lines(id,item_id,line_number,movement_type,quantity,unit_cost)", "company_id": f"eq.{company_id}", "order": "adjustment_date.desc,created_at.desc", "limit": str(limit)},
             headers=_supabase_headers(user), timeout=10.0,
         )
     except httpx.RequestError as exc:
@@ -2804,6 +2939,25 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid inventory adjustment response")
     return {"inventory_adjustments": rows, "limit": limit}
+
+
+@app.get("/v1/companies/{company_id}/inventory-valuation", tags=["inventory"])
+def list_inventory_valuation(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/inventory_valuation",
+            params={"select": "organization_id,company_id,warehouse_id,item_id,quantity_on_hand,inventory_value,weighted_average_unit_cost", "company_id": f"eq.{company_id}", "order": "warehouse_id.asc,item_id.asc", "limit": "2000"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Inventory valuation service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve inventory valuation")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid inventory valuation response")
+    return {"inventory_valuation": rows}
 
 
 @app.get("/v1/companies/{company_id}/inventory-on-hand", tags=["inventory"])
@@ -2823,6 +2977,30 @@ def list_inventory_on_hand(company_id: str, user: dict = Depends(get_current_use
     if not isinstance(rows, list):
         raise HTTPException(status_code=502, detail="Invalid inventory balance response")
     return {"inventory_on_hand": rows}
+
+
+def _financial_budget_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Budget service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Budget permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Budget request was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail=failure_detail)
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid budget service response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Budget operation could not be confirmed")
+    return rows
 
 
 def _inventory_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
@@ -2851,7 +3029,7 @@ def _inventory_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_d
 
 @app.post("/v1/organizations/{organization_id}/companies/{company_id}/inventory-items", tags=["inventory"], status_code=201)
 def create_inventory_item(organization_id: str, company_id: str, payload: CreateInventoryItemRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
-    rows = _inventory_rpc(user, "create_inventory_item", {"p_organization_id": organization_id, "p_company_id": company_id, "p_sku": payload.sku.strip(), "p_name": payload.name.strip(), "p_unit_of_measure": payload.unit_of_measure.strip()}, "Unable to create inventory item")
+    rows = _inventory_rpc(user, "create_inventory_item", {"p_organization_id": organization_id, "p_company_id": company_id, "p_sku": payload.sku.strip(), "p_name": payload.name.strip(), "p_unit_of_measure": payload.unit_of_measure.strip(), "p_inventory_asset_account_id": str(payload.inventory_asset_account_id), "p_cogs_account_id": str(payload.cogs_account_id), "p_receipt_clearing_account_id": str(payload.receipt_clearing_account_id)}, "Unable to create inventory item")
     return {"inventory_item": rows[0]}
 
 
@@ -2863,13 +3041,19 @@ def create_inventory_warehouse(organization_id: str, company_id: str, payload: C
 
 @app.post("/v1/organizations/{organization_id}/companies/{company_id}/inventory-adjustments", tags=["inventory"], status_code=201)
 def create_inventory_adjustment(organization_id: str, company_id: str, payload: CreateInventoryAdjustmentRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
-    lines = [{"item_id": str(line.item_id), "movement_type": line.movement_type, "quantity": str(line.quantity)} for line in payload.lines]
+    lines = [{"item_id": str(line.item_id), "movement_type": line.movement_type, "quantity": str(line.quantity), "unit_cost": str(line.unit_cost) if line.unit_cost is not None else None} for line in payload.lines]
     rows = _inventory_rpc(user, "create_inventory_adjustment", {
         "p_organization_id": organization_id, "p_company_id": company_id, "p_warehouse_id": str(payload.warehouse_id),
         "p_adjustment_number": payload.adjustment_number.strip(), "p_adjustment_date": payload.adjustment_date.isoformat(),
         "p_reason": payload.reason.strip(), "p_lines": lines,
     }, "Unable to create inventory adjustment")
     return {"inventory_adjustment": rows[0], "draft_only": True, "stock_updated": False}
+
+
+@app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/journal", tags=["inventory"])
+def create_inventory_adjustment_journal(company_id: str, adjustment_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _inventory_rpc(user, "create_inventory_adjustment_journal", {"p_company_id": company_id, "p_adjustment_id": str(adjustment_id)}, "Unable to create inventory journal")
+    return {"inventory_adjustment_journal": rows[0], "journal_created": True, "journal_posted": False, "stock_updated": False}
 
 
 @app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/approve", tags=["inventory"])
@@ -2881,4 +3065,104 @@ def approve_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dic
 @app.post("/v1/companies/{company_id}/inventory-adjustments/{adjustment_id}/post", tags=["inventory"])
 def post_inventory_adjustment(company_id: str, adjustment_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     rows = _inventory_rpc(user, "post_inventory_adjustment", {"p_company_id": company_id, "p_adjustment_id": str(adjustment_id)}, "Unable to post inventory adjustment")
-    return {"inventory_adjustment": rows[0], "stock_updated": True, "journal_created": False, "journal_posted": False}
+    return {"inventory_adjustment": rows[0], "stock_updated": True, "journal_required": True, "journal_posted": True}
+
+
+@app.get("/v1/companies/{company_id}/fixed-assets", tags=["fixed assets"])
+def list_fixed_assets(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/fixed_assets",
+            params={"select": "id,asset_number,name,acquisition_date,in_service_date,acquisition_cost,salvage_value,useful_life_months,depreciation_method,accumulated_depreciation,status,approved_at", "company_id": f"eq.{company_id}", "order": "asset_number.asc", "limit": "500"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Fixed asset service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve fixed assets")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid fixed asset response")
+    return {"fixed_assets": rows}
+
+
+@app.get("/v1/companies/{company_id}/fixed-asset-depreciation-runs", tags=["fixed assets"])
+def list_fixed_asset_depreciation_runs(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/fixed_asset_depreciation_runs",
+            params={"select": "id,period_id,run_number,depreciation_date,status,created_at,approved_at,posted_at,fixed_asset_depreciation_run_lines(id,asset_id,line_number,opening_accumulated_depreciation,depreciation_amount,closing_accumulated_depreciation)", "company_id": f"eq.{company_id}", "order": "depreciation_date.desc,created_at.desc", "limit": "100"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Depreciation run service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve depreciation runs")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid depreciation run response")
+    return {"fixed_asset_depreciation_runs": rows}
+
+
+def _fixed_asset_rpc(user: dict, rpc_name: str, payload: dict[str, Any], failure_detail: str) -> list[dict[str, Any]]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Fixed asset service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Fixed asset permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Fixed asset request was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail=failure_detail)
+    try:
+        rows = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid fixed asset service response") from exc
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Fixed asset operation could not be confirmed")
+    return rows
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/fixed-assets", tags=["fixed assets"], status_code=201)
+def create_fixed_asset(organization_id: str, company_id: str, payload: CreateFixedAssetRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "create_fixed_asset", {
+        "p_organization_id": organization_id, "p_company_id": company_id, "p_asset_number": payload.asset_number.strip(),
+        "p_name": payload.name.strip(), "p_acquisition_date": payload.acquisition_date.isoformat(),
+        "p_in_service_date": payload.in_service_date.isoformat(), "p_acquisition_cost": str(payload.acquisition_cost),
+        "p_salvage_value": str(payload.salvage_value), "p_useful_life_months": payload.useful_life_months,
+    }, "Unable to create fixed asset")
+    return {"fixed_asset": rows[0], "draft_only": True, "journal_created": False}
+
+
+@app.post("/v1/companies/{company_id}/fixed-assets/{asset_id}/approve", tags=["fixed assets"])
+def approve_fixed_asset(company_id: str, asset_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "approve_fixed_asset", {"p_company_id": company_id, "p_asset_id": str(asset_id)}, "Unable to approve fixed asset")
+    return {"fixed_asset": rows[0]}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/fixed-asset-depreciation-runs", tags=["fixed assets"], status_code=201)
+def create_fixed_asset_depreciation_run(organization_id: str, company_id: str, payload: CreateFixedAssetDepreciationRunRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "create_fixed_asset_depreciation_run", {
+        "p_organization_id": organization_id, "p_company_id": company_id, "p_period_id": str(payload.period_id),
+        "p_run_number": payload.run_number.strip(), "p_depreciation_date": payload.depreciation_date.isoformat(),
+    }, "Unable to create depreciation run")
+    return {"depreciation_run": rows[0], "draft_only": True, "asset_balances_updated": False, "journal_created": False}
+
+
+@app.post("/v1/companies/{company_id}/fixed-asset-depreciation-runs/{run_id}/approve", tags=["fixed assets"])
+def approve_fixed_asset_depreciation_run(company_id: str, run_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "approve_fixed_asset_depreciation_run", {"p_company_id": company_id, "p_run_id": str(run_id)}, "Unable to approve depreciation run")
+    return {"depreciation_run": rows[0], "asset_balances_updated": False}
+
+
+@app.post("/v1/companies/{company_id}/fixed-asset-depreciation-runs/{run_id}/post", tags=["fixed assets"])
+def post_fixed_asset_depreciation_run(company_id: str, run_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _fixed_asset_rpc(user, "post_fixed_asset_depreciation_run", {"p_company_id": company_id, "p_run_id": str(run_id)}, "Unable to post depreciation run")
+    return {"depreciation_run": rows[0], "asset_balances_updated": True, "journal_created": False, "journal_posted": False}
