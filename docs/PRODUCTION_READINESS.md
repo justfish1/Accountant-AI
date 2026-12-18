@@ -32,7 +32,7 @@ The repository and stacked development branches contain the following foundation
 - PR #45's earlier clean-room runs exposed a test-fixture identity issue, SQL dollar-quote syntax error, and an incorrect pgTAP plan. These were corrected; the exact latest head passed the full clean-room migration and database assertion workflow (`50062771541`).
 - PR #47's exact current head `b0a796926bdd97374538e16a3d3e4e01131430c9` passed frontend, Edge Function, and backend workflows (`50075586929`, `50075586884`, `50075574508`).
 - PR #48's exact head `5ce36586096151fade308fc4a230d727247ffdb1` passed frontend and backend workflows (`50079417272`, `50079417278`).
-- PR #49's exact head `74b45a25cded8ddcba38d00af1034c3405b9c4a3` passed the clean-room database workflow (`50297064950`), frontend (`50297065134`), and backend (`50297065035`). The newer head `c384b6d325c4024c20fb4ade7f691b003abb57be` has 58 database assertions and adds CodeQL coverage; its exact-head workflows must complete before treating those additions as verified.
+- PR #49's exact current head `c384b6d325c4024c20fb4ade7f691b003abb57be` passed frontend (`50298133883`), backend/tests/container (`50298134030`), CodeQL for Python and JavaScript/TypeScript (`50298134077`), and clean-room migration/database checks (`50298134010`). The clean-room workflow applied all migrations and passed 199 pgTAP assertions across 17 SQL test files, including 58 commercial-payment settlement assertions. This is CI evidence only; PR #49 remains draft/open and unmerged.
 - PRs #47–#49 are stacked in dependency order (#47 → #48 → #49), draft/open/unmerged. Review and merge order must respect their base-branch dependencies. No CI result should be attributed to a different commit SHA.
 
 ## Required before a controlled pilot
