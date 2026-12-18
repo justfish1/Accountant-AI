@@ -40,6 +40,7 @@ Add the local and production frontend callback URLs to the Supabase Auth redirec
 
 - Customer/supplier master data and Arabic RTL sales-invoice/purchase-bill draft workspace, including draft editing, voiding, independent approval, and linked journal-draft generation.
 - Customer receipts and supplier payments workspace with explicit cash/bank account classification, invoice allocation, draft/approval/journal-draft lifecycle, posted-only balances, and aging buckets.
+- Draft PR #49 adds a reversed-journal state to the payment register; allocations are released only after the linked reversal journal is posted. The current UI displays the payment journal as "قيد منشأ" until a separate journal-status indicator is available, and labels a posted reversal explicitly. This change remains under review and is not released.
 - Credit/debit note workflows are under development in a stacked draft pull request and are not yet part of the released frontend.
 
 The listed screens are connected to the development API, but this remains a development foundation: full browser/API end-to-end validation, malware scanning, OCR, production security review, statutory sign-off, and complete jurisdiction-specific accounting modules have not been completed. Do not use real customer books or production tax filings yet.
