@@ -102,7 +102,7 @@ Static review of the refreshed accounting stack found three material integrity g
 - **Issue #64 — payment/credit-note ordering:** payment allocation validation does not subtract existing non-voided credit notes, although credit-note creation checks existing payment allocations. The invariant is order-dependent and can permit payment allocations plus credit notes to exceed the source invoice.
 - **Issue #65 — bank reconciliation date integrity:** a statement line can be matched to a posted bank-account journal line from outside the statement date range when the signed amounts match.
 
-Treat all three as release blockers for the affected modules. Passing migration and API tests does not close these accounting correctness gaps. Add regression tests for both transaction orderings and boundary dates before merge.
+Treat all four as release blockers for the affected modules. Passing migration and API tests does not close these accounting correctness gaps. Add regression tests for both transaction orderings and boundary dates before merge.
 
 ## Bounded invoice extraction refresh — 2026-12-18
 
@@ -111,3 +111,5 @@ Treat all three as release blockers for the affected modules. Passing migration 
 - The refreshed work consolidates bounded JSON reading for both incoming extraction requests and OCR provider responses, caps incoming request bodies at 16 KiB, cancels oversized streams, and preserves the 15 MiB source-file ceiling, digest verification, storage timeout, and review-only extraction boundary.
 - Exact-head Edge Function and isolated source-document E2E workflows have started; record them as pending until their final conclusions are available.
 - PRs #61 and #62 were closed as superseded by newer refreshed drafts; their code branches were retained. No merge or deployment occurred.
+
+- **Issue #67 — linked-document reversals:** the generic journal reversal flow leaves the original journal marked posted, while several subledger modules continue to treat that original status as sufficient. A posted reversal can therefore leave inventory, depreciation, AR/AP and related document balances inconsistent with the GL. Require coordinated module reversals or block generic reversals for linked journals.
