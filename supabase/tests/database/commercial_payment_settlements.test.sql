@@ -1,5 +1,5 @@
 begin;
-select plan(57);
+select plan(62);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -292,6 +292,34 @@ select set_config('test.payment_settled_before_reversal',
 select set_config('test.payment_available_before_reversal',
  (select available_to_allocate::text from public.commercial_invoice_balances
   where invoice_id=current_setting('test.invoice_id')::uuid),true);
+
+
+select set_config('test.cancelled_payment_reversal_id',r.reversal_journal_entry_id::text,true)
+from public.create_commercial_payment_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041',
+ '2026-06-03',
+ 'Draft payment reversal to cancel before retry'
+) r;
+select is((select status from public.cancel_commercial_payment_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.commercial_payments where payment_number='RCT-1')
+)), 'cancelled','unposted commercial payment reversal draft can be cancelled');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_payment_reversal_id')::uuid),
+ 0,'cancelled payment reversal journal is deleted');
+select is((select status from public.commercial_payments where payment_number='RCT-1'),
+ 'journal_draft_created','cancelling a draft leaves the original payment posted');
+select is((select settled_amount from public.commercial_invoice_balances
+ where invoice_id=current_setting('test.invoice_id')::uuid),
+ current_setting('test.payment_settled_before_reversal')::numeric,
+ 'cancelling a payment reversal draft leaves invoice settlement unchanged');
+select is((select count(*)::integer from public.audit_events
+ where entity_type='commercial_payment'
+  and entity_id=(select id from public.commercial_payments where payment_number='RCT-1')
+  and event_type='commercial_payment.reversal_draft_cancelled'),
+ 1,'payment reversal draft cancellation writes one audit event');
 
 select
  set_config('test.payment_reversal_journal',r.reversal_journal_entry_id::text,true),
