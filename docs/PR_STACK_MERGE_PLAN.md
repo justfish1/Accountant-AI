@@ -47,7 +47,7 @@ ETA submission/signing is not implemented. Preflight and schema validation are n
 ## Supplier-payment tests and commercial exports
 
 - #45: supplier-payment lifecycle tests (base: #25 branch). The exact-head clean-room database workflow passed.
-- #46: production-readiness and roadmap documentation (base: #45 branch). The latest documentation head `8a32db0c1b0d185dfa5be0e22f067ddda736342f` passed frontend dependency audit, type-check, and production build (`50301296414`).
+- #46: production-readiness and roadmap documentation (base: #45 branch). Frontend dependency audit, type-check, and production build passed on documentation head `8a32db0c1b0d185dfa5be0e22f067ddda736342f` (`50301296414`); later changes in this documentation branch are Markdown-only and do not alter application code.
 - #47: spreadsheet-safe commercial CSV exports (base: #45 branch); frontend, Edge Function, and backend checks passed.
 - #48: explicit API configuration for commercial workspaces (base: #47 branch); frontend and backend checks passed.
 - #49: posted payment-reversal settlement lifecycle (base: #48 branch); exact-head frontend, backend, CodeQL, and clean-room database checks passed, including all 199 pgTAP assertions across 17 SQL test files.
