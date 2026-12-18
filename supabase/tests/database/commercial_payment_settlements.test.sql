@@ -1,5 +1,5 @@
 begin;
-select plan(52);
+select plan(54);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -142,6 +142,11 @@ select is((select status from public.post_journal_entry(
 
 select ok((select journal_reversed from public.commercial_payments where payment_number='RCT-1'),
  'payment is marked reversed only after its reversal journal posts');
+select is((select count(*)::integer from public.audit_events
+ where event_type='commercial_payment.journal_reversed'
+   and entity_id=(select id from public.commercial_payments where payment_number='RCT-1')
+   and details->>'reversal_journal_entry_id'=current_setting('test.payment_reversal_id')),1,
+ 'customer payment journal reversal is recorded in the audit trail');
 
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.invoice_id')::uuid),
@@ -318,6 +323,11 @@ select is((select status from public.post_journal_entry(
 
 select ok((select journal_reversed from public.commercial_payments where payment_number='SPY-1'),
  'supplier payment is marked reversed only after reversal journal posts');
+select is((select count(*)::integer from public.audit_events
+ where event_type='commercial_payment.journal_reversed'
+   and entity_id=(select id from public.commercial_payments where payment_number='SPY-1')
+   and details->>'reversal_journal_entry_id'=current_setting('test.supplier_payment_reversal_id')),1,
+ 'supplier payment journal reversal is recorded in the audit trail');
 
 select is((select outstanding_amount from public.commercial_invoice_balances
  where invoice_id=current_setting('test.purchase_invoice_id')::uuid),100::numeric,
