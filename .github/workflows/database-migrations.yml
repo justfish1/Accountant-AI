@@ -2,7 +2,7 @@ name: Database migration checks
 
 on:
   push:
-    branches: [main, fix/bank-reconciliation-parent-refresh-v2, fix/inventory-foundation-parent-refresh, fix/fixed-assets-foundation-parent-refresh, fix/fixed-asset-depreciation-gl-parent-refresh]
+    branches: [main, "fix/**", fix/bank-reconciliation-parent-refresh-v2, fix/inventory-foundation-parent-refresh, fix/fixed-assets-foundation-parent-refresh, fix/fixed-asset-depreciation-gl-parent-refresh]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
