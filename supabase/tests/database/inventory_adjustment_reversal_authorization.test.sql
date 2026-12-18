@@ -78,7 +78,7 @@ select is((select status from public.inventory_adjustments
 select set_config('test.reversal_id',r.reversal_adjustment_id::text,true)
 from public.create_inventory_adjustment_reversal(
  '20000000-0000-4000-8000-000000000091',current_setting('test.receipt_id')::uuid,
- 'AUTH-REC-REV-1','2026-06-02','Authorized reversal draft');
+ 'AUTH-REC-REV-1','2026-06-02','Authorized reversal draft') r;
 select is((select status from public.inventory_adjustments
  where id=current_setting('test.reversal_id')::uuid),'draft',
  'authorized reversal request creates a draft adjustment');
