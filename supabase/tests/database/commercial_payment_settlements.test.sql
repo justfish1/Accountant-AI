@@ -1,5 +1,5 @@
 begin;
-select plan(65);
+select plan(66);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -345,6 +345,15 @@ select is((select journal_status from public.list_commercial_payment_reversal_re
  '20000000-0000-4000-8000-000000000041'
 ) where payment_id=(select id from public.commercial_payments where payment_number='RCT-1')),
  'draft','pending reversal status exposes journal lifecycle only');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000044',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000044","role":"authenticated"}',true);
+select throws_ok(
+ $select * from public.list_commercial_payment_reversal_requests('20000000-0000-4000-8000-000000000041')$,
+ '42501','Accounting access required',
+ 'non-member cannot read pending payment reversal requests'
+);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
 select is((select status from public.journal_entries
  where id=current_setting('test.payment_reversal_journal')::uuid),
  'draft','payment reversal creates a draft journal for independent approval');
