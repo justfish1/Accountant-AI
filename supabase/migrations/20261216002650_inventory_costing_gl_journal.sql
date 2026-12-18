@@ -192,7 +192,7 @@ begin
  perform 1 from public.companies c where c.id=p_company_id and c.organization_id=v_org for update;
  if exists(select 1 from public.inventory_adjustments a
    join public.journal_entries je on je.id=a.journal_entry_id and je.company_id=a.company_id
-   where a.company_id=p_company_id and a.status<>'posted' and a.id<>p_adjustment_id) then
+   where a.company_id=p_company_id and a.status not in ('posted','reversed') and a.id<>p_adjustment_id) then
   raise exception using errcode='55000',message='Post the existing costed inventory adjustment before costing another adjustment';
  end if;
  select ap.id into v_period from public.accounting_periods ap
@@ -276,7 +276,7 @@ begin
  perform 1 from public.companies c where c.id=p_company_id and c.organization_id=v_org for update;
  select je.status into v_journal_status from public.journal_entries je where je.id=v_journal and je.company_id=p_company_id;
  if v_journal_status<>'posted' then raise exception using errcode='22023',message='Linked inventory journal must be posted before stock posting'; end if;
- if exists(select 1 from public.inventory_adjustments a where a.company_id=p_company_id and a.status<>'posted'
+ if exists(select 1 from public.inventory_adjustments a where a.company_id=p_company_id and a.status not in ('posted','reversed')
    and a.journal_entry_id is not null and a.id<>p_adjustment_id) then
   raise exception using errcode='55000',message='Resolve the other costed inventory adjustment before posting stock';
  end if;
