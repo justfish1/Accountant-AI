@@ -277,3 +277,135 @@ $function$;
 
 revoke all on function private.create_inventory_adjustment_journal(uuid,uuid) from public,anon,authenticated;
 grant execute on function private.create_inventory_adjustment_journal(uuid,uuid) to authenticated;
+
+
+-- Cancelling an unposted inventory reversal must also remove its linked
+-- reversal journal draft and copied cost allocations. A posted journal is
+-- never cancellable through this workflow.
+create or replace function private.cancel_inventory_adjustment_reversal(
+  p_company_id uuid,
+  p_adjustment_id uuid
+)
+returns table(adjustment_id uuid,status text,cancelled_reversal_adjustment_id uuid)
+language plpgsql
+security definer
+set search_path=''
+as $function$
+declare
+  v_actor uuid:=auth.uid();
+  v_request record;
+  v_reversal_status text;
+  v_journal_status text;
+  v_original record;
+begin
+  if v_actor is null then
+    raise exception using errcode='42501',message='Authentication required';
+  end if;
+
+  select req.id,req.organization_id,req.reversal_adjustment_id,rev.journal_entry_id
+    into v_request
+    from private.inventory_adjustment_reversal_requests req
+    join public.inventory_adjustments rev
+      on rev.company_id=req.company_id and rev.id=req.reversal_adjustment_id
+    where req.company_id=p_company_id and req.adjustment_id=p_adjustment_id
+      and req.posted_at is null
+    for update of req,rev;
+  if not found or v_request.reversal_adjustment_id is null then
+    raise exception using errcode='P0002',message='Pending inventory adjustment reversal draft not found';
+  end if;
+
+  select a.status into v_reversal_status
+    from public.inventory_adjustments a
+    where a.company_id=p_company_id and a.id=v_request.reversal_adjustment_id
+    for update;
+  if not found or v_reversal_status not in ('draft','approved') then
+    raise exception using errcode='55000',message='Only an unposted inventory reversal adjustment can be cancelled';
+  end if;
+
+  perform 1 from public.companies c
+    where c.id=p_company_id and c.organization_id=v_request.organization_id
+    for update;
+
+  select a.organization_id,a.status,a.reversed_at,a.reversal_adjustment_id
+    into v_original
+    from public.inventory_adjustments a
+    where a.company_id=p_company_id and a.id=p_adjustment_id
+    for update;
+  if not found or v_original.status<>'posted'
+     or v_original.reversed_at is not null or v_original.reversal_adjustment_id is not null then
+    raise exception using errcode='55000',message='Original inventory adjustment is no longer eligible for reversal cancellation';
+  end if;
+
+  if not exists (
+    select 1 from public.organization_members m
+    where m.organization_id=v_original.organization_id
+      and m.user_id=v_actor and m.role in ('owner','admin','accountant')
+  ) then
+    raise exception using errcode='42501',message='Inventory reversal permission required';
+  end if;
+
+  if v_request.journal_entry_id is not null then
+    select je.status into v_journal_status
+      from public.journal_entries je
+      where je.company_id=p_company_id and je.id=v_request.journal_entry_id
+      for update;
+    if not found or v_journal_status not in ('draft','approved') then
+      raise exception using errcode='55000',message='A posted inventory reversal journal cannot be cancelled';
+    end if;
+
+    delete from public.inventory_cost_allocations ca
+      where ca.company_id=p_company_id and ca.adjustment_id=v_request.reversal_adjustment_id;
+
+    update public.inventory_adjustments a
+      set journal_entry_id=null
+      where a.company_id=p_company_id and a.id=v_request.reversal_adjustment_id
+        and a.status in ('draft','approved');
+    if not found then
+      raise exception using errcode='40001',message='Inventory reversal journal link changed concurrently';
+    end if;
+
+    delete from public.journal_entry_lines jl
+      where jl.company_id=p_company_id and jl.journal_entry_id=v_request.journal_entry_id;
+    delete from public.journal_entries je
+      where je.company_id=p_company_id and je.id=v_request.journal_entry_id
+        and je.status in ('draft','approved');
+    if not found then
+      raise exception using errcode='40001',message='Unposted inventory reversal journal could not be cancelled';
+    end if;
+  end if;
+
+  -- The line guard permits deletion from an approved reversal only while its
+  -- private request is still pending.
+  delete from public.inventory_adjustment_lines l
+    where l.company_id=p_company_id and l.adjustment_id=v_request.reversal_adjustment_id;
+
+  delete from private.inventory_adjustment_reversal_requests req
+    where req.id=v_request.id and req.posted_at is null;
+  if not found then
+    raise exception using errcode='40001',message='Inventory reversal request could not be cancelled';
+  end if;
+
+  delete from public.inventory_adjustments a
+    where a.company_id=p_company_id and a.id=v_request.reversal_adjustment_id
+      and a.status in ('draft','approved');
+  if not found then
+    raise exception using errcode='40001',message='Inventory reversal adjustment could not be cancelled';
+  end if;
+
+  insert into public.audit_events(
+    organization_id,company_id,actor_user_id,event_type,entity_type,entity_id,details
+  ) values (
+    v_original.organization_id,p_company_id,v_actor,
+    'inventory.adjustment_reversal_draft_cancelled','inventory_adjustment',p_adjustment_id,
+    pg_catalog.jsonb_build_object(
+      'cancelled_reversal_adjustment_id',v_request.reversal_adjustment_id,
+      'cancelled_reversal_journal_entry_id',v_request.journal_entry_id
+    )
+  );
+
+  return query select p_adjustment_id,'cancelled'::text,v_request.reversal_adjustment_id;
+end;
+$function$;
+
+revoke all on function private.cancel_inventory_adjustment_reversal(uuid,uuid) from public,anon,authenticated;
+grant execute on function private.cancel_inventory_adjustment_reversal(uuid,uuid) to authenticated;
