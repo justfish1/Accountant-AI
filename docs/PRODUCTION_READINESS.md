@@ -126,18 +126,18 @@ Treat all four as release blockers for the affected modules. Passing migration a
 
 ## Payment and credit/debit note balance safeguard — 2026-12-18
 
-- PR #70 updates payment allocation validation so non-voided credit notes reserve invoice headroom regardless of whether the note or payment is created first.
+- PR #72 updates payment allocation validation so non-voided credit notes reserve invoice headroom regardless of whether the note or payment is created first.
 - Posted debit notes increase the settleable balance; pending debit notes do not increase it before their journal posts.
 - The invoice-balance view exposes `reserved_credit_note_amount` and subtracts it from `available_to_allocate`, keeping the UI aligned with database enforcement.
 - Both payment and credit-note creation lock the source invoice row, serializing concurrent changes to the same balance.
 - Regression coverage now includes draft, approved, voided credit notes and a posted debit note. The payment test plan is 41 assertions.
-- Exact-head validation passed on PR #70 head `df2d9756a1d2616805a03c05eb5bd895c0b70f04`: database run `50311823237`, backend run `50311823196`, and CodeQL run `50311823316`. PR #70 remains Draft/unmerged.
+- Exact-head validation passed on PR #70 head `df2d9756a1d2616805a03c05eb5bd895c0b70f04`: database run `50311823237`, backend run `50311823196`, and CodeQL run `50311823316`. PR #72 remains Draft/unmerged.
 
 
 ## Bank reconciliation and depreciation guards — 2026-12-18
 
-- PR #71 rejects matching a journal entry dated after the bank statement period end, while preserving prior-period clearing. Exact-head checks passed on `09120755fef925823c3729c7e81fbef522a8e5c3`: database `50311844400`, backend `50311844424`, CodeQL `50311844516`. PR #71 remains Draft/unmerged.
-- PR #73 enforces monthly-only depreciation periods, requires the month-end date, defers mid-month in-service assets to the next full month, and caps the final installment at remaining depreciable basis. This is an interim book-depreciation policy; daily partial-month proration and Egyptian tax depreciation remain outside scope and require accounting review. On head `294ef2795791dd241d8a0378609da4b45def91e4`, backend passed; clean-room database and CodeQL are pending.
+- PR #74 rejects matching a journal entry dated after the bank statement period end, while preserving prior-period clearing. Exact-head checks passed on `09120755fef925823c3729c7e81fbef522a8e5c3`: database `50311844400`, backend `50311844424`, CodeQL `50311844516`. PR #74 remains Draft/unmerged.
+- PR #76 enforces monthly-only depreciation periods, requires the month-end date, defers mid-month in-service assets to the next full month, and caps the final installment at remaining depreciable basis. This is an interim book-depreciation policy; daily partial-month proration and Egyptian tax depreciation remain outside scope and require accounting review. On head `f367ffe9ab7e7d83a8465427ffe688d40e20f17b`, clean-room database, backend and CodeQL checks are queued/pending.
 - All four accounting issues (#63, #64, #65, #67) remain release blockers until their draft PRs are reviewed and integrated. No PR has been merged and no hosted Supabase migration has been applied.
 
 ## Subledger reversal guard and payment allocation — 2026-12-18
@@ -160,3 +160,7 @@ Treat all four as release blockers for the affected modules. Passing migration a
 - PR #70 was closed as superseded by PR #72. The migration and test blobs are identical; PR #72 preserves the work on the corrected parent.
 - Issue #64 now points to PR #72.
 - No PR was merged, no hosted Supabase migration was applied, and no production deployment or data change occurred.
+
+- PR #72 is the current payment/credit-note settlement PR; exact-head database, backend and CodeQL checks all passed on `e34ea6fd18191477877cbc5c0dfbde0d924608e6`.
+- PR #74 is the current bank-reconciliation future-date guard; backend and CodeQL passed on `f2236ec28a963450be67fe17ae34747114f52418`, with clean-room database validation still running.
+- PR #76 is the current monthly depreciation guard; exact-head checks are queued on `f367ffe9ab7e7d83a8465427ffe688d40e20f17b`.
