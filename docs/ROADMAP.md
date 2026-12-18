@@ -186,3 +186,17 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 
 - [x] Reject future-dated bank reconciliation matches while preserving prior-period clearings (PR #74; exact-head database, backend and CodeQL checks passed; 22 pgTAP assertions).
 - [x] Validate monthly-only depreciation runs and mid-month in-service deferral on the refreshed parent stack (PR #76; 23 pgTAP assertions; exact-head database, backend and CodeQL checks passed).
+
+
+## Verified atomic reversal workflows — 2026-12-18
+The checked items below are implemented in dependent Draft PRs and have passed exact-head backend, CodeQL, and clean-room database checks. They are not merged, deployed, or production-approved.
+
+- [x] Add fixed-asset depreciation reversal with period safeguards (PR #79; 46/46 fixed-asset assertions).
+- [x] Add commercial payment reversal with allocation restoration (PR #80; 57/57 payment assertions).
+- [x] Add atomic commercial invoice reversal (PR #81; 42/42 invoice assertions).
+- [x] Add audited cancellation of unposted invoice reversal drafts (PR #83; 52/52 invoice assertions).
+- [x] Add atomic sales/purchase credit/debit note reversal (PR #85; 68/68 note workflow assertions).
+- [x] Add audited cancellation of unposted credit/debit note reversal drafts (PR #86; 79/79 note workflow assertions).
+- [x] Add atomic inventory quantity-adjustment reversal and cancellation (PR #87; 34/34 inventory reversal assertions).
+- [ ] Add inventory costing and general-ledger journal integration before claiming inventory financial reversal.
+- [ ] Review and merge the reversal PR stack in dependency order; rerun exact-head checks after integration.
