@@ -241,7 +241,7 @@ The payment reversal workflow is still subject to independent accounting review,
 
 ## Reversal workflow limitations — 2026-12-18
 - PRs #79 and #80 implement atomic GL/subledger reversal for fixed-asset depreciation and commercial payments respectively. Both remain Draft/unmerged.
-- Neither workflow yet provides a cancellation/rejection path for an unposted reversal draft. A pending request is unique per source run/payment and blocks duplicate requests until resolved. Add controlled cancellation with audit history before production use.
+- Draft PR #82 adds audited cancellation for unposted fixed-asset and commercial-payment reversal journals (draft or approved); it deletes only the unposted journal/request, leaves the source balance unchanged, and allows a fresh request. Posted reversals cannot be cancelled. PR #81's commercial-invoice reversal cancellation path remains a follow-up.
 - Atomic reversal workflows for commercial invoices/credit/debit notes, inventory adjustments when GL-linked, and bank reconciliation-linked workflows remain future work.
 
 
@@ -284,3 +284,12 @@ The payment reversal workflow is still subject to independent accounting review,
 ### PR #80 CI branch coverage update
 - Added `feat/commercial-payment-atomic-reversal` to the Backend, CodeQL, and Database migration workflow push/pull-request branch filters so stacked PR #81 can receive exact-head validation.
 - Updated PR #80 head: `e93070ccf302f58120a84726540f7fc3b0727e21`. Push Backend `50323417235`, CodeQL `50323417137`, Database `50323417360`, and pull-request Backend `50323427433`, CodeQL `50323427521`, Database `50323427342` all passed. The PR clean-room run passed 336 assertions across 22 SQL test files, zero failures.
+
+
+## Unposted reversal draft cancellation — PR #82
+- Draft PR #82 adds public module-specific cancellation RPCs for fixed-asset depreciation reversal drafts and commercial-payment reversal drafts.
+- Cancellation is allowed only while the linked reversal journal is draft or approved and has not posted. It locks the journal, request, and source record in the same order as the posting triggers.
+- The cancellation transaction deletes the unposted reversal journal lines and journal, removes the private pending request, and writes a durable audit event containing the deleted journal ID. The source run/payment and balances remain unchanged; a new reversal request can be created afterward.
+- Exact head `3388767f6191fd27d6d6c2b5e33b00c6bc133f03` passed Backend push/PR (`50324389119` / `50324402520`), CodeQL (`50324402111`), and clean-room Database push/PR (`50324389303` / `50324402194`).
+- Both clean-room runs applied all migrations and passed 345 assertions across 22 SQL test files; fixed-assets 50/50 and commercial payments 62/62.
+- PR #82 remains Draft/open/unmerged and mergeable. No hosted migration or production data changed.
