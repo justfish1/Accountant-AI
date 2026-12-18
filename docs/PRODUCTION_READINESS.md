@@ -243,3 +243,13 @@ The payment reversal workflow is still subject to independent accounting review,
 - PRs #79 and #80 implement atomic GL/subledger reversal for fixed-asset depreciation and commercial payments respectively. Both remain Draft/unmerged.
 - Neither workflow yet provides a cancellation/rejection path for an unposted reversal draft. A pending request is unique per source run/payment and blocks duplicate requests until resolved. Add controlled cancellation with audit history before production use.
 - Atomic reversal workflows for commercial invoices/credit/debit notes, inventory adjustments when GL-linked, and bank reconciliation-linked workflows remain future work.
+
+
+## Atomic commercial invoice reversal — PR #81 (validation pending)
+- Draft PR #81 adds a controlled module-specific reversal for posted commercial invoices, stacked on the fixed-asset reversal workflow in PR #79.
+- The reversal is refused while payment allocations, non-voided credit/debit notes, or active bank reconciliation matches remain linked to the invoice.
+- New payment allocations and credit/debit notes are blocked while the reversal journal is pending; the invoice remains posted until the reversal journal is independently approved and posted.
+- Posting the reversal journal marks the invoice reversed, stores actor/journal metadata, and records an audit event. The existing invoice-balance view excludes the reversed document.
+- Regression plan: 37 assertions in `invoice_approval_journal_link.test.sql`, covering dependency blocking, pending-state write protection, balanced reversal, independent approval/posting, invoice state, balance view and audit trail.
+- Latest exact head: `ff1c876dcaa70e1fa69bd5eecb9e993712796027`. Backend `50322021722` and CodeQL `50322021602` passed; clean-room database `50322021704` was running at the time of this update.
+- PR #81 remains Draft/unmerged. No hosted migration or production data was changed.
