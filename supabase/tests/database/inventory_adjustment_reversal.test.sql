@@ -17,6 +17,35 @@ insert into public.companies(id,organization_id,legal_name) values
  ('20000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','Inventory reversal company A'),
  ('20000000-0000-4000-8000-000000000083','10000000-0000-4000-8000-000000000083','Inventory reversal company B');
 
+insert into public.accounts(id,organization_id,company_id,code,name,account_type) values
+ ('30000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','1300','Inventory asset','asset'),
+ ('30000000-0000-4000-8000-000000000082','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','5100','Cost of goods sold','expense'),
+ ('30000000-0000-4000-8000-000000000083','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','2100','Receipt clearing','liability');
+insert into public.accounting_periods(id,organization_id,company_id,name,starts_on,ends_on,status)
+values ('25000000-0000-4000-8000-000000000081','10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081','FY2026','2026-01-01','2026-12-31','open');
+
+create or replace procedure pg_temp.post_costed_inventory_adjustment(p_company_id uuid,p_adjustment_id uuid)
+language plpgsql
+as $test$
+declare v_journal uuid;
+begin
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+ perform public.approve_inventory_adjustment(p_company_id,p_adjustment_id);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+ select journal_entry_id into v_journal
+ from public.create_inventory_adjustment_journal(p_company_id,p_adjustment_id);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
+ perform public.approve_journal_entry(p_company_id,v_journal);
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+ perform set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+ perform public.post_journal_entry(p_company_id,v_journal);
+ perform public.post_inventory_adjustment(p_company_id,p_adjustment_id);
+end;
+$test$;
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claim.role','authenticated',true);
@@ -24,7 +53,7 @@ select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-00000000
 
 select set_config('test.item_id',(select item_id::text from public.create_inventory_item(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
- 'SKU-REV-1','Reversal test item','pcs')),true);
+ 'SKU-REV-1','Reversal test item','pcs','30000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000082','30000000-0000-4000-8000-000000000083')),true);
 select set_config('test.warehouse_id',(select warehouse_id::text from public.create_inventory_warehouse(
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  'WH-REV-1','Reversal warehouse')),true);
@@ -37,19 +66,14 @@ select set_config('test.receipt_id',(select adjustment_id::text from public.crea
  '10000000-0000-4000-8000-000000000081','20000000-0000-4000-8000-000000000081',
  current_setting('test.warehouse_id')::uuid,'REV-REC-001','2026-06-01','Initial receipt for reversal test',
  pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','10')))),true);
+  'item_id',current_setting('test.item_id'),'movement_type','receipt','quantity','10','unit_cost','4.25')))),true);
 select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),
  'draft','original receipt adjustment starts as draft');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
-select is((select status from public.approve_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.receipt_id')::uuid)),
- 'approved','independent approver approves original receipt');
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
-select is((select status from public.post_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.receipt_id')::uuid)),
- 'posted','original receipt posts');
+select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),'draft','original receipt remains a draft before approval');
+call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.receipt_id')::uuid);
+select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),'posted','original receipt and linked journal post');
 select is((select quantity_on_hand from public.inventory_on_hand
  where company_id='20000000-0000-4000-8000-000000000081'
   and warehouse_id=current_setting('test.warehouse_id')::uuid
@@ -75,14 +99,9 @@ select set_config('test.issue_id',(select adjustment_id::text from public.create
   'item_id',current_setting('test.item_id'),'movement_type','issue','quantity','7')))),true);
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
-select is((select status from public.approve_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.issue_id')::uuid)),
- 'approved','independent approver approves stock issue');
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
-select is((select status from public.post_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.issue_id')::uuid)),
- 'posted','stock issue posts');
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid),'draft','stock issue remains a draft before approval');
+call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.issue_id')::uuid);
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid),'posted','stock issue and linked journal post');
 select is((select quantity_on_hand from public.inventory_on_hand
  where company_id='20000000-0000-4000-8000-000000000081'
   and warehouse_id=current_setting('test.warehouse_id')::uuid
@@ -104,13 +123,13 @@ select is((select status from public.inventory_adjustments where id=current_sett
  'posted','original adjustment remains posted while reversal is pending');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
-select is((select status from public.approve_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid)),
- 'approved','independent approver approves receipt reversal');
+select is((select status from public.inventory_adjustments where id=current_setting('test.failed_receipt_reversal_id')::uuid),'draft','receipt reversal awaits approval');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select throws_ok(
- $$select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid)$$,
+ $select * from public.post_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.failed_receipt_reversal_id')::uuid)$,
  '22023','Insufficient on-hand quantity for inventory issue',
  'receipt reversal cannot drive on-hand stock below zero');
 select is((select quantity_on_hand from public.inventory_on_hand
@@ -148,14 +167,9 @@ select is((select movement_type from public.inventory_adjustment_lines
  'receipt','issue reversal creates an opposite receipt line');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
-select is((select status from public.approve_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.issue_reversal_id')::uuid)),
- 'approved','independent approver approves issue reversal');
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
-select is((select status from public.post_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.issue_reversal_id')::uuid)),
- 'posted','issue reversal posts');
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid),'draft','issue reversal awaits approval');
+call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.issue_reversal_id')::uuid);
+select is((select status from public.inventory_adjustments where id=current_setting('test.issue_reversal_id')::uuid),'posted','issue reversal and linked journal post');
 select is((select status from public.inventory_adjustments where id=current_setting('test.issue_id')::uuid),
  'reversed','original issue is marked reversed only after offset posts');
 select is((select quantity_on_hand from public.inventory_on_hand
@@ -171,14 +185,9 @@ from public.create_inventory_adjustment_reversal(
 ) r;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000082","role":"authenticated"}',true);
-select is((select status from public.approve_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.receipt_reversal_id')::uuid)),
- 'approved','independent approver approves final receipt reversal');
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
-select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
-select is((select status from public.post_inventory_adjustment(
- '20000000-0000-4000-8000-000000000081',current_setting('test.receipt_reversal_id')::uuid)),
- 'posted','final receipt reversal posts');
+select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid),'draft','final receipt reversal awaits approval');
+call pg_temp.post_costed_inventory_adjustment('20000000-0000-4000-8000-000000000081',current_setting('test.receipt_reversal_id')::uuid);
+select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_reversal_id')::uuid),'posted','final receipt reversal and linked journal post');
 select is((select status from public.inventory_adjustments where id=current_setting('test.receipt_id')::uuid),
  'reversed','original receipt is marked reversed only after offset posts');
 select ok((select reversed_at is not null and reversed_by='00000000-0000-4000-8000-000000000081'::uuid
