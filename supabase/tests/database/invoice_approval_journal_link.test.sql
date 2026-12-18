@@ -134,11 +134,11 @@ select * from public.post_journal_entry(
  (select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1')
 );
 select throws_ok(
- $select * from public.create_journal_reversal(
+ $sql$select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000031',
  (select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1'),
  '25000000-0000-4000-8000-000000000031','2026-06-02','Attempt generic invoice reversal'
- )$,
+ )$sql$,
  '55000',
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
  'generic reversal is blocked for an invoice-linked journal'
