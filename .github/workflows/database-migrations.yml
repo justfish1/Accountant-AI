@@ -2,14 +2,14 @@ name: Database migration checks
 
 on:
   push:
-    branches: [main, "fix/**", feat/fixed-asset-depreciation-atomic-reversal, fix/bank-reconciliation-parent-refresh-v2, fix/inventory-foundation-parent-refresh, fix/fixed-assets-foundation-parent-refresh, fix/fixed-asset-depreciation-gl-parent-refresh]
+    branches: [main, "fix/**", feat/fixed-asset-depreciation-atomic-reversal, feat/commercial-payment-atomic-reversal, fix/bank-reconciliation-parent-refresh-v2, fix/inventory-foundation-parent-refresh, fix/fixed-assets-foundation-parent-refresh, fix/fixed-asset-depreciation-gl-parent-refresh]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
       - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
   pull_request:
-    branches: [main, "fix/**", main, feat/fixed-asset-depreciation-atomic-reversal, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes, fix/credit-debit-notes-parent-refresh-v2, fix/bank-reconciliation-parent-refresh-v2, fix/inventory-foundation-parent-refresh, fix/fixed-assets-foundation-parent-refresh]
+    branches: [main, "fix/**", main, feat/fixed-asset-depreciation-atomic-reversal, feat/commercial-payment-atomic-reversal, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, feature/credit-debit-notes, fix/credit-debit-notes-parent-refresh-v2, fix/bank-reconciliation-parent-refresh-v2, fix/inventory-foundation-parent-refresh, fix/fixed-assets-foundation-parent-refresh]
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
