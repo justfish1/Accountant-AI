@@ -159,7 +159,7 @@ The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only j
 
 - [ ] Resolve [Issue #63](https://github.com/justfish1/Accountant-AI/issues/63): depreciation period coverage and partial-month policy; add annual and monthly regression tests.
 - [ ] Resolve [Issue #64](https://github.com/justfish1/Accountant-AI/issues/64): enforce the invoice balance invariant regardless of whether credit notes or payment allocations are created first.
-- [ ] Resolve [Issue #65](https://github.com/justfish1/Accountant-AI/issues/65): reject bank-reconciliation matches whose posted journal date is outside the statement period.
+- [ ] Resolve [Issue #65](https://github.com/justfish1/Accountant-AI/issues/65): reject future-dated bank-reconciliation matches after statement end while preserving valid prior-period clearings.
 - [x] Validate [PR #66](https://github.com/justfish1/Accountant-AI/pull/66) on exact head `22eb95acdd2b93b7121435a0235a39464ff2cb2f`: Edge Function run `50307985968` and source-document E2E run `50307985919` both passed. PR #66 remains draft pending review and dependency-ordered integration.
 - [ ] Re-run exact-head checks after all accounting fixes; passing parent-refresh checks alone is not release acceptance.
 
