@@ -1,5 +1,5 @@
 begin;
-select plan(46);
+select plan(50);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -236,6 +236,32 @@ select is((select accumulated_depreciation from public.fixed_assets where id=cur
 select is((select reversed_at is not null from public.fixed_asset_depreciation_runs
  where id=current_setting('test.jan_run_id')::uuid),true,
  'latest depreciation run is marked reversed before reversing the prior run');
+
+
+select set_config('test.cancelled_reversal_id',(select reversal_journal_entry_id::text
+ from public.create_fixed_asset_depreciation_reversal(
+  '20000000-0000-4000-8000-000000000081',
+  current_setting('test.run_id')::uuid,
+  '25000000-0000-4000-8000-000000000083',
+  '2026-12-31',
+  'Draft reversal to cancel before retry'
+  )),true);
+select is((select status from public.cancel_fixed_asset_depreciation_reversal(
+ '20000000-0000-4000-8000-000000000081',current_setting('test.run_id')::uuid)),
+ 'cancelled','unposted fixed asset reversal draft can be cancelled');
+select is((select count(*)::integer from public.journal_entries
+ where id=current_setting('test.cancelled_reversal_id')::uuid),
+ 0,'cancelled fixed asset reversal journal is deleted');
+select ok((select status='posted' and reversed_at is null
+ from public.fixed_asset_depreciation_runs where id=current_setting('test.run_id')::uuid)
+ and (select accumulated_depreciation=900::numeric
+ from public.fixed_assets where id=current_setting('test.asset_id')::uuid),
+ 'cancelling a draft leaves the depreciation run and asset balance unchanged');
+select is((select count(*)::integer from public.audit_events
+ where entity_type='fixed_asset_depreciation_run'
+  and entity_id=current_setting('test.run_id')::uuid
+  and event_type='fixed_asset.depreciation_reversal_draft_cancelled'),
+ 1,'fixed asset reversal draft cancellation writes one audit event');
 
 select set_config('test.reversal_id',(select reversal_journal_entry_id::text
  from public.create_fixed_asset_depreciation_reversal(
