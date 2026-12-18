@@ -42,7 +42,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031'
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated"}',true);
 select throws_ok(
- $$$select * from public.approve_commercial_invoice('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$$,
+ $$select * from public.approve_commercial_invoice('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$$,
  '42501','Invoice creator cannot approve their own invoice','invoice creator cannot self-approve'
 );
 
@@ -60,7 +60,7 @@ select is((select count(*)::integer from public.audit_events where event_type='c
  1,'draft edit appends one audit event');
 
 select throws_ok(
- $$$select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'bad')$$,
+ $$select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'bad')$$,
  '22023','Void reason must contain between 5 and 500 characters','voiding requires a meaningful reason'
 );
 select is((select status from public.void_commercial_invoice_draft(
@@ -69,7 +69,7 @@ select is((select status from public.void_commercial_invoice_draft(
 select is((select void_reason from public.commercial_invoices where document_number='INV-VOID-1'),
  'Duplicate source document','void reason is retained on the invoice record');
 select throws_ok(
- $$$select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'Duplicate source document')$$,
+ $$select * from public.void_commercial_invoice_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-VOID-1') ,'Duplicate source document')$$,
  '22023','Only unapproved draft invoices can be voided','voiding is one-way and cannot repeat');
 select is((select count(*)::integer from public.audit_events where event_type='commercial_invoice.voided'
  and entity_id=(select id from public.commercial_invoices where document_number='INV-VOID-1')),
@@ -85,7 +85,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000033'
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000033","role":"authenticated"}',true);
 
 select throws_ok(
- $$$select * from public.update_commercial_invoice_draft(
+ $$select * from public.update_commercial_invoice_draft(
  '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
  (select id from public.commercial_invoices where document_number='INV-APPROVE-1'),
  '40000000-0000-4000-8000-000000000031','INV-APPROVE-1','2026-06-01',null,'EGP',
@@ -98,7 +98,7 @@ select is((select count(*)::integer from public.journal_entries),0,'invoice appr
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated"}',true);
 select throws_ok(
- $$$select * from public.create_commercial_invoice_journal_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$$,
+ $$select * from public.create_commercial_invoice_journal_draft('20000000-0000-4000-8000-000000000031',(select id from public.commercial_invoices where document_number='INV-APPROVE-1'))$$,
  '22023','Customer receivable control account is missing or inactive','journal draft generation requires receivable mapping'
 );
 select is((select count(*)::integer from public.set_business_partner_control_accounts(
@@ -120,6 +120,7 @@ select throws_ok(
  '22023','Approved invoice without a journal draft was not found','duplicate journal generation is prevented'
 );
 
+
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000032',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000032","role":"authenticated"}',true);
 select * from public.approve_journal_entry(
@@ -133,11 +134,11 @@ select * from public.post_journal_entry(
  (select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1')
 );
 select throws_ok(
- $$select * from public.create_journal_reversal(
+ $select * from public.create_journal_reversal(
  '20000000-0000-4000-8000-000000000031',
  (select journal_entry_id from public.commercial_invoices where document_number='INV-APPROVE-1'),
  '25000000-0000-4000-8000-000000000031','2026-06-02','Attempt generic invoice reversal'
- )$$,
+ )$,
  '55000',
  'Journal entry is linked to an operational subledger; use a module-specific reversal workflow',
  'generic reversal is blocked for an invoice-linked journal'
