@@ -12,7 +12,9 @@ on:
     branches: [main, feature/business-partners-foundation, feature/commercial-invoice-drafts, feature/invoice-approval-journal-link, feature/commercial-invoice-draft-editing, feature/ar-ap-settlements, fix/commercial-payments-api-config]
     paths:
       - "supabase/migrations/**"
+      - "supabase/tests/**"
       - "supabase/config.toml"
+      - ".github/workflows/database-migrations.yml"
       - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
 
