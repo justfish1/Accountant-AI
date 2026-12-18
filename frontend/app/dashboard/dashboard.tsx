@@ -1039,6 +1039,7 @@ export default function Dashboard({ email }: { email: string }) {
       <div className="nav-label">المحاسبة</div>
       <a className="nav-item" href="/dashboard/business-partners">♧ <span>العملاء والموردون</span></a>
       <a className="nav-item" href="/dashboard/commercial-invoices">▤ <span>فواتير المبيعات والمشتريات</span></a>
+      <a className="nav-item" href="/dashboard/commercial-payments">⇄ <span>التحصيلات والمدفوعات</span></a>
       <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
       <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
