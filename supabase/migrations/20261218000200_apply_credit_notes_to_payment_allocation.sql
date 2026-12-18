@@ -97,13 +97,22 @@ begin
             and p.status<>'voided'
         ),0)
       - coalesce((
-          select sum(n.total_amount)
+          select sum(case
+            when n.note_type in ('sales_credit_note','purchase_credit_note') then n.total_amount
+            else -n.total_amount
+          end)
           from public.commercial_credit_debit_notes n
+          left join public.journal_entries nje
+            on nje.id=n.journal_entry_id and nje.company_id=n.company_id
           where n.source_invoice_id=i.id and n.company_id=i.company_id
             and n.status<>'voided'
             and (
-              (i.document_type='sales_invoice' and n.note_type='sales_credit_note')
-              or (i.document_type='purchase_bill' and n.note_type='purchase_credit_note')
+              (i.document_type='sales_invoice' and n.note_type in ('sales_credit_note','sales_debit_note'))
+              or (i.document_type='purchase_bill' and n.note_type in ('purchase_credit_note','purchase_debit_note'))
+            )
+            and (
+              n.note_type in ('sales_credit_note','purchase_credit_note')
+              or (n.status='journal_draft_created' and nje.status='posted')
             )
         ),0)
       into v_outstanding
