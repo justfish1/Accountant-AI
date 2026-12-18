@@ -237,3 +237,9 @@ The reversal workflow is an initial module-specific implementation, not completi
 - PR #80 remains Draft/open/unmerged. No hosted Supabase migration, production deployment, or production-data change occurred.
 
 The payment reversal workflow is still subject to independent accounting review, especially foreign-currency settlement, partially allocated payments, supplier disbursement timing, bank-clearing policy, and tax-credit-note interactions. It does not authorize live financial operations.
+
+
+## Reversal workflow limitations — 2026-12-18
+- PRs #79 and #80 implement atomic GL/subledger reversal for fixed-asset depreciation and commercial payments respectively. Both remain Draft/unmerged.
+- Neither workflow yet provides a cancellation/rejection path for an unposted reversal draft. A pending request is unique per source run/payment and blocks duplicate requests until resolved. Add controlled cancellation with audit history before production use.
+- Atomic reversal workflows for commercial invoices/credit/debit notes, inventory adjustments when GL-linked, and bank reconciliation-linked workflows remain future work.
