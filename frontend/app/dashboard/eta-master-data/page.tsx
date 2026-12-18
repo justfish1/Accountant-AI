@@ -78,6 +78,8 @@ export default function EtaMasterDataPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [schemaDocumentType, setSchemaDocumentType] = useState("i");
+  const [syncingSchema, setSyncingSchema] = useState(false);
 
   const request = useCallback(async (path: string, init?: RequestInit) => {
     const response = await fetch(API + path, {
@@ -205,6 +207,24 @@ export default function EtaMasterDataPage() {
     }
   }
 
+
+  async function syncEtaSchema() {
+    if (!companyId) return;
+    setSyncingSchema(true); setError(""); setNotice("");
+    try {
+      const result = await request("/v1/companies/" + companyId + "/eta/master-data/schemas/sync", {
+        method: "POST", body: JSON.stringify({ document_type: schemaDocumentType }),
+      });
+      const version = result.schema?.document_type_version || "";
+      setNotice("تمت مزامنة مخطط ETA PreProd " + schemaDocumentType + " إصدار " + version + " وحفظ بصمته. لم يتم إرسال أي فاتورة.");
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر مزامنة مخطط ETA");
+    } finally {
+      setSyncingSchema(false);
+    }
+  }
+
   async function approve(kind: MappingKind, row: MappingRow) {
     setSavingId(row.id); setError(""); setNotice("");
     try {
@@ -274,6 +294,22 @@ export default function EtaMasterDataPage() {
             </div>
           </form>
         </section>}
+
+        {mayEdit && <section className="bp-panel">
+          <div className="bp-list-head"><div><h2>مزامنة مخططات ETA الرسمية</h2><p>تجلب النسخة المنشورة والفعالة من بيئة PreProd وتحفظ المخطط وبصمته. لا ترسل فواتير.</p></div></div>
+          <div className="bp-actions">
+            <label>نوع المستند<select value={schemaDocumentType} onChange={e => setSchemaDocumentType(e.target.value)}>
+              <option value="i">فاتورة (i)</option><option value="c">إشعار دائن (c)</option><option value="d">إشعار مدين (d)</option>
+              <option value="ii">فاتورة استيراد (ii)</option><option value="ei">فاتورة تصدير (ei)</option>
+              <option value="ec">إشعار دائن تصدير (ec)</option><option value="ed">إشعار مدين تصدير (ed)</option>
+            </select></label>
+            <button type="button" className="bp-submit" disabled={syncingSchema} onClick={() => void syncEtaSchema()}>
+              {syncingSchema ? "جارٍ جلب المخطط..." : "مزامنة المخطط"}
+            </button>
+          </div>
+          <p className="bp-empty">تحتاج العملية إلى إعداد بيانات اعتماد ETA PreProd على الخادم فقط. لا تضع Client Secret في المتصفح أو المحادثة. يلزم تثبيت شهادة الجذر الرسمية لبيئة الاختبار مع إبقاء التحقق من TLS مفعلاً.</p>
+        </section>}
+
         {sections.map(section => {
           const rows = data[section.key] || [];
           return <section className="bp-panel" key={section.key}>
