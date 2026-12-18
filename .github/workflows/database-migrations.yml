@@ -15,8 +15,6 @@ on:
       - "supabase/tests/**"
       - "supabase/config.toml"
       - ".github/workflows/database-migrations.yml"
-      - "supabase/tests/**"
-      - ".github/workflows/database-migrations.yml"
 
 permissions:
   contents: read
