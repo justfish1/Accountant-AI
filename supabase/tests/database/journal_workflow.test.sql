@@ -175,13 +175,13 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 
 set local role service_role;
 select throws_ok(
-  $sql$update public.journal_entries set description = 'tampered' where id = (select entry_id from journal_workflow_test_ids)$sql$,
+  $sql$update public.journal_entries set description = 'tampered' where id = (select entry_id from journal_workflow_test_ids)$sql$$,
   '55000',
   'Posted journal entries are immutable',
   'posted journal header cannot be modified even by a privileged database role'
 );
 select throws_ok(
-  $sql$update public.journal_entry_lines set debit = 101, credit = 0 where journal_entry_id = (select entry_id from journal_workflow_test_ids) and line_number = 1$sql$,
+  $sql$update public.journal_entry_lines set debit = 101, credit = 0 where journal_entry_id = (select entry_id from journal_workflow_test_ids) and line_number = 1$sql$$,
   '55000',
   'Lines of posted journal entries are immutable',
   'posted journal lines cannot be modified even by a privileged database role'
