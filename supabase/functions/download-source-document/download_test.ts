@@ -51,18 +51,34 @@ Deno.test("builds a same-origin signed download URL and safely encodes filenames
     "/object/sign/accounting-documents/tenant/file?token=abc",
     "invoice #1 & final.pdf",
   );
-  if (url !== "https://project.supabase.co/object/sign/accounting-documents/tenant/file?token=abc&download=invoice%20%231%20%26%20final.pdf") {
+  if (url !== "https://project.supabase.co/object/sign/accounting-documents/tenant/file?token=abc&download=invoice+%231+%26+final.pdf") {
     throw new Error(`Unexpected signed URL: ${String(url)}`);
   }
 });
 
-Deno.test("rejects unexpected signed URL forms", () => {
+Deno.test("preserves existing signed URL parameters while setting the download filename", () => {
+  const url = buildSignedDownloadUrl(
+    "https://project.supabase.co/",
+    "/object/sign/accounting-documents/tenant/file?token=abc&download=old.pdf",
+    "new name.pdf",
+  );
+  if (!url || !url.includes("token=abc") || !url.includes("download=new+name.pdf")) {
+    throw new Error(`Unexpected signed URL parameters: ${String(url)}`);
+  }
+});
+
+Deno.test("rejects cross-origin, traversal, encoded separator, and malformed signed URL forms", () => {
   for (const value of [
     "https://attacker.example/file",
-    "//attacker.example/file",
+    "//attacker.example/object/sign/accounting-documents/file",
     "/object/sign/other-bucket/file",
     "/object/public/accounting-documents/file",
+    "/object/sign/accounting-documents/../other/file",
+    "/object/sign/accounting-documents/%2e%2e/other/file",
+    "/object/sign/accounting-documents/tenant%2Fother/file",
+    "/object/sign/accounting-documents/tenant%5Cother/file",
     "/object/sign/accounting-documents/file#fragment",
+    "/object/sign/accounting-documents/",
     null,
   ]) {
     if (buildSignedDownloadUrl("https://project.supabase.co", value, "file.pdf") !== null) {
