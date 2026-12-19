@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/**"
-      - "supabase/tests/**"
       - "supabase/config.toml"
       - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
@@ -13,6 +12,7 @@ on:
     paths:
       - "supabase/migrations/**"
       - "supabase/config.toml"
+      - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
 
 permissions:
