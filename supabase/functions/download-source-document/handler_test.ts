@@ -36,7 +36,7 @@ function makeDependencies(
     }
     if (url.includes("/rest/v1/source_documents?")) return Response.json(documentRows);
     if (url.includes("/storage/v1/object/sign/")) {
-      return Response.json({ signedURL: options.signedURL ?? "/object/sign/accounting-documents/tenant/file?token=abc" }, {
+      return Response.json({ signedURL: options.signedURL ?? "/object/sign/accounting-documents/10000000-0000-4000-8000-000000000011/20000000-0000-4000-8000-000000000011/30000000-0000-4000-8000-000000000011/original?token=abc" }, {
         status: options.signStatus ?? 200,
       });
     }
@@ -115,7 +115,7 @@ Deno.test("uses caller JWT for RLS lookup and service credentials only for signi
   const body = await response.json();
   if (response.status !== 200) throw new Error("Expected successful download response");
   if (body.document_id !== document.id || body.expires_in_seconds !== 60) throw new Error("Unexpected response payload");
-  if (body.signed_url !== baseUrl + "/object/sign/accounting-documents/tenant/file?token=abc&download=invoice+%231.pdf") {
+  if (body.signed_url !== baseUrl + "/object/sign/accounting-documents/10000000-0000-4000-8000-000000000011/20000000-0000-4000-8000-000000000011/30000000-0000-4000-8000-000000000011/original?token=abc&download=invoice+%231.pdf") {
     throw new Error("Unexpected signed download URL");
   }
 
