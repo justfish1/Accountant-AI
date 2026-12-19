@@ -126,7 +126,7 @@ export function createDownloadHandler(dependencies: DownloadHandlerDependencies)
       );
       if (!signResponse.ok) return json({ error: "Could not create a temporary download link" }, 502);
       const signData = await signResponse.json();
-      const safeSignedUrl = buildSignedDownloadUrl(baseUrl, signData.signedURL, sourceDocument.original_filename);
+      const safeSignedUrl = buildSignedDownloadUrl(baseUrl, signData.signedURL, sourceDocument.original_filename, sourceDocument.storage_path);
       if (!safeSignedUrl) return json({ error: "Storage returned an invalid download link" }, 502);
       signedUrl = safeSignedUrl;
     } catch {
