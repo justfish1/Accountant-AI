@@ -37,9 +37,43 @@ export function buildSignedDownloadUrl(
     typeof signedPath !== "string" ||
     !signedPath.startsWith(`/object/sign/${DOCUMENT_BUCKET}/`) ||
     signedPath.startsWith("//") ||
-    signedPath.includes("#")
+    /[\\u0000-\\u001f\\u007f]/.test(signedPath)
   ) return null;
 
-  const separator = signedPath.includes("?") ? "&" : "?";
-  return `${baseUrl}${signedPath}${separator}download=${encodeURIComponent(originalFilename)}`;
+  try {
+    const trustedBase = new URL(baseUrl);
+    const signedUrl = new URL(signedPath, trustedBase);
+    const expectedPrefix = `/object/sign/${DOCUMENT_BUCKET}/`;
+    if (
+      signedUrl.origin !== trustedBase.origin ||
+      signedUrl.username !== "" ||
+      signedUrl.password !== "" ||
+      signedUrl.hash !== "" ||
+      !signedUrl.pathname.startsWith(expectedPrefix) ||
+      signedUrl.pathname === expectedPrefix
+    ) return null;
+
+    const objectPath = signedUrl.pathname.slice(expectedPrefix.length);
+    for (const segment of objectPath.split("/")) {
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        return null;
+      }
+      if (
+        decoded === "" ||
+        decoded === "." ||
+        decoded === ".." ||
+        decoded.includes("/") ||
+        decoded.includes("\\\\") ||
+        /[\\u0000-\\u001f\\u007f]/.test(decoded)
+      ) return null;
+    }
+
+    signedUrl.searchParams.set("download", originalFilename);
+    return signedUrl.toString();
+  } catch {
+    return null;
+  }
 }
