@@ -20,7 +20,7 @@ export function isDownloadableStatus(status: unknown): boolean {
 }
 
 export function hasReservedDocumentPath(document: DownloadDocumentPath, bucket = DOCUMENT_BUCKET): boolean {
-  const expectedPath = \`\${document.organization_id}/\${document.company_id}/\${document.id}/original\`;
+  const expectedPath = document.organization_id + "/" + document.company_id + "/" + document.id + "/original";
   return document.storage_bucket === bucket && document.storage_path === expectedPath;
 }
 
@@ -33,9 +33,10 @@ export function buildSignedDownloadUrl(
   signedPath: unknown,
   originalFilename: string,
 ): string | null {
+  const expectedPrefix = "/object/sign/" + DOCUMENT_BUCKET + "/";
   if (
     typeof signedPath !== "string" ||
-    !signedPath.startsWith(\`/object/sign/\${DOCUMENT_BUCKET}/\`) ||
+    !signedPath.startsWith(expectedPrefix) ||
     signedPath.startsWith("//") ||
     /[\u0000-\u001f\u007f]/.test(signedPath)
   ) return null;
@@ -43,7 +44,6 @@ export function buildSignedDownloadUrl(
   try {
     const trustedBase = new URL(baseUrl);
     const signedUrl = new URL(signedPath, trustedBase);
-    const expectedPrefix = \`/object/sign/\${DOCUMENT_BUCKET}/\`;
     if (
       signedUrl.origin !== trustedBase.origin ||
       signedUrl.username !== "" ||
