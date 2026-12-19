@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { buildSignedDownloadUrl, encodeStoragePath, hasReservedDocumentPath, isDownloadableStatus, isValidDocumentId, DOCUMENT_BUCKET } from "./download.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,9 +14,7 @@ const json = (body: Record<string, unknown>, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store, private" },
   });
 
-const BUCKET = "accounting-documents";
 const URL_TTL_SECONDS = 60;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type DocumentAccessRow = {
   id: string;
@@ -67,7 +66,7 @@ Deno.serve(async (req: Request) => {
   try {
     const body = await req.json();
     documentId = body?.document_id;
-    if (typeof documentId !== "string" || !UUID_PATTERN.test(documentId)) {
+    if (!isValidDocumentId(documentId)) {
       return json({ error: "A valid document_id is required" }, 400);
     }
   } catch {
@@ -92,20 +91,19 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Document access service unavailable" }, 503);
   }
 
-  if (!["uploaded", "processing", "processed", "archived"].includes(sourceDocument.status)) {
+  if (!isDownloadableStatus(sourceDocument.status)) {
     return json({ error: "Document is not available for download" }, 409);
   }
 
-  const expectedPath = `${sourceDocument.organization_id}/${sourceDocument.company_id}/${sourceDocument.id}/original`;
-  if (sourceDocument.storage_bucket !== BUCKET || sourceDocument.storage_path !== expectedPath) {
+  if (!hasReservedDocumentPath(sourceDocument, DOCUMENT_BUCKET)) {
     return json({ error: "Reserved document path is invalid" }, 409);
   }
 
-  const encodedPath = sourceDocument.storage_path.split("/").map(encodeURIComponent).join("/");
+  const encodedPath = encodeStoragePath(sourceDocument.storage_path);
   let signedUrl: string;
   try {
     const signResponse = await fetch(
-      `${baseUrl}/storage/v1/object/sign/${BUCKET}/${encodedPath}`,
+      `${baseUrl}/storage/v1/object/sign/${DOCUMENT_BUCKET}/${encodedPath}`,
       {
         method: "POST",
         headers: { apikey: secretKey, Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
@@ -114,11 +112,9 @@ Deno.serve(async (req: Request) => {
     );
     if (!signResponse.ok) return json({ error: "Could not create a temporary download link" }, 502);
     const signData = await signResponse.json();
-    if (typeof signData.signedURL !== "string" || !signData.signedURL.startsWith("/object/sign/")) {
-      return json({ error: "Storage returned an invalid download link" }, 502);
-    }
-    const downloadQuery = `download=${encodeURIComponent(sourceDocument.original_filename)}`;
-    signedUrl = `${baseUrl}${signData.signedURL}${signData.signedURL.includes("?") ? "&" : "?"}${downloadQuery}`;
+    const safeSignedUrl = buildSignedDownloadUrl(baseUrl, signData.signedURL, sourceDocument.original_filename);
+    if (!safeSignedUrl) return json({ error: "Storage returned an invalid download link" }, 502);
+    signedUrl = safeSignedUrl;
   } catch {
     return json({ error: "Temporary download service unavailable" }, 503);
   }
