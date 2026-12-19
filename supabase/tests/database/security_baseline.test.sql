@@ -1,6 +1,6 @@
 begin;
 
-select plan(12);
+select plan(13);
 
 select ok(
   (
@@ -125,6 +125,19 @@ select ok(
     where oid = 'public.submit_invoice_extraction_review(uuid,uuid,text,jsonb,text)'::regprocedure
   ),
   'invoice review RPC is authenticated-only and executes with caller privileges'
+);
+
+select ok(
+  (
+    select count(*) = 2
+      and bool_and('security_invoker=true' = any(c.reloptions))
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relkind = 'v'
+      and c.relname in ('general_ledger', 'trial_balance')
+  ),
+  'accounting views run with caller privileges so underlying tenant RLS is enforced'
 );
 
 select * from finish();
