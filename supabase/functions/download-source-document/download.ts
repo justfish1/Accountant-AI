@@ -32,6 +32,7 @@ export function buildSignedDownloadUrl(
   baseUrl: string,
   signedPath: unknown,
   originalFilename: string,
+  expectedStoragePath: string,
 ): string | null {
   const expectedPrefix = "/object/sign/" + DOCUMENT_BUCKET + "/";
   if (
@@ -52,6 +53,9 @@ export function buildSignedDownloadUrl(
       !signedUrl.pathname.startsWith(expectedPrefix) ||
       signedUrl.pathname === expectedPrefix
     ) return null;
+
+    const expectedObjectPath = encodeStoragePath(expectedStoragePath);
+    if (signedUrl.pathname !== expectedPrefix + expectedObjectPath) return null;
 
     const objectPath = signedUrl.pathname.slice(expectedPrefix.length);
     for (const segment of objectPath.split("/")) {
