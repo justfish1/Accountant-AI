@@ -1,6 +1,6 @@
 begin;
 
-select plan(3);
+select plan(6);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -58,6 +58,12 @@ select is(
   'auditors can read verified non-payroll documents only'
 );
 
+select is(
+  (select count(*)::integer from public.source_documents),
+  2,
+  'auditors can read non-payroll document metadata but not payroll metadata'
+);
+
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000011', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000011","role":"authenticated"}', true);
@@ -68,6 +74,12 @@ select is(
   'accountants can read verified payroll and non-payroll documents'
 );
 
+select is(
+  (select count(*)::integer from public.source_documents),
+  3,
+  'accountants can read payroll and non-payroll document metadata'
+);
+
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000013', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000013","role":"authenticated"}', true);
@@ -76,6 +88,12 @@ select is(
   (select count(*)::integer from storage.objects where bucket_id = 'accounting-documents'),
   0,
   'members of a different organization cannot read these documents'
+);
+
+select is(
+  (select count(*)::integer from public.source_documents),
+  0,
+  'members of a different organization cannot read source document metadata'
 );
 
 reset role;
