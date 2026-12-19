@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(22);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -94,6 +94,7 @@ select is((select count(*)::integer from public.journal_entries where id in ('80
 select is((select count(*)::integer from public.journal_entry_lines where id in ('90000000-0000-4000-8000-000000000001','90000000-0000-4000-8000-000000000002','90000000-0000-4000-8000-000000000003','90000000-0000-4000-8000-000000000004')), 2, 'tenant A can read only its own journal lines');
 select is((select count(*)::integer from public.audit_events where event_type = 'tenant.test'), 1, 'tenant A can read only its own audit events');
 select is((select count(*)::integer from public.source_documents where id in ('30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002')), 1, 'tenant A can read only its own source documents');
+select is((select count(*)::integer from public.trial_balance where account_id in ('70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002')), 1, 'tenant A can read only its own trial balance view');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
@@ -120,6 +121,7 @@ select is((select count(*)::integer from public.journal_entries where id in ('80
 select is((select count(*)::integer from public.journal_entry_lines where id in ('90000000-0000-4000-8000-000000000001','90000000-0000-4000-8000-000000000002','90000000-0000-4000-8000-000000000003','90000000-0000-4000-8000-000000000004')), 2, 'tenant B can read only its own journal lines');
 select is((select count(*)::integer from public.audit_events where event_type = 'tenant.test'), 1, 'tenant B can read only its own audit events');
 select is((select count(*)::integer from public.source_documents where id in ('30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002')), 1, 'tenant B can read only its own source documents');
+select is((select count(*)::integer from public.trial_balance where account_id in ('70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002')), 1, 'tenant B can read only its own trial balance view');
 
 select throws_ok(
   $$select * from public.create_company(
