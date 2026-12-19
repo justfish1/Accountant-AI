@@ -60,7 +60,8 @@ function makeDependencies(
       if (options.fileStatus && options.fileStatus !== 200) {
         return new Response("storage error", { status: options.fileStatus });
       }
-      return new Response(options.bytes ?? validPdf, { status: 200 });
+      const bodyBytes = (options.bytes ?? validPdf).slice();
+      return new Response(bodyBytes.buffer as ArrayBuffer, { status: 200 });
     }
     if (url.endsWith("/rest/v1/rpc/finalize_source_document_upload")) {
       if ((options.finalizeStatus ?? 200) !== 200) {
