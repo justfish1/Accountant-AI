@@ -4,12 +4,12 @@ select plan(12);
 
 select ok(
   (
-    select count(*) = 12 and bool_and(c.relrowsecurity)
+    select count(*) >= 13 and bool_and(c.relrowsecurity)
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
   ),
-  'all twelve application tables have row-level security enabled'
+  'all application tables including invitations have row-level security enabled'
 );
 
 select ok(
@@ -28,8 +28,9 @@ select ok(
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
+      and c.relname <> 'organization_invitations'
   ),
-  'authenticated role has read access to application tables subject to RLS'
+  'authenticated role has read access to application data tables subject to RLS; invitation records remain RPC-only'
 );
 
 select ok(

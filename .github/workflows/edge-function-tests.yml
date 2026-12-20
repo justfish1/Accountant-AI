@@ -29,10 +29,13 @@ jobs:
           deno-version: v2.x
       - name: Run document verification tests
         run: deno test supabase/functions/verify-source-document/verification_test.ts
+      - name: Run organization invitation handler tests
+        run: deno test supabase/functions/invite-organization-member/handler_test.ts
       - name: Type-check Edge Functions
         run: |
           deno check supabase/functions/verify-source-document/index.ts
           deno check supabase/functions/download-source-document/index.ts
+          deno check supabase/functions/invite-organization-member/index.ts
       - name: Test journal CSV import parser
         run: deno test frontend/tests/journal-csv.test.ts
       - name: Type-check journal CSV import parser

@@ -16,4 +16,4 @@ file_size_limit = "15MiB"
 [auth]
 enabled = true
 site_url = "http://127.0.0.1:3000"
-additional_redirect_urls = ["http://localhost:3000"]
+additional_redirect_urls = ["http://localhost:3000", "http://localhost:3000/accept-invitation", "http://127.0.0.1:3000/accept-invitation"]

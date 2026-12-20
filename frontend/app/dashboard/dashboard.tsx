@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 import { csvAmountUnits, parseJournalImportCsv, type ImportedJournalDraft } from "@/lib/journal-csv";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string; default_locale?: string } };
+type OrganizationInvitation = { invitation_id: string; email: string; role: string; status: string; expires_at: string; created_at: string };
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
 type Account = { id: string; code: string; name: string; account_type: string; parent_account_id: string | null; is_active: boolean };
 type TrialBalanceRow = { account_code: string; account_name: string; total_debit: string; total_credit: string; debit_balance: string; credit_balance: string };
@@ -118,6 +119,12 @@ export default function Dashboard({ email }: { email: string }) {
   const [members, setMembers] = useState<{ user_id: string; role: string; created_at: string }[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState("");
+  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
+  const [invitationEmail, setInvitationEmail] = useState("");
+  const [invitationRole, setInvitationRole] = useState("accountant");
+  const [invitationLoading, setInvitationLoading] = useState(false);
+  const [invitationError, setInvitationError] = useState("");
+  const [invitationSuccess, setInvitationSuccess] = useState("");
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditOffset, setAuditOffset] = useState(0);
@@ -556,6 +563,52 @@ export default function Dashboard({ email }: { email: string }) {
     } finally { setMembersLoading(false); }
   }
 
+  async function loadInvitations(orgId: string) {
+    setInvitationError("");
+    const { data, error } = await createClient().rpc("list_organization_invitations", { p_organization_id: orgId });
+    if (error) {
+      setInvitations([]);
+      setInvitationError("تعذر تحميل الدعوات. تحقق من صلاحية إدارة المؤسسة.");
+      return;
+    }
+    setInvitations((data || []) as OrganizationInvitation[]);
+  }
+
+  async function sendOrganizationInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedOrg || !canManageOrganization) return;
+    setInvitationLoading(true); setInvitationError(""); setInvitationSuccess("");
+    try {
+      const { data, error } = await createClient().functions.invoke("invite-organization-member", {
+        body: { organization_id: selectedOrg, email: invitationEmail.trim(), role: invitationRole },
+      });
+      if (error) throw new Error("تعذر إرسال الدعوة. تحقق من إعداد خدمة البريد ورابط قبول الدعوة.");
+      if (!data?.invitation?.id) throw new Error(data?.error || "لم يتم تأكيد إرسال الدعوة.");
+      setInvitationEmail("");
+      setInvitationSuccess("تم إرسال الدعوة إلى " + data.invitation.email + ". صلاحيتها 7 أيام.");
+      const { data: sessionData } = await createClient().auth.getSession();
+      await Promise.all([loadInvitations(selectedOrg), sessionData.session ? loadAuditEvents(selectedOrg, sessionData.session.access_token) : Promise.resolve()]);
+    } catch (e) {
+      setInvitationError(e instanceof Error ? e.message : "تعذر إرسال الدعوة.");
+    } finally { setInvitationLoading(false); }
+  }
+
+  async function revokeOrganizationInvitation(invitationId: string) {
+    if (!selectedOrg || !window.confirm("هل تريد إلغاء هذه الدعوة؟")) return;
+    setInvitationLoading(true); setInvitationError(""); setInvitationSuccess("");
+    try {
+      const { data, error } = await createClient().rpc("revoke_organization_invitation", { p_invitation_id: invitationId });
+      if (error || !Array.isArray(data) || data.length !== 1 || data[0]?.revoked !== true) {
+        throw new Error("تعذر إلغاء الدعوة. ربما تم قبولها أو إلغاؤها بالفعل.");
+      }
+      const { data: sessionData } = await createClient().auth.getSession();
+      await Promise.all([loadInvitations(selectedOrg), sessionData.session ? loadAuditEvents(selectedOrg, sessionData.session.access_token) : Promise.resolve()]);
+      setInvitationSuccess("تم إلغاء الدعوة.");
+    } catch (e) {
+      setInvitationError(e instanceof Error ? e.message : "تعذر إلغاء الدعوة.");
+    } finally { setInvitationLoading(false); }
+  }
+
   async function loadCompanies(orgId: string, token: string) {
     const result = await api("/v1/organizations/" + orgId + "/companies", token);
     const rows = (result.companies || []) as Company[];
@@ -585,7 +638,11 @@ export default function Dashboard({ email }: { email: string }) {
       setOrganizations(orgs);
       const active = orgs.find(o => o.organization_id === selectedOrg)?.organization_id || orgs[0]?.organization_id || "";
       setSelectedOrg(active);
-      if (active) await Promise.all([loadCompanies(active, data.session.access_token), loadMembers(active, data.session.access_token), loadAuditEvents(active, data.session.access_token)]); else { setCompanies([]); setMembers([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); }
+      if (active) {
+        const activeRole = orgs.find(o => o.organization_id === active)?.role || "";
+        await Promise.all([loadCompanies(active, data.session.access_token), loadMembers(active, data.session.access_token), loadAuditEvents(active, data.session.access_token),
+          ["owner", "admin"].includes(activeRole) ? loadInvitations(active) : Promise.resolve().then(() => setInvitations([]))]);
+      } else { setCompanies([]); setMembers([]); setInvitations([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); }
     } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع."); }
     finally { setLoading(false); }
   }
@@ -593,11 +650,13 @@ export default function Dashboard({ email }: { email: string }) {
   useEffect(() => { void load(); }, []);
 
   async function selectOrganization(orgId: string) {
-    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanLimitReached(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
+    setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setInvitations([]); setInvitationError(""); setInvitationSuccess(""); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanLimitReached(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
-      await Promise.all([loadCompanies(orgId, data.session.access_token), loadMembers(orgId, data.session.access_token), loadAuditEvents(orgId, data.session.access_token)]);
+      const role = organizations.find(o => o.organization_id === orgId)?.role || "";
+      await Promise.all([loadCompanies(orgId, data.session.access_token), loadMembers(orgId, data.session.access_token), loadAuditEvents(orgId, data.session.access_token),
+        ["owner", "admin"].includes(role) ? loadInvitations(orgId) : Promise.resolve()]);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الشركات."); }
   }
 
@@ -1060,7 +1119,7 @@ export default function Dashboard({ email }: { email: string }) {
         </div>
       </div> : <div className="empty-state"><h3>لم تنشئ مؤسسة بعد</h3><p>أنشئ مؤسستك الأولى لبدء إعداد الشركات والحسابات.</p></div>}
       {!loading && selectedOrg && <section className="accounting-workspace">
-        <div className="section-heading"><div><h2>إدارة أعضاء المؤسسة</h2><p>إدارة الصلاحيات وإزالة الأعضاء. الدعوات عبر البريد الإلكتروني ستضاف في مرحلة لاحقة.</p></div><span className="count">{members.length} عضو</span></div>
+        <div className="section-heading"><div><h2>إدارة أعضاء المؤسسة</h2><p>إدارة الصلاحيات وإرسال دعوات آمنة بالبريد الإلكتروني وقبولها.</p></div><span className="count">{members.length} عضو</span></div>
         <div className="company-panel">
           {membersLoading ? <div className="mini-empty">جارٍ تحميل الأعضاء...</div> : membersError ? <div className="mini-empty">{membersError}</div> : members.length ? <div className="account-table">
             <div className="account-table-head"><span>معرّف المستخدم</span><span>الصلاحية</span><span>الإجراء</span></div>
@@ -1074,7 +1133,31 @@ export default function Dashboard({ email }: { email: string }) {
               </small>
             </div>)}
           </div> : <div className="mini-empty">لا يوجد أعضاء لعرضهم، أو لا تملك صلاحية إدارة الأعضاء.</div>}
-          {(organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || organizations.find(o => o.organization_id === selectedOrg)?.role === "admin") && <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>تحديث قائمة الأعضاء</button>}
+          {(organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || organizations.find(o => o.organization_id === selectedOrg)?.role === "admin") && <>
+            <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>تحديث قائمة الأعضاء</button>
+            <div className="account-create invitation-panel">
+              <h3>دعوة عضو جديد</h3>
+              <form className="account-form-grid" onSubmit={sendOrganizationInvitation}>
+                <input type="email" value={invitationEmail} onChange={event => setInvitationEmail(event.target.value)} required maxLength={254} placeholder="البريد الإلكتروني للعضو" aria-label="البريد الإلكتروني للعضو" />
+                <select value={invitationRole} onChange={event => setInvitationRole(event.target.value)} aria-label="صلاحية العضو المدعو">
+                  <option value="accountant">محاسب</option><option value="approver">معتمد</option><option value="auditor">مراجع</option>
+                  {currentRole === "owner" && <option value="admin">مسؤول</option>}
+                </select>
+                <button className="primary-button" disabled={invitationLoading || !invitationEmail.trim()}>{invitationLoading ? "جارٍ إرسال الدعوة..." : "إرسال دعوة"}</button>
+              </form>
+              <p className="field-hint">تنتهي الدعوة بعد 7 أيام. لا تُمنح العضوية إلا بعد فتح رابط البريد بحساب يحمل نفس البريد الإلكتروني المؤكد.</p>
+              {invitationError && <p className="alert" role="alert">{invitationError}</p>}
+              {invitationSuccess && <p className="field-hint" role="status">{invitationSuccess}</p>}
+              <h4>الدعوات المعلقة ({invitations.length})</h4>
+              {invitations.length ? <div className="account-table">
+                {invitations.map(invitation => <div className="account-table-row" key={invitation.invitation_id}>
+                  <strong>{invitation.email}<small>{invitation.role === "admin" ? "مسؤول" : invitation.role === "accountant" ? "محاسب" : invitation.role === "approver" ? "معتمد" : "مراجع"}</small></strong>
+                  <span>{new Date(invitation.expires_at).getTime() <= Date.now() ? "انتهت الصلاحية" : "تنتهي " + new Date(invitation.expires_at).toLocaleDateString("ar-EG")}</span>
+                  <button type="button" className="period-action" disabled={invitationLoading} onClick={() => void revokeOrganizationInvitation(invitation.invitation_id)}>إلغاء الدعوة</button>
+                </div>)}
+              </div> : <p className="field-hint">لا توجد دعوات معلقة.</p>}
+            </div>
+          </>}
         </div>
       </section>}
       {!loading && selectedOrg && <section id="audit" className="accounting-workspace">
