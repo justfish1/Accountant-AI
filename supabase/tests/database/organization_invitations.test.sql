@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(21);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -169,6 +169,13 @@ select is(
  (select status from public.organization_invitations where id=:'test_invitation_id'),
  'accepted',
  'accepted invitation is consumed'
+);
+
+delete from auth.users where id='00000000-0000-4000-8000-000000000014';
+select is(
+ (select accepted_by is null from public.organization_invitations where id=:'test_invitation_id'),
+ true,
+ 'accepted invitation history survives deletion of the invited account'
 );
 
 
