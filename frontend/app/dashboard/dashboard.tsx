@@ -586,7 +586,8 @@ export default function Dashboard({ email }: { email: string }) {
       if (!data?.invitation?.id) throw new Error(data?.error || "لم يتم تأكيد إرسال الدعوة.");
       setInvitationEmail("");
       setInvitationSuccess("تم إرسال الدعوة إلى " + data.invitation.email + ". صلاحيتها 7 أيام.");
-      await Promise.all([loadInvitations(selectedOrg), loadAuditEvents(selectedOrg, (await createClient().auth.getSession()).data.session?.access_token || "")]);
+      const { data: sessionData } = await createClient().auth.getSession();
+      await Promise.all([loadInvitations(selectedOrg), sessionData.session ? loadAuditEvents(selectedOrg, sessionData.session.access_token) : Promise.resolve()]);
     } catch (e) {
       setInvitationError(e instanceof Error ? e.message : "تعذر إرسال الدعوة.");
     } finally { setInvitationLoading(false); }
