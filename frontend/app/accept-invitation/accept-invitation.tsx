@@ -19,6 +19,7 @@ export default function AcceptInvitation({ invitationId }: { invitationId: strin
     async function acceptInvitation() {
       if (completed || !active) return;
       completed = true;
+      setError("");
       const { data, error: acceptError } = await supabase.rpc("accept_organization_invitation", {
         p_invitation_id: invitationId,
       });
