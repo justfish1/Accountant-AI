@@ -10,7 +10,7 @@ create table public.organization_invitations (
     and length(email) <= 254
   ),
   role text not null check (role in ('admin', 'accountant', 'approver', 'auditor')),
-  invited_by uuid not null references auth.users(id) on delete restrict,
+  invited_by uuid references auth.users(id) on delete set null,
   status text not null default 'pending'
     check (status in ('pending', 'accepted', 'revoked')),
   expires_at timestamptz not null default (now() + interval '7 days'),
@@ -18,7 +18,7 @@ create table public.organization_invitations (
   accepted_at timestamptz,
   created_at timestamptz not null default now(),
   check (
-    (status = 'accepted' and accepted_by is not null and accepted_at is not null)
+    (status = 'accepted' and accepted_at is not null)
     or (status <> 'accepted' and accepted_by is null and accepted_at is null)
   )
 );
