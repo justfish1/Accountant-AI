@@ -223,6 +223,18 @@ begin
     raise exception using errcode = '42501', message = 'A verified email address is required';
   end if;
 
+  -- Idempotent retries are safe when the same authenticated user already consumed this invite.
+  select i.organization_id, i.role
+  into v_org_id, v_role
+  from public.organization_invitations i
+  where i.id = p_invitation_id
+    and i.status = 'accepted'
+    and i.accepted_by = v_actor;
+  if v_org_id is not null then
+    return query select v_org_id, v_role;
+    return;
+  end if;
+
   select i.organization_id, i.email, i.role
   into v_org_id, v_invited_email, v_role
   from public.organization_invitations i
