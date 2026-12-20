@@ -1,6 +1,6 @@
 begin;
 
-select plan(14);
+select plan(16);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -95,17 +95,26 @@ select throws_ok(
  '42501','A verified email address is required','unverified email cannot accept an invitation'
 );
 
+reset role;
 update auth.users set email_confirmed_at = now() where id='00000000-0000-4000-8000-000000000014';
+insert into public.organization_members(organization_id, user_id, role)
+values ('10000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000014','auditor');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000014',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000014","role":"authenticated"}',true);
 
 select throws_ok(
  format('select * from public.accept_organization_invitation(%L)', :'test_invitation_id'),
  '23505','User is already a member of this organization','acceptance cannot duplicate membership'
 );
 
--- Remove the synthetic membership created by the test above so the real acceptance path can be verified.
+reset role;
 delete from public.organization_members
 where organization_id='10000000-0000-4000-8000-000000000011'
   and user_id='00000000-0000-4000-8000-000000000014';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000014',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000014","role":"authenticated"}',true);
 
 select is(
  (select role from public.accept_organization_invitation(:'test_invitation_id')),
@@ -125,6 +134,19 @@ select is(
  (select status from public.organization_invitations where id=:'test_invitation_id'),
  'accepted',
  'accepted invitation is consumed'
+);
+
+
+reset role;
+insert into public.organization_invitations(id, organization_id, email, role, invited_by, expires_at)
+values ('20000000-0000-4000-8000-000000000099','10000000-0000-4000-8000-000000000011','wrong-invitee@example.invalid','auditor',
+ '00000000-0000-4000-8000-000000000011',now() - interval '1 day');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000015',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000015","role":"authenticated"}',true);
+select throws_ok(
+ $select * from public.accept_organization_invitation('20000000-0000-4000-8000-000000000099')$,
+ '22023','Invitation has expired','expired invitation cannot be accepted'
 );
 
 reset role;
