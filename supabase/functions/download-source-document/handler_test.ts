@@ -23,7 +23,7 @@ function makeRequest(body: unknown = { document_id: document.id }, authorization
 
 function makeDependencies(
   documentRows: unknown = [document],
-  options: { authStatus?: number; signedURL?: unknown; signStatus?: number; auditStatus?: number } = {},
+  options: { authStatus?: number; signedURL?: unknown; signStatus?: number; auditStatus?: number; auditResult?: unknown } = {},
 ) {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const fetcher: typeof fetch = async (input, init) => {
@@ -41,7 +41,7 @@ function makeDependencies(
       });
     }
     if (url.endsWith("/rest/v1/rpc/log_source_document_download")) {
-      return new Response(null, { status: options.auditStatus ?? 204 });
+      return Response.json(options.auditResult ?? true, { status: options.auditStatus ?? 200 });
     }
     return new Response("unexpected request", { status: 500 });
   };
@@ -163,4 +163,12 @@ Deno.test("returns service unavailable when signing cannot be completed", async 
   const { dependencies } = makeDependencies([document], { signStatus: 500 });
   const response = await createDownloadHandler(dependencies)(makeRequest());
   if (response.status !== 502) throw new Error("Expected signing failure response");
+});
+
+Deno.test("withholds the signed URL when the audit RPC returns false", async () => {
+  const { dependencies } = makeDependencies([document], { auditResult: false });
+  const response = await createDownloadHandler(dependencies)(makeRequest());
+  if (response.status !== 502) throw new Error("Unconfirmed audit result was accepted");
+  const body = await response.json();
+  if ("signed_url" in body) throw new Error("Signed URL leaked despite an unconfirmed audit");
 });
