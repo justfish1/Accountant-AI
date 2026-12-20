@@ -148,6 +148,8 @@ export function createDownloadHandler(dependencies: DownloadHandlerDependencies)
         }),
       });
       if (!auditResponse.ok) return json({ error: "Download audit could not be recorded" }, 502);
+      const auditResult = await auditResponse.json();
+      if (auditResult !== true) return json({ error: "Download audit could not be confirmed" }, 502);
     } catch {
       return json({ error: "Download audit service unavailable" }, 503);
     }
