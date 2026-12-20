@@ -22,14 +22,22 @@ function invitationRows() {
   return [{ invitation_id: invitationId, email: "new.user@example.com", role: "accountant", expires_at: "2027-01-01T00:00:00Z" }];
 }
 
+function isEndpoint(rawUrl: string, pathname: string): boolean {
+  try {
+    return new URL(rawUrl).pathname === pathname;
+  } catch {
+    return false;
+  }
+}
+
 function successfulFetcher(captured: { calls: { url: string; init?: RequestInit }[] }) {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     captured.calls.push({ url, init });
-    if (url.endsWith("/auth/v1/user")) return Response.json({ id: userId });
-    if (url.endsWith("/rpc/create_organization_invitation")) return Response.json(invitationRows());
-    if (url.includes("/auth/v1/invite?")) return Response.json({ id: userId });
-    if (url.endsWith("/rpc/revoke_organization_invitation")) return Response.json([{ revoked: true }]);
+    if (isEndpoint(url, "/auth/v1/user")) return Response.json({ id: userId });
+    if (isEndpoint(url, "/rest/v1/rpc/create_organization_invitation")) return Response.json(invitationRows());
+    if (isEndpoint(url, "/auth/v1/invite")) return Response.json({ id: userId });
+    if (isEndpoint(url, "/rest/v1/rpc/revoke_organization_invitation")) return Response.json([{ revoked: true }]);
     return new Response(null, { status: 404 });
   };
 }
@@ -80,8 +88,8 @@ Deno.test("uses caller JWT for invitation authorization and a secret key only fo
   const captured = { calls: [] as { url: string; init?: RequestInit }[] };
   const response = await createInvitationHandler({ env, fetcher: successfulFetcher(captured) })(makeRequest());
   if (response.status !== 201) throw new Error("Expected invitation success");
-  const dbCall = captured.calls.find(call => call.url.endsWith("/rpc/create_organization_invitation"));
-  const authCall = captured.calls.find(call => call.url.includes("/auth/v1/invite?"));
+  const dbCall = captured.calls.find(call => call.isEndpoint(url, "/rest/v1/rpc/create_organization_invitation"));
+  const authCall = captured.calls.find(call => call.isEndpoint(url, "/auth/v1/invite"));
   if (!dbCall || !authCall) throw new Error("Expected both authorization and email delivery calls");
   const dbHeaders = new Headers(dbCall.init?.headers);
   const adminHeaders = new Headers(authCall.init?.headers);
@@ -104,15 +112,15 @@ Deno.test("revokes the database invitation if Auth Admin delivery fails", async 
   const calls: string[] = [];
   const fetcher = async (input: RequestInfo | URL): Promise<Response> => {
     const url = String(input); calls.push(url);
-    if (url.endsWith("/auth/v1/user")) return Response.json({ id: userId });
-    if (url.endsWith("/rpc/create_organization_invitation")) return Response.json(invitationRows());
-    if (url.includes("/auth/v1/invite?")) return new Response("delivery failed", { status: 422 });
-    if (url.endsWith("/rpc/revoke_organization_invitation")) return Response.json([{ revoked: true }]);
+    if (isEndpoint(url, "/auth/v1/user")) return Response.json({ id: userId });
+    if (isEndpoint(url, "/rest/v1/rpc/create_organization_invitation")) return Response.json(invitationRows());
+    if (isEndpoint(url, "/auth/v1/invite")) return new Response("delivery failed", { status: 422 });
+    if (isEndpoint(url, "/rest/v1/rpc/revoke_organization_invitation")) return Response.json([{ revoked: true }]);
     return new Response(null, { status: 404 });
   };
   const response = await createInvitationHandler({ env, fetcher })(makeRequest());
   if (response.status !== 502) throw new Error("Failed delivery was not reported");
-  if (!calls.some(url => url.endsWith("/rpc/revoke_organization_invitation"))) {
+  if (!calls.some(url => isEndpoint(url, "/rest/v1/rpc/revoke_organization_invitation"))) {
     throw new Error("Pending invitation was not revoked after delivery failure");
   }
 });
@@ -120,8 +128,8 @@ Deno.test("revokes the database invitation if Auth Admin delivery fails", async 
 Deno.test("fails closed when the database returns an invalid invitation record", async () => {
   const fetcher = async (input: RequestInfo | URL): Promise<Response> => {
     const url = String(input);
-    if (url.endsWith("/auth/v1/user")) return Response.json({ id: userId });
-    if (url.endsWith("/rpc/create_organization_invitation")) return Response.json([{ invitation_id: "bad" }]);
+    if (isEndpoint(url, "/auth/v1/user")) return Response.json({ id: userId });
+    if (isEndpoint(url, "/rest/v1/rpc/create_organization_invitation")) return Response.json([{ invitation_id: "bad" }]);
     return new Response(null, { status: 404 });
   };
   const response = await createInvitationHandler({ env, fetcher })(makeRequest());
@@ -132,16 +140,16 @@ Deno.test("rejects unsafe or non-allowlisted redirect configuration and revokes 
   const captured: string[] = [];
   const fetcher = async (input: RequestInfo | URL): Promise<Response> => {
     const url = String(input); captured.push(url);
-    if (url.endsWith("/auth/v1/user")) return Response.json({ id: userId });
-    if (url.endsWith("/rpc/create_organization_invitation")) return Response.json(invitationRows());
-    if (url.endsWith("/rpc/revoke_organization_invitation")) return Response.json([{ revoked: true }]);
+    if (isEndpoint(url, "/auth/v1/user")) return Response.json({ id: userId });
+    if (isEndpoint(url, "/rest/v1/rpc/create_organization_invitation")) return Response.json(invitationRows());
+    if (isEndpoint(url, "/rest/v1/rpc/revoke_organization_invitation")) return Response.json([{ revoked: true }]);
     return new Response(null, { status: 404 });
   };
   const response = await createInvitationHandler({
     env: { ...env, redirectUrl: "https://evil.example.com/landing" }, fetcher,
   })(makeRequest());
   if (response.status !== 503) throw new Error("Unsafe redirect was accepted");
-  if (!captured.some(url => url.endsWith("/rpc/revoke_organization_invitation"))) {
+  if (!captured.some(url => isEndpoint(url, "/rest/v1/rpc/revoke_organization_invitation"))) {
     throw new Error("Invitation was not revoked after redirect validation failed");
   }
 });
@@ -150,8 +158,8 @@ Deno.test("maps authorization and conflict failures without exposing database in
   for (const [status, expected] of [[403, 403], [409, 409]] as const) {
     const fetcher = async (input: RequestInfo | URL): Promise<Response> => {
       const url = String(input);
-      if (url.endsWith("/auth/v1/user")) return Response.json({ id: userId });
-      if (url.endsWith("/rpc/create_organization_invitation")) return new Response("private database detail", { status });
+      if (isEndpoint(url, "/auth/v1/user")) return Response.json({ id: userId });
+      if (isEndpoint(url, "/rest/v1/rpc/create_organization_invitation")) return new Response("private database detail", { status });
       return new Response(null, { status: 404 });
     };
     const response = await createInvitationHandler({ env, fetcher })(makeRequest());
