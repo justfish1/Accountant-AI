@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(22);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -41,6 +41,12 @@ select is(
  (select count(*)::integer from public.list_organization_invitations('10000000-0000-4000-8000-000000000011')),
  1,
  'owner can list pending invitations'
+);
+
+select throws_ok(
+ $select * from public.organization_invitations$,
+ '42501','permission denied for table organization_invitations',
+ 'authenticated users cannot read invitation records directly'
 );
 
 select invitation_id as revoke_invitation_id
