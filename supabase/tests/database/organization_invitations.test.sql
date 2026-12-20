@@ -25,14 +25,14 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000011","role":"authenticated"}',true);
 
-select invitation_id as test_invitation_id
+select invitation_id as test_invitation_id, role as test_invitation_role
 from public.create_organization_invitation(
  '10000000-0000-4000-8000-000000000011','New-Invitee@example.invalid','accountant'
 )
 \gset
 
 select is(
- (select role from public.organization_invitations where id = :'test_invitation_id'),
+ :'test_invitation_role',
  'accountant',
  'owner can invite a new email with a permitted role'
 );
@@ -55,11 +55,15 @@ select is(
  'owner can revoke a pending invitation'
 );
 
+reset role;
 select is(
  (select status from public.organization_invitations where id = :'revoke_invitation_id'),
  'revoked',
  'revocation consumes the invitation'
 );
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000011","role":"authenticated"}',true);
 
 select throws_ok(
  $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','bad-email','accountant')$$,
@@ -160,6 +164,7 @@ select is(
  'acceptance creates exactly one organization membership'
 );
 
+reset role;
 select is(
  (select status from public.organization_invitations where id=:'test_invitation_id'),
  'accepted',
