@@ -1,6 +1,6 @@
 begin;
 
-select plan(16);
+select plan(19);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -43,6 +43,24 @@ select is(
  'owner can list pending invitations'
 );
 
+select invitation_id as revoke_invitation_id
+from public.create_organization_invitation(
+ '10000000-0000-4000-8000-000000000011','cancel-me@example.invalid','auditor'
+)
+\gset
+
+select is(
+ (select revoked from public.revoke_organization_invitation(:'revoke_invitation_id')),
+ true,
+ 'owner can revoke a pending invitation'
+);
+
+select is(
+ (select status from public.organization_invitations where id = :'revoke_invitation_id'),
+ 'revoked',
+ 'revocation consumes the invitation'
+);
+
 select throws_ok(
  $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','bad-email','accountant')$$,
  '22023','A valid email address is required','malformed email is rejected'
@@ -70,6 +88,12 @@ select throws_ok(
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000012',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000012","role":"authenticated"}',true);
+
+select is(
+ (select role from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','admin-invite@example.invalid','approver')),
+ 'approver',
+ 'admin can invite non-admin roles'
+);
 
 select throws_ok(
  $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','admin-role@example.invalid','admin')$$,
