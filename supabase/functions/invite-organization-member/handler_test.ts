@@ -88,8 +88,8 @@ Deno.test("uses caller JWT for invitation authorization and a secret key only fo
   const captured = { calls: [] as { url: string; init?: RequestInit }[] };
   const response = await createInvitationHandler({ env, fetcher: successfulFetcher(captured) })(makeRequest());
   if (response.status !== 201) throw new Error("Expected invitation success");
-  const dbCall = captured.calls.find(call => call.isEndpoint(url, "/rest/v1/rpc/create_organization_invitation"));
-  const authCall = captured.calls.find(call => call.isEndpoint(url, "/auth/v1/invite"));
+  const dbCall = captured.calls.find(call => isEndpoint(call.url, "/rest/v1/rpc/create_organization_invitation"));
+  const authCall = captured.calls.find(call => isEndpoint(call.url, "/auth/v1/invite"));
   if (!dbCall || !authCall) throw new Error("Expected both authorization and email delivery calls");
   const dbHeaders = new Headers(dbCall.init?.headers);
   const adminHeaders = new Headers(authCall.init?.headers);
