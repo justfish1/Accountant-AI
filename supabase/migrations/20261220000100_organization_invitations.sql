@@ -6,7 +6,7 @@ create table public.organization_invitations (
   organization_id uuid not null references public.organizations(id) on delete cascade,
   email text not null check (
     email = lower(btrim(email))
-    and email ~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'
+    and email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
     and length(email) <= 254
   ),
   role text not null check (role in ('admin', 'accountant', 'approver', 'auditor')),
@@ -66,7 +66,7 @@ begin
 
   v_email := pg_catalog.lower(pg_catalog.btrim(p_email));
   if v_email is null or pg_catalog.length(v_email) > 254
-     or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$' then
+     or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
     raise exception using errcode = '22023', message = 'A valid email address is required';
   end if;
 
