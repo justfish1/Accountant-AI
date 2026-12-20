@@ -113,7 +113,7 @@ begin
   values (
     p_organization_id, v_actor, 'organization_invitation.created',
     'organization_invitation', v_invitation_id,
-    pg_catalog.jsonb_build_object('email', v_email, 'role', p_role, 'expires_at', v_expires_at)
+    pg_catalog.jsonb_build_object('role', p_role, 'expires_at', v_expires_at)
   );
 
   return query select v_invitation_id, v_email, p_role, v_expires_at;
@@ -260,7 +260,7 @@ begin
   values (
     v_org_id, v_actor, 'organization_invitation.accepted',
     'organization_invitation', p_invitation_id,
-    pg_catalog.jsonb_build_object('email', v_email, 'role', v_role)
+    pg_catalog.jsonb_build_object('role', v_role)
   );
 
   return query select v_org_id, v_role;
