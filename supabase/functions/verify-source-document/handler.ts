@@ -191,6 +191,11 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
         if (!finalizeResponse.ok) {
           return json({ error: "Invalid file was blocked but its status could not be finalized" }, 502);
         }
+        const finalizedRows = await finalizeResponse.json();
+        if (!Array.isArray(finalizedRows) || finalizedRows.length !== 1 ||
+            finalizedRows[0].document_id !== document.id || finalizedRows[0].status !== finalStatus) {
+          return json({ error: "Invalid file finalization could not be confirmed" }, 409);
+        }
       } catch {
         return json({ error: "Invalid file was blocked but its status could not be finalized" }, 502);
       }
