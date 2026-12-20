@@ -243,6 +243,17 @@ begin
   for update;
 
   if v_org_id is null then
+    -- Another request may have accepted the row while this request waited for its lock.
+    select i.organization_id, i.role
+    into v_org_id, v_role
+    from public.organization_invitations i
+    where i.id = p_invitation_id
+      and i.status = 'accepted'
+      and i.accepted_by = v_actor;
+    if v_org_id is not null then
+      return query select v_org_id, v_role;
+      return;
+    end if;
     raise exception using errcode = 'P0002', message = 'Pending invitation not found';
   end if;
   if v_invited_email <> v_email then
