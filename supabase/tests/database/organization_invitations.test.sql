@@ -1,0 +1,129 @@
+begin;
+
+select plan(14);
+
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+values
+ ('00000000-0000-4000-8000-000000000011','authenticated','authenticated','owner-invite-test@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000012','authenticated','authenticated','admin-invite-test@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000013','authenticated','authenticated','member-invite-test@example.invalid','',now(),now(),now()),
+ ('00000000-0000-4000-8000-000000000014','authenticated','authenticated','new-invitee@example.invalid','',null,now(),now()),
+ ('00000000-0000-4000-8000-000000000015','authenticated','authenticated','wrong-invitee@example.invalid','',now(),now(),now());
+
+insert into public.organizations(id,name) values
+ ('10000000-0000-4000-8000-000000000011','Invitation Tenant A'),
+ ('10000000-0000-4000-8000-000000000012','Invitation Tenant B');
+
+insert into public.organization_members(organization_id,user_id,role) values
+ ('10000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000011','owner'),
+ ('10000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000012','admin'),
+ ('10000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000013','accountant'),
+ ('10000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000015','owner');
+
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000011","role":"authenticated"}',true);
+
+select is(
+ (select role from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','New-Invitee@example.invalid','accountant')),
+ 'accountant',
+ 'owner can invite a new email with a permitted role'
+);
+
+select is(
+ (select count(*)::integer from public.list_organization_invitations('10000000-0000-4000-8000-000000000011')),
+ 1,
+ 'owner can list pending invitations'
+);
+
+select throws_ok(
+ $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','bad-email','accountant')$$,
+ '22023','A valid email address is required','malformed email is rejected'
+);
+
+select throws_ok(
+ $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','new-admin@example.invalid','owner')$$,
+ '22023','Unsupported invitation role','owner role cannot be invited'
+);
+
+select throws_ok(
+ $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','member-invite-test@example.invalid','accountant')$$,
+ '23505','Email is already a member of this organization','existing organization member cannot be invited again'
+);
+
+select throws_ok(
+ $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','new-invitee@example.invalid','accountant')$$,
+ '23505','A pending invitation already exists for this email','duplicate pending invitation is rejected'
+);
+
+select throws_ok(
+ $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000012','cross-tenant@example.invalid','accountant')$$,
+ '42501','Organization administrator access required','owner of tenant A cannot invite into tenant B'
+);
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000012',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000012","role":"authenticated"}',true);
+
+select throws_ok(
+ $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','admin-role@example.invalid','admin')$$,
+ '42501','Only an owner can invite an administrator','admin cannot grant administrator role'
+);
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000013',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000013","role":"authenticated"}',true);
+
+select throws_ok(
+ $$select * from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','denied@example.invalid','accountant')$$,
+ '42501','Organization administrator access required','non-admin member cannot invite'
+);
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000011","role":"authenticated"}',true);
+select invitation_id as test_invitation_id
+from public.create_organization_invitation('10000000-0000-4000-8000-000000000011','new-invitee@example.invalid','accountant')
+\gset
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000014',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000014","role":"authenticated"}',true);
+
+select throws_ok(
+ format('select * from public.accept_organization_invitation(%L)', :'test_invitation_id'),
+ '42501','A verified email address is required','unverified email cannot accept an invitation'
+);
+
+update auth.users set email_confirmed_at = now() where id='00000000-0000-4000-8000-000000000014';
+
+select throws_ok(
+ format('select * from public.accept_organization_invitation(%L)', :'test_invitation_id'),
+ '23505','User is already a member of this organization','acceptance cannot duplicate membership'
+);
+
+-- Remove the synthetic membership created by the test above so the real acceptance path can be verified.
+delete from public.organization_members
+where organization_id='10000000-0000-4000-8000-000000000011'
+  and user_id='00000000-0000-4000-8000-000000000014';
+
+select is(
+ (select role from public.accept_organization_invitation(:'test_invitation_id')),
+ 'accountant',
+ 'verified invited email can accept the invitation'
+);
+
+select is(
+ (select count(*)::integer from public.organization_members
+  where organization_id='10000000-0000-4000-8000-000000000011'
+    and user_id='00000000-0000-4000-8000-000000000014' and role='accountant'),
+ 1,
+ 'acceptance creates exactly one organization membership'
+);
+
+select is(
+ (select status from public.organization_invitations where id=:'test_invitation_id'),
+ 'accepted',
+ 'accepted invitation is consumed'
+);
+
+reset role;
+select * from finish();
+rollback;
