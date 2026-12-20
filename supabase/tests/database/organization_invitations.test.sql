@@ -1,6 +1,6 @@
 begin;
 
-select plan(19);
+select plan(20);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -144,6 +144,12 @@ select is(
  (select role from public.accept_organization_invitation(:'test_invitation_id')),
  'accountant',
  'verified invited email can accept the invitation'
+);
+
+select is(
+ (select role from public.accept_organization_invitation(:'test_invitation_id')),
+ 'accountant',
+ 'same authenticated user can safely retry an already accepted invitation'
 );
 
 select is(
