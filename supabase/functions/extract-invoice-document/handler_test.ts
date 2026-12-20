@@ -43,6 +43,14 @@ const extraction = {
   status: "needs_review",
 };
 
+function isOcrProviderCall(rawUrl: string): boolean {
+  try {
+    return new URL(rawUrl).hostname === "ocr.example.com";
+  } catch {
+    return false;
+  }
+}
+
 function makeRequest(id = documentId, authorization = "Bearer user-token") {
   return new Request(baseUrl + "/functions/v1/extract-invoice-document", {
     method: "POST",
@@ -130,7 +138,7 @@ Deno.test("returns not found when caller RLS hides the source document", async (
   const { dependencies, calls } = makeDependencies({ metadata: [] });
   const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
   if (response.status !== 404) throw new Error("RLS-hidden document was exposed");
-  if (calls.some((call) => call.url.includes("/storage/v1/") || call.url.includes("ocr.example.com"))) {
+  if (calls.some((call) => call.url.includes("/storage/v1/") || isOcrProviderCall(call.url))) {
     throw new Error("Private file or provider was accessed for hidden metadata");
   }
 });
@@ -145,7 +153,7 @@ Deno.test("requires a verified invoice with a trusted digest and reserved path",
     const { dependencies, calls } = makeDependencies({ metadata: [candidate] });
     const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
     if (![409, 422].includes(response.status)) throw new Error("Invalid source metadata was accepted");
-    if (calls.some((call) => call.url.includes("ocr.example.com"))) {
+    if (calls.some((call) => isOcrProviderCall(call.url))) {
       throw new Error("Provider was called for invalid source metadata");
     }
   }
@@ -155,7 +163,7 @@ Deno.test("rechecks accounting membership before reading private storage", async
   const { dependencies, calls } = makeDependencies({ memberships: [{ role: "auditor" }] });
   const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
   if (response.status !== 403) throw new Error("Non-accounting role was allowed to extract");
-  if (calls.some((call) => call.url.includes("/storage/v1/") || call.url.includes("ocr.example.com"))) {
+  if (calls.some((call) => call.url.includes("/storage/v1/") || isOcrProviderCall(call.url))) {
     throw new Error("Storage or provider accessed without accounting membership");
   }
 });
@@ -165,7 +173,7 @@ Deno.test("fails closed when provider configuration or processing approval is mi
     const { dependencies, calls } = makeDependencies(options);
     const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
     if (response.status !== 503) throw new Error("Unapproved or unconfigured OCR provider was accepted");
-    if (calls.some((call) => call.url.includes("/storage/v1/") || call.url.includes("ocr.example.com"))) {
+    if (calls.some((call) => call.url.includes("/storage/v1/") || isOcrProviderCall(call.url))) {
       throw new Error("Private file or provider accessed before approval");
     }
   }
@@ -184,7 +192,7 @@ Deno.test("rejects stored content whose size or digest differs from verified met
   const { dependencies, calls } = makeDependencies({ bytes: new TextEncoder().encode("different bytes") });
   const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
   if (response.status !== 422 && response.status !== 409) throw new Error("Mismatched source content was accepted");
-  if (calls.some((call) => call.url.includes("ocr.example.com"))) {
+  if (calls.some((call) => isOcrProviderCall(call.url))) {
     throw new Error("Provider was called with content that failed integrity checks");
   }
 });
