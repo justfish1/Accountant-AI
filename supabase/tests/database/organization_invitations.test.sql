@@ -32,8 +32,8 @@ from public.create_organization_invitation(
 \gset
 
 select is(
- :'test_invitation_role',
- 'accountant',
+ :'test_invitation_role'::text,
+ 'accountant'::text,
  'owner can invite a new email with a permitted role'
 );
 
