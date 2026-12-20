@@ -1,4 +1,3 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { validateInvoiceExtraction } from "./validation.ts";
 import { validateAdapterUrl } from "./adapter.ts";
 
