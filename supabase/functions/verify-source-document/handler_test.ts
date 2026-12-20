@@ -67,7 +67,8 @@ function makeDependencies(
       if ((options.finalizeStatus ?? 200) !== 200) {
         return new Response("finalize error", { status: options.finalizeStatus });
       }
-      return Response.json(options.finalizedRows ?? [{ document_id: documentId, status: "uploaded" }]);
+      const payload = JSON.parse(String(init?.body));
+      return Response.json(options.finalizedRows ?? [{ document_id: documentId, status: payload.p_final_status }]);
     }
     return new Response("unexpected request", { status: 500 });
   };
@@ -191,4 +192,13 @@ Deno.test("blocks finalization when the database RPC fails or returns an unexpec
   const unexpected = makeDependencies({ finalizedRows: [{ document_id: documentId, status: "rejected" }] });
   const unexpectedResponse = await createVerificationHandler(unexpected.dependencies)(makeRequest());
   if (unexpectedResponse.status !== 409) throw new Error("Unexpected final status was accepted");
+});
+
+Deno.test("does not report invalid-file rejection unless the database confirms the exact final state", async () => {
+  const { dependencies } = makeDependencies({
+    bytes: new TextEncoder().encode("invalid"),
+    finalizedRows: [{ document_id: documentId, status: "uploaded" }],
+  });
+  const response = await createVerificationHandler(dependencies)(makeRequest());
+  if (response.status !== 409) throw new Error("Unexpected finalization state was accepted");
 });
