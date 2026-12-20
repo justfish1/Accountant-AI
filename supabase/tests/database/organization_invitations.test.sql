@@ -139,13 +139,20 @@ select is(
 
 reset role;
 insert into public.organization_invitations(id, organization_id, email, role, invited_by, expires_at)
-values ('20000000-0000-4000-8000-000000000099','10000000-0000-4000-8000-000000000011','wrong-invitee@example.invalid','auditor',
- '00000000-0000-4000-8000-000000000011',now() - interval '1 day');
+values
+ ('20000000-0000-4000-8000-000000000098','10000000-0000-4000-8000-000000000011','different-email@example.invalid','auditor',
+  '00000000-0000-4000-8000-000000000011',now() + interval '1 day'),
+ ('20000000-0000-4000-8000-000000000099','10000000-0000-4000-8000-000000000011','wrong-invitee@example.invalid','auditor',
+  '00000000-0000-4000-8000-000000000011',now() - interval '1 day');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000015',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000015","role":"authenticated"}',true);
 select throws_ok(
- $select * from public.accept_organization_invitation('20000000-0000-4000-8000-000000000099')$,
+ format('select * from public.accept_organization_invitation(%L)', '20000000-0000-4000-8000-000000000098'),
+ '42501','Invitation email does not match the verified account','a different verified email cannot accept the invitation'
+);
+select throws_ok(
+ format('select * from public.accept_organization_invitation(%L)', '20000000-0000-4000-8000-000000000099'),
  '22023','Invitation has expired','expired invitation cannot be accepted'
 );
 
