@@ -497,7 +497,7 @@ def test_provider_rejects_streamed_response_over_size_limit():
 
 def test_provider_rejects_invalid_utf8_response():
     def handler(request):
-        return httpx.Response(200, content=b"\\xff\\xfe")
+        return httpx.Response(200, content=b"\xff\xfe")
 
     settings = Settings(
         supabase_url="https://project.supabase.co",
