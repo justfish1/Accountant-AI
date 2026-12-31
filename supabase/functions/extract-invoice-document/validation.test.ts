@@ -68,6 +68,8 @@ Deno.test("adds a review warning when invoice totals do not reconcile", () => {
     tax_total: "14.00",
     grand_total: "120.00",
     evidence: [
+      { field_path: "subtotal", excerpt: "100.00" },
+      { field_path: "tax_total", excerpt: "14.00" },
       { field_path: "grand_total", excerpt: "120.00" },
     ],
   });
