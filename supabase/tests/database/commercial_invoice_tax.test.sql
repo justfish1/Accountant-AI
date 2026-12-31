@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(26);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000031','authenticated','authenticated','tax-invoice-creator@example.invalid','',now(),now(),now()),
@@ -120,6 +120,21 @@ select is((select sum(credit) from public.journal_entry_lines where journal_entr
 select is((select sum(debit) from public.journal_entry_lines where journal_entry_id=(select journal_entry_id from public.commercial_invoices where document_number='BILL-TAX-1')),
  (select sum(credit) from public.journal_entry_lines where journal_entry_id=(select journal_entry_id from public.commercial_invoices where document_number='BILL-TAX-1')),
  'purchase tax journal remains balanced');
+
+
+-- Deleting the final draft line must reset all persisted totals, not leave stale values.
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000031',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000031","role":"authenticated"}',true);
+select * from public.create_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
+ '40000000-0000-4000-8000-000000000031','sales_invoice','INV-DELETE-LAST-LINE','2026-06-03',null,'EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"Temporary service","quantity":"1","unit_price":"40","line_total":"40"}]'::jsonb);
+reset role;
+delete from public.commercial_invoice_lines
+ where invoice_id=(select id from public.commercial_invoices where document_number='INV-DELETE-LAST-LINE');
+select is((select subtotal_amount from public.commercial_invoices where document_number='INV-DELETE-LAST-LINE'),0::numeric,'deleting final line resets subtotal');
+select is((select tax_total_amount from public.commercial_invoices where document_number='INV-DELETE-LAST-LINE'),0::numeric,'deleting final line resets tax total');
+select is((select total_amount from public.commercial_invoices where document_number='INV-DELETE-LAST-LINE'),0::numeric,'deleting final line resets invoice total');
 
 select * from finish();
 reset role;
