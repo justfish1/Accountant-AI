@@ -48,7 +48,7 @@ function makeDependencies(
   const getEnv = (name: string) => ({
     SUPABASE_URL: baseUrl,
     SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: "publishable-test" }),
-    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "secret-test" }),
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_test" }),
   } as Record<string, string>)[name];
   return { dependencies: { getEnv, fetcher }, calls };
 }
@@ -130,8 +130,9 @@ Deno.test("uses caller JWT for RLS lookup and service credentials only for signi
     throw new Error("Metadata lookup did not preserve caller RLS context");
   }
   for (const call of [signCall, auditCall]) {
-    if (!call || new Headers(call.init?.headers).get("Authorization") !== "Bearer secret-test") {
-      throw new Error("Privileged service call did not use service credential");
+    if (!call || new Headers(call.init?.headers).get("apikey") !== "sb_secret_test" ||
+        new Headers(call.init?.headers).has("Authorization")) {
+      throw new Error("Opaque Supabase secret key was not sent through apikey only");
     }
   }
   const auditBody = JSON.parse(String(auditCall?.init?.body));

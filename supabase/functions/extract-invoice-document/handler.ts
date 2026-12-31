@@ -1,5 +1,6 @@
+import { createServiceHeaders } from "../_shared/service-headers.ts";
 import { validateInvoiceExtraction } from "./validation.ts";
-import { validateAdapterUrl } from "./adapter.ts";
+import { readLimitedBytes, validateAdapterUrl } from "./adapter.ts";
 
 const BUCKET = "accounting-documents";
 const MAX_BYTES = 15 * 1024 * 1024;
@@ -115,6 +116,7 @@ export function createInvoiceExtractionHandler(dependencies: ExtractionHandlerDe
   try {
     const authResponse = await fetcher(`${baseUrl}/auth/v1/user`, {
       headers: { apikey: publishableKey, Authorization: authorization },
+      signal: AbortSignal.timeout(15_000),
     });
     if (!authResponse.ok) return json({ error: "Invalid or expired session" }, 401);
     const user = await authResponse.json();
@@ -131,7 +133,7 @@ export function createInvoiceExtractionHandler(dependencies: ExtractionHandlerDe
       select: "id,organization_id,company_id,original_filename,declared_media_type,byte_size,category,status,storage_bucket,storage_path,sha256",
       id: `eq.${documentId}`, limit: "1",
     });
-    const response = await fetcher(`${baseUrl}/rest/v1/source_documents?${query}`, { headers: userHeaders });
+    const response = await fetcher(`${baseUrl}/rest/v1/source_documents?${query}`, { headers: userHeaders, signal: AbortSignal.timeout(15_000) });
     if (!response.ok) return json({ error: "Document access check failed" }, 502);
     const rows = await response.json();
     if (!Array.isArray(rows) || rows.length !== 1) return json({ error: "Document not found or access denied" }, 404);
@@ -156,7 +158,7 @@ export function createInvoiceExtractionHandler(dependencies: ExtractionHandlerDe
       select: "role", organization_id: `eq.${document.organization_id}`,
       user_id: `eq.${userId}`, limit: "1",
     });
-    const response = await fetcher(`${baseUrl}/rest/v1/organization_members?${membershipQuery}`, { headers: userHeaders });
+    const response = await fetcher(`${baseUrl}/rest/v1/organization_members?${membershipQuery}`, { headers: userHeaders, signal: AbortSignal.timeout(15_000) });
     if (!response.ok) return json({ error: "Document permission check failed" }, 502);
     if (!hasAccountingRole(await response.json())) return json({ error: "Accounting membership is required" }, 403);
   } catch {
@@ -182,18 +184,18 @@ export function createInvoiceExtractionHandler(dependencies: ExtractionHandlerDe
     return json({ error: "Invoice OCR provider URL must match the explicitly approved HTTPS hostname" }, 503);
   }
 
-  const adminHeaders = { apikey: secretKey, Authorization: `Bearer ${secretKey}` };
+  const adminHeaders = createServiceHeaders(secretKey);
   let bytes: Uint8Array;
   try {
     const fileResponse = await fetcher(`${baseUrl}/storage/v1/object/${BUCKET}/${encodePath(document.storage_path)}`, {
       headers: adminHeaders,
+      signal: AbortSignal.timeout(30_000),
     });
     if (!fileResponse.ok) return json({ error: "Verified invoice file could not be retrieved" }, 502);
-    const buffer = await fileResponse.arrayBuffer();
-    if (buffer.byteLength !== document.byte_size || buffer.byteLength > MAX_BYTES) {
+    bytes = await readLimitedBytes(fileResponse, Math.min(document.byte_size, MAX_BYTES));
+    if (bytes.byteLength !== document.byte_size) {
       return json({ error: "Stored invoice size does not match verified metadata" }, 422);
     }
-    bytes = new Uint8Array(buffer);
   } catch {
     return json({ error: "Invoice storage service unavailable" }, 503);
   }
@@ -214,7 +216,7 @@ export function createInvoiceExtractionHandler(dependencies: ExtractionHandlerDe
         language_hint: "ar,en",
         required_output: "InvoiceExtraction-v1; JSON only; status must be needs_review; include field-level evidence and confidence",
       }),
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout(90_000),
       redirect: "error",
     });
   } catch {
@@ -231,7 +233,7 @@ export function createInvoiceExtractionHandler(dependencies: ExtractionHandlerDe
   try {
     const saveResponse = await fetcher(`${baseUrl}/rest/v1/rpc/save_invoice_extraction_attempt`, {
       method: "POST",
-      headers: { ...adminHeaders, "Content-Type": "application/json" },
+      headers: createServiceHeaders(secretKey, "application/json"),
       body: JSON.stringify({
         p_organization_id: document.organization_id,
         p_company_id: document.company_id,
@@ -243,6 +245,7 @@ export function createInvoiceExtractionHandler(dependencies: ExtractionHandlerDe
         p_confidence: extraction.confidence,
         p_extraction_payload: extraction,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
     if (!saveResponse.ok) return json({ error: "Invoice extraction could not be safely saved", code: "invoice_ocr_persistence_error" }, 502);
     const saved = await saveResponse.json();

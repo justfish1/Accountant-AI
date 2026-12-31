@@ -75,7 +75,7 @@ function makeDependencies(
   const getEnv = (name: string) => ({
     SUPABASE_URL: baseUrl,
     SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: "publishable-test" }),
-    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "secret-test" }),
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_test" }),
   } as Record<string, string>)[name];
   return { dependencies: { getEnv, fetcher }, calls };
 }
@@ -120,8 +120,9 @@ Deno.test("uses caller token for membership and service credentials for privileg
     throw new Error("Membership check did not use caller JWT");
   }
   const storageCall = calls.find((call) => call.url.includes("/storage/v1/object/"));
-  if (new Headers(storageCall?.init?.headers).get("Authorization") !== "Bearer secret-test") {
-    throw new Error("Storage verification did not use service credentials");
+  if (new Headers(storageCall?.init?.headers).get("apikey") !== "sb_secret_test" ||
+      new Headers(storageCall?.init?.headers).has("Authorization")) {
+    throw new Error("Opaque Supabase secret key was not used for Storage verification");
   }
   const finalizeCall = calls.find((call) => call.url.endsWith("/rest/v1/rpc/finalize_source_document_upload"));
   const payload = JSON.parse(String(finalizeCall?.init?.body));

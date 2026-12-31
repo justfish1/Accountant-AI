@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert";
-import { readLimitedJson, validateAdapterUrl } from "./adapter.ts";
+import { readLimitedBytes, readLimitedJson, validateAdapterUrl } from "./adapter.ts";
 
 Deno.test("adapter URL must match the explicitly approved HTTPS host", () => {
   assertEquals(
@@ -27,4 +27,34 @@ Deno.test("adapter JSON response is bounded even without content-length", async 
     },
   }));
   await assertRejects(() => readLimitedJson(oversized));
+});
+
+
+Deno.test("invoice source reader accepts content within the ceiling", async () => {
+  const result = await readLimitedBytes(new Response(new TextEncoder().encode("invoice")), 32);
+  if (new TextDecoder().decode(result) !== "invoice") throw new Error("Source bytes were not preserved");
+});
+
+Deno.test("invoice source reader rejects oversized declared and streamed bodies", async () => {
+  for (const response of [
+    new Response("x", { headers: { "content-length": "33" } }),
+    new Response(new Uint8Array(33)),
+  ]) {
+    let rejected = false;
+    try { await readLimitedBytes(response, 32); } catch { rejected = true; }
+    if (!rejected) throw new Error("Oversized source was accepted");
+  }
+});
+
+Deno.test("invoice source reader rejects malformed length, empty body, and invalid ceiling", async () => {
+  const cases: Array<[Response, number]> = [
+    [new Response("x", { headers: { "content-length": "NaN" } }), 32],
+    [new Response(null), 32],
+    [new Response("x"), 15 * 1024 * 1024 + 1],
+  ];
+  for (const [response, limit] of cases) {
+    let rejected = false;
+    try { await readLimitedBytes(response, limit); } catch { rejected = true; }
+    if (!rejected) throw new Error("Invalid source read was accepted");
+  }
 });

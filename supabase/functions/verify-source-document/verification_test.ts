@@ -1,5 +1,6 @@
 import {
   MAX_BYTES,
+  readLimitedDocumentBytes,
   hasAccountingMembership,
   sha256Hex,
   signatureMatches,
@@ -70,5 +71,34 @@ Deno.test("accepts only active owner, admin, or accountant membership", () => {
 Deno.test("rejects missing, non-accounting, or ambiguous memberships", () => {
   for (const rows of [[], [{ role: "auditor" }], [{ role: "approver" }], [{ role: "accountant" }, { role: "owner" }], null]) {
     if (hasAccountingMembership(rows)) throw new Error("Non-accounting membership must be rejected");
+  }
+});
+
+
+Deno.test("bounded verification reader accepts bytes within the limit", async () => {
+  const result = await readLimitedDocumentBytes(new Response(new TextEncoder().encode("small")), 16);
+  if (new TextDecoder().decode(result) !== "small") throw new Error("Document bytes were not preserved");
+});
+
+Deno.test("bounded verification reader rejects oversized declared and streamed bodies", async () => {
+  for (const response of [
+    new Response("x", { headers: { "content-length": String(MAX_BYTES + 1) } }),
+    new Response(new Uint8Array(33)),
+  ]) {
+    let rejected = false;
+    try { await readLimitedDocumentBytes(response, 32); } catch { rejected = true; }
+    if (!rejected) throw new Error("Oversized document was accepted");
+  }
+});
+
+Deno.test("bounded verification reader rejects malformed lengths, missing bodies, and invalid limits", async () => {
+  for (const [response, limit] of [
+    [new Response("x", { headers: { "content-length": "not-a-number" } }), 32],
+    [new Response(null), 32],
+    [new Response("x"), MAX_BYTES + 1],
+  ] as const) {
+    let rejected = false;
+    try { await readLimitedDocumentBytes(response, limit); } catch { rejected = true; }
+    if (!rejected) throw new Error("Invalid document read was accepted");
   }
 });
