@@ -36,6 +36,8 @@ const extraction = {
     { field_path: "invoice_number", excerpt: "INV-001" },
     { field_path: "issue_date", excerpt: "2026-12-01" },
     { field_path: "currency", excerpt: "EGP" },
+    { field_path: "subtotal", excerpt: "100.00" },
+    { field_path: "tax_total", excerpt: "15.00" },
     { field_path: "grand_total", excerpt: "115.00" },
   ],
   warnings: [],
@@ -261,4 +263,64 @@ Deno.test("blocks oversized provider output and persistence failures", async () 
   const failedSave = makeDependencies({ saveStatus: 500 });
   const saveResponse = await createInvoiceExtractionHandler(failedSave.dependencies)(makeRequest());
   if (saveResponse.status !== 502) throw new Error("Persistence failure was not surfaced");
+});
+
+
+Deno.test("rejects JSON numbers for exact invoice monetary values", async () => {
+  for (const field of ["subtotal", "tax_total", "grand_total"]) {
+    const { dependencies } = makeDependencies({
+      providerResponse: { confidence: 0.9, [field]: 12.34 },
+    });
+    const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
+    if (response.status !== 502) throw new Error(`Numeric ${field} was accepted`);
+  }
+});
+
+Deno.test("requires evidence for every populated monetary field and invoice line value", async () => {
+  const missingAmountEvidence = makeDependencies({
+    providerResponse: {
+      subtotal: "100.00",
+      tax_total: "14.00",
+      confidence: 0.9,
+      evidence: [{ field_path: "subtotal", excerpt: "Subtotal 100.00" }],
+    },
+  });
+  const first = await createInvoiceExtractionHandler(missingAmountEvidence.dependencies)(makeRequest());
+  if (first.status !== 502) throw new Error("Monetary value without evidence was accepted");
+
+  const missingLineEvidence = makeDependencies({
+    providerResponse: {
+      lines: [{
+        description: "Consulting",
+        quantity: "2",
+        unit_price: "50.00",
+        net_amount: "100.00",
+        confidence: 0.9,
+      }],
+      confidence: 0.9,
+      evidence: [{ field_path: "lines.0.description", excerpt: "Consulting" }],
+    },
+  });
+  const second = await createInvoiceExtractionHandler(missingLineEvidence.dependencies)(makeRequest());
+  if (second.status !== 502) throw new Error("Invoice line values without evidence were accepted");
+});
+
+Deno.test("uses exact decimal arithmetic for large invoice values", async () => {
+  const { dependencies } = makeDependencies({
+    providerResponse: {
+      subtotal: "9999999999999999.9000",
+      grand_total: "9999999999999999.8000",
+      confidence: 0.9,
+      evidence: [
+        { field_path: "subtotal", excerpt: "Subtotal 9999999999999999.9000" },
+        { field_path: "grand_total", excerpt: "Total 9999999999999999.8000" },
+      ],
+    },
+  });
+  const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
+  const body = await response.json();
+  if (response.status !== 201 ||
+      !body.extraction.warnings.includes("invoice_total_mismatch")) {
+    throw new Error("Large-value decimal mismatch was lost during arithmetic");
+  }
 });
