@@ -56,3 +56,39 @@ def test_rejects_missing_entry_identifiers_and_non_finite_amounts():
 
 def test_empty_ledger_returns_no_findings():
     assert detect_possible_duplicate_journals([]) == []
+
+
+
+def test_rejects_amounts_beyond_accounting_precision():
+    rows = ledger_rows()
+    rows[0]["debit"] = "100.00001"
+    with pytest.raises(ValueError, match="four-decimal"):
+        detect_possible_duplicate_journals(rows)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("debit", "-1"),
+        ("credit", "-1"),
+    ],
+)
+def test_rejects_negative_ledger_amounts(field, value):
+    rows = ledger_rows()
+    rows[0][field] = value
+    with pytest.raises(ValueError, match="nonnegative one-sided"):
+        detect_possible_duplicate_journals(rows)
+
+
+def test_rejects_rows_with_both_debit_and_credit():
+    rows = ledger_rows()
+    rows[0]["credit"] = "10"
+    with pytest.raises(ValueError, match="nonnegative one-sided"):
+        detect_possible_duplicate_journals(rows)
+
+
+def test_rejects_missing_account_identifier():
+    rows = ledger_rows()
+    rows[0]["account_id"] = ""
+    with pytest.raises(ValueError, match="account identifier"):
+        detect_possible_duplicate_journals(rows)
