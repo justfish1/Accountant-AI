@@ -16,7 +16,7 @@
 - [x] Company creation with owner/admin authorization.
 - [x] Account and accounting-period list/create APIs and secure database RPCs.
 - [x] Organization member listing, role changes, and member removal through restricted owner/admin RPCs with audit events.
-- [ ] Email invitations and invitation acceptance flow (requires a secure Auth Admin integration).
+- [x] Email invitations and invitation acceptance flow (secure Auth Admin Edge Function, matching verified email, transactional acceptance; live SMTP/redirect UAT remains pending).
 - [x] Live catalog review: all exposed application tables have RLS and membership-scoped SELECT policies; see docs/TENANT_ISOLATION_REVIEW.md.
 - [x] Hosted transactional synthetic-identity checks: each of two tenants sees only its own organization/company; cross-tenant company creation is rejected (all fixtures rolled back).
 - [x] Automated pgTAP checks for RLS/grants, two-tenant organization/company isolation, cross-tenant company RPC denial, payroll download restrictions, and signed-URL expiry (18 tests passed).
@@ -59,7 +59,7 @@
 - [x] Deno unit tests and Edge Function type-check in GitHub Actions.
 - [x] Hosted synthetic-identity Storage RLS checks: reserved-path upload allowed, unreserved-path upload denied, verified-object overwrite blocked, direct-delete blocked, pending objects hidden, auditor payroll restriction enforced, accountant access verified, and an owner in a separate organization sees zero objects (all fixtures rolled back).
 - [x] Hosted synthetic transaction verified service-role upload finalization, atomic audit event creation, and idempotent repeated finalization (all fixtures rolled back).
-- [ ] Full browser/API Storage integration tests for listing, signed downloads, and cross-tenant access; SQL RLS tests already verify reserved-path uploads and overwrite/delete restrictions.
+- [x] Local synthetic two-tenant browser/API Storage integration tests for metadata listing, reserved-path uploads, verification, signed downloads, audit events, and cross-tenant denial; hosted staging matrix remains pending.
 - [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
 - [x] Review-first invoice extraction Edge Function, immutable tenant-scoped persistence, human review/correction UI, audit trail, and database-enforced correction provenance.
 - [ ] Configure an approved OCR provider, credentials, processing consent, and Arabic/English invoice accuracy evaluation.
@@ -67,13 +67,6 @@
 - [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
 
 ## Phase 4 — Product experience and pilot readiness
-- [x] Add tenant-scoped customer/supplier master-data schema, role-gated creation RPC, company-scoped partner codes, and audit events (migration 017; API/UI exists on the current development branch).
-- [x] Add tenant-scoped sales-invoice and purchase-bill draft tables, partner/account-type validation, server-calculated line totals, audit events, and read-only member access (migration 018; draft records only).
-- [x] Add authenticated sales-invoice/purchase-bill draft list/create API; request validation and server-side line-total calculation are covered by API tests.
-- [x] Add Arabic RTL commercial invoice draft workspace for sales invoices and purchase bills, with partner/account filtering, line entry, and draft listing.
-- [x] Add reason-required, one-way voiding for unapproved invoice drafts with immutable audit evidence (migration 020; API/UI and pgTAP/API tests on PR #23).
-- [ ] Add draft editing controls and end-to-end browser/API tenant/role tests.
-- [x] Add independently approved sales/purchase invoices and controlled linked journal-draft generation through the existing accounting workflow; self-approval is rejected, customer/supplier control accounts are validated, invoice date must fall in an open period, and the generated journal remains a draft (migration 019; API/UI and pgTAP coverage on PR #23).
 - [x] Initial Arabic RTL Next.js app shell, Supabase email/password sign-in/signup/password recovery, protected dashboard, organization/company management.
 - [x] Chart-of-accounts list/create with same-type parent-account hierarchy and posted-only trial-balance screen.
 - [x] Accounting-period list/create and dynamic journal draft form (2–500 lines) with exact four-decimal debit/credit validation; draft only, with approval and posting kept separate.
@@ -92,8 +85,7 @@
 - [x] Invoice extraction evidence display, human review decisions, correction provenance, and reviewer audit history; no journal is posted by these actions.
 - [x] Authenticated Edge Functions for server-side file signature/size/SHA-256 verification, audited short-lived downloads, and review-first invoice extraction.
 - [x] Ordered timestamped Supabase migrations and clean-room migration CI; a clean-room rebuild and all 58 pgTAP assertions passed on revision `e0f1368`, including document finalization, journal lifecycle/immutability, period controls, tenant/Storage security, and fiscal-year financial statements.
-- [ ] AR/AP settlement validation: customer receipts, supplier payments, invoice allocations, posted-only balances, cash/bank account classification, independent approval and journal-draft linking are implemented in draft PR #25; full pgTAP/API CI and review remain pending. Unapplied advances remain unpostable until dedicated advance-account handling is designed.
-- [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
+- [x] Email invitations and acceptance flow (secure Auth Admin integration, tenant-role checks, and matching verified-email acceptance; live SMTP/redirect UAT remains pending).
 - [x] Live RLS policy inventory and security-advisor review.
 - [x] GitHub CodeQL analysis for Python and TypeScript plus weekly Dependabot updates configured; initial CodeQL runs succeeded, and dependency PRs require human review before merging.
 - [x] Frontend npm audit and backend pip-audit pass with no high/critical findings; Next.js upgraded to patched 16.5.2.
@@ -108,10 +100,24 @@
 
 The development Supabase project has the core accounting tables, RLS, restricted Data API grants, organization/company/account/period RPCs, journal draft/approval/posting routines, immutability triggers, posted-only reporting views, source-document metadata, a private document Storage bucket, tenant-aware policies, and two deployed Edge Functions: `verify-source-document` and `download-source-document`. The latest Supabase security and health checks returned no findings. The performance advisor no longer reports unindexed foreign keys; it reports informational unused-index notices because the development project has almost no workload.
 
-The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, dynamic journal draft creation (2–500 lines with exact four-decimal arithmetic), role-aware journal approval/posting, reversal drafts, paginated general ledger, income statement/balance sheet reports, member management, and document upload/status/retry/download controls. The frontend CI, backend tests, Docker image build, and Deno Edge Function tests/type-check are passing on their latest relevant code revisions, including the password-recovery flow and API/browser security headers. The latest baseline clean-room migration and security test run passed on revision `e0f1368` with all 58 database assertions green. The invoice workflow now spans stacked draft PRs #23 (independent invoice approval and journal-draft linking), #24 (audited invoice draft editing), and #25 (AR/AP payment settlement foundation). PR #24's backend/frontend and CodeQL checks have passed on prior revisions, but its clean-room database test exposed a role-fixture issue that is being corrected and rerun. PR #25's first backend run exposed three tests using invalid UUID path parameters; those tests have been corrected and CI is rerunning. Its clean-room migration/pgTAP run is still pending. All three PRs remain draft/open and unmerged. No frontend or backend deployment has been performed.
+The Next.js frontend includes Arabic login/signup, protected dashboard, organization/company management, chart-of-accounts management, trial balance, accounting periods, dynamic journal draft creation (2–500 lines with exact four-decimal arithmetic), role-aware journal approval/posting, reversal drafts, paginated general ledger, income statement/balance sheet reports, member management, and document upload/status/retry/download controls. The frontend CI, backend tests, Docker image build, and Deno Edge Function tests/type-check are passing on their latest relevant code revisions, including the password-recovery flow and API/browser security headers. The latest clean-room migration and security test run passed on revision `e0f1368` with all 58 database assertions green. No frontend or backend deployment has been performed.
 
 The document upload path creates tenant-checked metadata, uploads bytes directly to a private bucket using the authenticated user's token, and verifies the stored object in an Edge Function with JWT verification enabled. The function checks uploader identity, exact server-reserved path, actual byte size, PDF/JPEG/PNG signatures, and SHA-256. A private database function, callable only by service_role through an invoker wrapper, updates status and audit events atomically. Invalid files are deleted or quarantined; pending objects are not readable through authenticated Storage policies; the verification Edge Function inspects them server-side with the secret key. Verified downloads use audited 60-second signed URLs. Rejected/quarantined objects are hidden. This is not antivirus scanning, deep file parsing, OCR, or accounting extraction. A full browser/API two-identity Storage test remains required; hosted SQL-level RLS checks do not replace signed-download and browser-flow integration tests.
 
 The repository now contains an ordered, timestamped Supabase migration chain mirroring the database source files, plus a GitHub Actions clean-room migration workflow. The hosted development database was provisioned iteratively; the new workflow must pass on a fresh local Supabase stack before reproducibility can be claimed. Full hosted API/Storage integration tests, backup/restore rehearsal, monitoring, operational runbooks, and independent security/accounting review remain required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
 
 The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only journal proposal specialist with exact evidence and balance validation, and a read-only financial analysis specialist. Financial analysis reads posted-only statements, computes metrics server-side, and validates that model narratives reference only available metric keys without introducing numbers. Both model-backed features remain disabled until an approved provider, budget, and data-processing terms are configured. OCR, malware scanning, tax/legal knowledge retrieval, and the remaining specialist agents are not yet implemented.
+
+
+## Validated feature stacks awaiting final parent integration
+
+The following capabilities have been implemented on refreshed feature branches and passed their exact-head Backend, Frontend, CodeQL, and clean-room Database checks. They are not yet all merged into `main`, so they are tracked separately from the completed checklist above:
+
+- Inventory foundation and moving weighted-average costing, valuation, and reversals.
+- Monthly budgets, independent approval, and posted-ledger budget-versus-actual reporting.
+- Fixed-asset register, depreciation, GL integration, and atomic reversal.
+- Commercial payment lifecycle and bank-reconciliation race protections.
+- Direct cash-movement reporting, company tax-code configuration, ETA master-data mappings, schema synchronization, and read-only invoice preflight history.
+- Server-only trusted ETA evidence writes; authenticated users cannot forge schema provenance or successful preflight records.
+
+These stacks are progressing through the parent integration chain in PRs #33, #34, and #115. They remain development integrations and are not production deployments.

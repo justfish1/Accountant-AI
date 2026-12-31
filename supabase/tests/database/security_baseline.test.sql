@@ -1,6 +1,6 @@
 begin;
 
-select plan(13);
+select plan(15);
 
 select ok(
   (
@@ -9,7 +9,7 @@ select ok(
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
   ),
-  'all application tables have row-level security enabled'
+  'all application tables including invitations have row-level security enabled'
 );
 
 select ok(
@@ -28,9 +28,22 @@ select ok(
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
+      and c.relname <> 'organization_invitations'
   ),
-  'authenticated role has read access to application tables subject to RLS'
+  'authenticated role has read access to application data tables subject to RLS; invitation records remain RPC-only'
 );
+select ok(
+  not has_table_privilege('authenticated', 'public.organization_invitations', 'select'),
+  'authenticated users cannot directly read invitation records'
+);
+
+select ok(
+  not has_table_privilege('authenticated', 'public.organization_invitations', 'insert')
+  and not has_table_privilege('authenticated', 'public.organization_invitations', 'update')
+  and not has_table_privilege('authenticated', 'public.organization_invitations', 'delete'),
+  'authenticated users cannot directly mutate invitation records'
+);
+
 
 select ok(
   (
