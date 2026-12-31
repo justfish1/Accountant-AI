@@ -52,7 +52,7 @@ Deno.test("builds a same-origin signed download URL and safely encodes filenames
     "invoice #1 & final.pdf",
     "tenant/file",
   );
-  if (url !== "https://project.supabase.co/object/sign/accounting-documents/tenant/file?token=abc&download=invoice+%231+%26+final.pdf") {
+  if (url !== "https://project.supabase.co/storage/v1/object/sign/accounting-documents/tenant/file?token=abc&download=invoice+%231+%26+final.pdf") {
     throw new Error(`Unexpected signed URL: ${String(url)}`);
   }
 });
@@ -66,6 +66,18 @@ Deno.test("preserves existing signed URL parameters while setting the download f
   );
   if (!url || !url.includes("token=abc") || !url.includes("download=new+name.pdf")) {
     throw new Error(`Unexpected signed URL parameters: ${String(url)}`);
+  }
+});
+
+Deno.test("accepts an already gateway-prefixed Storage signed path without double-prefixing", () => {
+  const url = buildSignedDownloadUrl(
+    "https://project.supabase.co",
+    "/storage/v1/object/sign/accounting-documents/tenant/file?token=abc",
+    "invoice.pdf",
+    "tenant/file",
+  );
+  if (url !== "https://project.supabase.co/storage/v1/object/sign/accounting-documents/tenant/file?token=abc&download=invoice.pdf") {
+    throw new Error(`Unexpected gateway-prefixed signed URL: ${String(url)}`);
   }
 });
 
