@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(20);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -123,6 +123,8 @@ select ok(not has_function_privilege('authenticated',
 select ok(not has_function_privilege('authenticated',
  'public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb,uuid)','EXECUTE'),
  'authenticated users cannot invoke the trusted actor-parameterized RPC');
+select ok(has_function_privilege('service_role','public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb,uuid)','EXECUTE'),
+  'trusted backend can execute the server-only evidence RPC');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
