@@ -1,5 +1,5 @@
 begin;
-select plan(9);
+select plan(10);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -18,6 +18,8 @@ select ok(not has_function_privilege('authenticated','public.store_eta_document_
   'authenticated role cannot call the actor-parameterized trusted RPC');
 select ok(not has_table_privilege('authenticated','public.eta_document_schemas','INSERT'),
   'authenticated role cannot write schema rows directly');
+select ok(has_function_privilege('service_role','public.store_eta_document_schema(uuid,text,text,text,jsonb,text,timestamptz,timestamptz,uuid)','EXECUTE'),
+  'trusted backend can execute the server-only evidence RPC');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000071',true);
