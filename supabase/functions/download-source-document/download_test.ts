@@ -69,6 +69,18 @@ Deno.test("preserves existing signed URL parameters while setting the download f
   }
 });
 
+Deno.test("accepts an already gateway-prefixed Storage signed path without double-prefixing", () => {
+  const url = buildSignedDownloadUrl(
+    "https://project.supabase.co",
+    "/storage/v1/object/sign/accounting-documents/tenant/file?token=abc",
+    "invoice.pdf",
+    "tenant/file",
+  );
+  if (url !== "https://project.supabase.co/storage/v1/object/sign/accounting-documents/tenant/file?token=abc&download=invoice.pdf") {
+    throw new Error(`Unexpected gateway-prefixed signed URL: ${String(url)}`);
+  }
+});
+
 Deno.test("rejects cross-origin, traversal, encoded separator, and malformed signed URL forms", () => {
   for (const value of [
     "https://attacker.example/file",
