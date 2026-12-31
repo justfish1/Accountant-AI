@@ -35,29 +35,37 @@ export function buildSignedDownloadUrl(
   expectedStoragePath: string,
 ): string | null {
   const expectedPrefix = "/object/sign/" + DOCUMENT_BUCKET + "/";
+  const publicStoragePrefix = "/storage/v1";
   if (
     typeof signedPath !== "string" ||
-    !signedPath.startsWith(expectedPrefix) ||
     signedPath.startsWith("//") ||
     /[\u0000-\u001f\u007f]/.test(signedPath)
   ) return null;
 
+  // Storage's create-signed-object endpoint returns a Storage-relative path
+  // (/object/sign/...). Public browser URLs must include the gateway prefix.
+  const storageRelativePath = signedPath.startsWith(publicStoragePrefix + expectedPrefix)
+    ? signedPath.slice(publicStoragePrefix.length)
+    : signedPath;
+  if (!storageRelativePath.startsWith(expectedPrefix)) return null;
+
   try {
     const trustedBase = new URL(baseUrl);
-    const signedUrl = new URL(signedPath, trustedBase);
+    const signedUrl = new URL(publicStoragePrefix + storageRelativePath, trustedBase);
+    const publicExpectedPrefix = publicStoragePrefix + expectedPrefix;
     if (
       signedUrl.origin !== trustedBase.origin ||
       signedUrl.username !== "" ||
       signedUrl.password !== "" ||
       signedUrl.hash !== "" ||
-      !signedUrl.pathname.startsWith(expectedPrefix) ||
-      signedUrl.pathname === expectedPrefix
+      !signedUrl.pathname.startsWith(publicExpectedPrefix) ||
+      signedUrl.pathname === publicExpectedPrefix
     ) return null;
 
     const expectedObjectPath = encodeStoragePath(expectedStoragePath);
-    if (signedUrl.pathname !== expectedPrefix + expectedObjectPath) return null;
+    if (signedUrl.pathname !== publicExpectedPrefix + expectedObjectPath) return null;
 
-    const objectPath = signedUrl.pathname.slice(expectedPrefix.length);
+    const objectPath = signedUrl.pathname.slice(publicExpectedPrefix.length);
     for (const segment of objectPath.split("/")) {
       let decoded: string;
       try {
