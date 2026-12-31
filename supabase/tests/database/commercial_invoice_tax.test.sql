@@ -144,7 +144,11 @@ select is((select subtotal_amount from public.commercial_invoices where document
 select is((select tax_total_amount from public.commercial_invoices where document_number='INV-DELETE-LAST-LINE'),0::numeric,'deleting final line resets tax total');
 select is((select total_amount from public.commercial_invoices where document_number='INV-DELETE-LAST-LINE'),0::numeric,'deleting final line resets invoice total');
 select throws_ok(
- $$update public.commercial_invoices set status='approved' where document_number='INV-DELETE-LAST-LINE'$$,
+ $update public.commercial_invoices
+   set status='approved',
+       approved_by='00000000-0000-4000-8000-000000000032',
+       approved_at=now()
+   where document_number='INV-DELETE-LAST-LINE'$,
  '23514','new row for relation "commercial_invoices" violates check constraint "commercial_invoices_total_amount_check"',
  'a non-draft invoice cannot retain a zero total'
 );
