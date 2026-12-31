@@ -16,7 +16,7 @@
 - [x] Company creation with owner/admin authorization.
 - [x] Account and accounting-period list/create APIs and secure database RPCs.
 - [x] Organization member listing, role changes, and member removal through restricted owner/admin RPCs with audit events.
-- [ ] Email invitations and invitation acceptance flow (requires a secure Auth Admin integration).
+- [x] Email invitations and invitation acceptance flow (secure Auth Admin Edge Function, matching verified email, transactional acceptance; live SMTP/redirect UAT remains pending).
 - [x] Live catalog review: all exposed application tables have RLS and membership-scoped SELECT policies; see docs/TENANT_ISOLATION_REVIEW.md.
 - [x] Hosted transactional synthetic-identity checks: each of two tenants sees only its own organization/company; cross-tenant company creation is rejected (all fixtures rolled back).
 - [x] Automated pgTAP checks for RLS/grants, two-tenant organization/company isolation, cross-tenant company RPC denial, payroll download restrictions, and signed-URL expiry (18 tests passed).
@@ -85,7 +85,7 @@
 - [x] Invoice extraction evidence display, human review decisions, correction provenance, and reviewer audit history; no journal is posted by these actions.
 - [x] Authenticated Edge Functions for server-side file signature/size/SHA-256 verification, audited short-lived downloads, and review-first invoice extraction.
 - [x] Ordered timestamped Supabase migrations and clean-room migration CI; a clean-room rebuild and all 58 pgTAP assertions passed on revision `e0f1368`, including document finalization, journal lifecycle/immutability, period controls, tenant/Storage security, and fiscal-year financial statements.
-- [ ] Email invitations and acceptance flow (requires secure Auth Admin integration).
+- [x] Email invitations and acceptance flow (secure Auth Admin integration, tenant-role checks, and matching verified-email acceptance; live SMTP/redirect UAT remains pending).
 - [x] Live RLS policy inventory and security-advisor review.
 - [x] GitHub CodeQL analysis for Python and TypeScript plus weekly Dependabot updates configured; initial CodeQL runs succeeded, and dependency PRs require human review before merging.
 - [x] Frontend npm audit and backend pip-audit pass with no high/critical findings; Next.js upgraded to patched 16.5.2.
@@ -107,3 +107,17 @@ The document upload path creates tenant-checked metadata, uploads bytes directly
 The repository now contains an ordered, timestamped Supabase migration chain mirroring the database source files, plus a GitHub Actions clean-room migration workflow. The hosted development database was provisioned iteratively; the new workflow must pass on a fresh local Supabase stack before reproducibility can be claimed. Full hosted API/Storage integration tests, backup/restore rehearsal, monitoring, operational runbooks, and independent security/accounting review remain required before production. No live customer data has been inserted. The application is not deployed, and no paid infrastructure or external AI/OCR provider has been enabled.
 
 The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only journal proposal specialist with exact evidence and balance validation, and a read-only financial analysis specialist. Financial analysis reads posted-only statements, computes metrics server-side, and validates that model narratives reference only available metric keys without introducing numbers. Both model-backed features remain disabled until an approved provider, budget, and data-processing terms are configured. OCR, malware scanning, tax/legal knowledge retrieval, and the remaining specialist agents are not yet implemented.
+
+
+## Validated feature stacks awaiting final parent integration
+
+The following capabilities have been implemented on refreshed feature branches and passed their exact-head Backend, Frontend, CodeQL, and clean-room Database checks. They are not yet all merged into `main`, so they are tracked separately from the completed checklist above:
+
+- Inventory foundation and moving weighted-average costing, valuation, and reversals.
+- Monthly budgets, independent approval, and posted-ledger budget-versus-actual reporting.
+- Fixed-asset register, depreciation, GL integration, and atomic reversal.
+- Commercial payment lifecycle and bank-reconciliation race protections.
+- Direct cash-movement reporting, company tax-code configuration, ETA master-data mappings, schema synchronization, and read-only invoice preflight history.
+- Server-only trusted ETA evidence writes; authenticated users cannot forge schema provenance or successful preflight records.
+
+These stacks are progressing through the parent integration chain in PRs #33, #34, and #115. They remain development integrations and are not production deployments.
