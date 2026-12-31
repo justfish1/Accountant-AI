@@ -74,3 +74,24 @@ def test_agent_route_api_does_not_call_external_model():
     assert response.json()["agent"] == "financial_accounting"
     assert response.json()["external_model_used"] is False
     assert response.json()["execution_performed"] is False
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "حلل التدفقات النقدية",
+        "Prepare a cash flow analysis",
+    ],
+)
+def test_cash_flow_routes_to_management_reporting_not_treasury(message):
+    result = route_request(message)
+    assert result.agent == AgentName.management_reporting
+    assert result.risk == ActionRisk.draft_only
+
+
+def test_high_impact_gate_takes_priority_over_specialist_routing():
+    result = route_request("حلل الضرائب ثم قدم الإقرار الضريبي النهائي")
+    assert result.agent == AgentName.orchestrator
+    assert result.risk == ActionRisk.human_approval_required
+    assert result.matched_topics == ["high_impact_action"]
+    assert result.execution_performed is False
