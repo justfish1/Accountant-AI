@@ -78,3 +78,6 @@ A read-only financial analysis specialist is also implemented at `POST /v1/compa
 ## Audit duplicate-detection input integrity
 
 The exact-duplicate journal review helper now rejects malformed ledger rows before computing signatures: non-finite or over-precision amounts, negative amounts, simultaneous debit and credit on one row, and missing account identifiers. It retains four-decimal exact normalization and order-independent line signatures. Findings remain medium-severity review flags only; they never block posting or declare fraud. Regression tests cover these invalid inputs and valid duplicate signatures.
+
+
+The duplicate-journal review helper also verifies that every scanned posted entry is balanced (total debit equals total credit) before creating exact-content signatures. Malformed or unbalanced ledger data is rejected and the API returns a safe validation error; no accounting records are modified.
