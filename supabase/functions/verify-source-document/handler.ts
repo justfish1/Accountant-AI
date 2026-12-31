@@ -1,5 +1,7 @@
+import { createServiceHeaders } from "../_shared/service-headers.ts";
 import {
   hasAccountingMembership,
+  readLimitedDocumentBytes,
   sha256Hex,
   validateDocumentBytes,
 } from "./verification.ts";
@@ -71,6 +73,7 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
     try {
       const authResponse = await fetcher(baseUrl + "/auth/v1/user", {
         headers: { apikey: publishableKey, Authorization: authorization },
+        signal: AbortSignal.timeout(15_000),
       });
       if (!authResponse.ok) return json({ error: "Invalid or expired session" }, 401);
       user = await authResponse.json();
@@ -90,7 +93,7 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
       return json({ error: "Invalid JSON request" }, 400);
     }
 
-    const adminHeaders = { apikey: secretKey, Authorization: "Bearer " + secretKey };
+    const adminHeaders = createServiceHeaders(secretKey);
     let document: SourceDocument;
     try {
       const query = new URLSearchParams({
@@ -100,6 +103,7 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
       });
       const response = await fetcher(baseUrl + "/rest/v1/source_documents?" + query, {
         headers: adminHeaders,
+        signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) return json({ error: "Document metadata unavailable" }, 502);
       const rows = await response.json();
@@ -120,6 +124,7 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
       });
       const membershipResponse = await fetcher(baseUrl + "/rest/v1/organization_members?" + membershipQuery, {
         headers: { apikey: publishableKey, Authorization: authorization },
+        signal: AbortSignal.timeout(15_000),
       });
       if (!membershipResponse.ok) return json({ error: "Document permission check failed" }, 502);
       const memberships = await membershipResponse.json();
@@ -147,6 +152,7 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
     try {
       fileResponse = await fetcher(storageObjectUrl(baseUrl, document.storage_path), {
         headers: adminHeaders,
+        signal: AbortSignal.timeout(30_000),
       });
     } catch {
       return json({ error: "Stored file could not be checked" }, 503);
@@ -158,7 +164,7 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
 
     let bytes: Uint8Array;
     try {
-      bytes = new Uint8Array(await fileResponse.arrayBuffer());
+      bytes = await readLimitedDocumentBytes(fileResponse, Math.min(Number(document.byte_size), 15 * 1024 * 1024));
     } catch {
       return json({ error: "Stored file could not be read" }, 502);
     }
@@ -170,6 +176,7 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
         const removeResponse = await fetcher(storageObjectUrl(baseUrl, document.storage_path), {
           method: "DELETE",
           headers: adminHeaders,
+          signal: AbortSignal.timeout(15_000),
         });
         if (removeResponse.ok) finalStatus = "rejected";
       } catch {
@@ -179,7 +186,8 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
       try {
         const finalizeResponse = await fetcher(baseUrl + "/rest/v1/rpc/finalize_source_document_upload", {
           method: "POST",
-          headers: { ...adminHeaders, "Content-Type": "application/json" },
+          headers: createServiceHeaders(secretKey, "application/json"),
+          signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({
             p_document_id: document.id,
             p_actor_user_id: user.id,
@@ -210,7 +218,8 @@ export function createVerificationHandler(dependencies: VerificationHandlerDepen
     try {
       const finalizeResponse = await fetcher(baseUrl + "/rest/v1/rpc/finalize_source_document_upload", {
         method: "POST",
-        headers: { ...adminHeaders, "Content-Type": "application/json" },
+        headers: createServiceHeaders(secretKey, "application/json"),
+        signal: AbortSignal.timeout(15_000),
         body: JSON.stringify({
           p_document_id: document.id,
           p_actor_user_id: user.id,
