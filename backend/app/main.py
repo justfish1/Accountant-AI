@@ -3426,11 +3426,16 @@ def _supabase_service_headers(settings: Any) -> dict[str, str]:
     key = secret.get_secret_value() if secret is not None else None
     if not key:
         raise HTTPException(status_code=503, detail="Trusted ETA persistence is not configured")
-    return {
+    headers = {
         "apikey": key,
-        "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
     }
+    # Supabase's opaque sb_secret_* keys are API keys, not JWTs. Sending one
+    # as a Bearer token causes downstream JWT validation failures. Preserve
+    # Bearer auth only for legacy JWT-shaped service_role keys.
+    if key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 @app.get("/v1/companies/{company_id}/cash-flow-account-mappings", tags=["cash flow"])
 def list_cash_flow_account_mappings(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
