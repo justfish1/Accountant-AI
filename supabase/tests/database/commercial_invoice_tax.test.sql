@@ -1,5 +1,5 @@
 begin;
-select plan(27);
+select plan(29);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
  ('00000000-0000-4000-8000-000000000031','authenticated','authenticated','tax-invoice-creator@example.invalid','',now(),now(),now()),
@@ -129,6 +129,14 @@ select * from public.create_commercial_invoice_draft(
  '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
  '40000000-0000-4000-8000-000000000031','sales_invoice','INV-DELETE-LAST-LINE','2026-06-03',null,'EGP',
  '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"Temporary service","quantity":"1","unit_price":"40","line_total":"40"}]'::jsonb);
+select * from public.create_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
+ '40000000-0000-4000-8000-000000000031','sales_invoice','INV-MOVE-FROM','2026-06-04',null,'EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"Moved service","quantity":"1","unit_price":"40","line_total":"40"}]'::jsonb);
+select * from public.create_commercial_invoice_draft(
+ '10000000-0000-4000-8000-000000000031','20000000-0000-4000-8000-000000000031',
+ '40000000-0000-4000-8000-000000000031','sales_invoice','INV-MOVE-TO','2026-06-05',null,'EGP',
+ '[{"account_id":"30000000-0000-4000-8000-000000000033","description":"Existing service","quantity":"1","unit_price":"20","line_total":"20"}]'::jsonb);
 reset role;
 delete from public.commercial_invoice_lines
  where invoice_id=(select id from public.commercial_invoices where document_number='INV-DELETE-LAST-LINE');
@@ -140,6 +148,12 @@ select throws_ok(
  '23514','new row for relation "commercial_invoices" violates check constraint "commercial_invoices_total_amount_check"',
  'a non-draft invoice cannot retain a zero total'
 );
+update public.commercial_invoice_lines
+set invoice_id=(select id from public.commercial_invoices where document_number='INV-MOVE-TO'),
+    line_number=2
+where invoice_id=(select id from public.commercial_invoices where document_number='INV-MOVE-FROM');
+select is((select total_amount from public.commercial_invoices where document_number='INV-MOVE-FROM'),0::numeric,'moving the final line resets the old invoice total');
+select is((select total_amount from public.commercial_invoices where document_number='INV-MOVE-TO'),60::numeric,'moving a line recalculates the destination invoice total');
 
 select * from finish();
 reset role;
