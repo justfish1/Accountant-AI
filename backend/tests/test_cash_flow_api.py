@@ -103,3 +103,64 @@ def test_cash_flow_report_rejects_invalid_month_range(monkeypatch):
 
     assert response.status_code == 422
     assert calls == []
+
+
+def test_cash_flow_report_fetches_all_pages_beyond_postgrest_default_limit(monkeypatch):
+    setup_user(monkeypatch)
+    ranges = []
+
+    def fake_get(url, **kwargs):
+        current = kwargs["headers"]["Range"]
+        ranges.append(current)
+        start, end = [int(value) for value in current.split("-")]
+        if start == 0:
+            return SimpleNamespace(status_code=200, json=lambda: [
+                {"month_start": f"2026-{(index % 12) + 1:02d}-01", "activity": "operating",
+                 "cash_inflows": "1.0000", "cash_outflows": "0.0000",
+                 "net_cash_flow": "1.0000", "journal_count": 1}
+                for index in range(1000)
+            ])
+        return SimpleNamespace(status_code=200, json=lambda: [
+            {"month_start": "2026-12-01", "activity": "investing",
+             "cash_inflows": "0.0000", "cash_outflows": "2.0000",
+             "net_cash_flow": "-2.0000", "journal_count": 1},
+            {"month_start": "2026-12-01", "activity": "financing",
+             "cash_inflows": "3.0000", "cash_outflows": "0.0000",
+             "net_cash_flow": "3.0000", "journal_count": 1},
+        ])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/cash-flow-statement")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert len(response.json()["cash_flow_statement"]) == 1002
+    assert ranges == ["0-999", "1000-1999"]
+
+
+def test_cash_flow_report_does_not_return_partial_data_when_later_page_fails(monkeypatch):
+    setup_user(monkeypatch)
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append(kwargs["headers"]["Range"])
+        if len(calls) == 1:
+            return SimpleNamespace(status_code=200, json=lambda: [
+                {"month_start": "2026-01-01", "activity": "operating",
+                 "cash_inflows": "1.0000", "cash_outflows": "0.0000",
+                 "net_cash_flow": "1.0000", "journal_count": 1}
+                for _ in range(1000)
+            ])
+        return SimpleNamespace(status_code=503, json=lambda: {"message": "unavailable"})
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get("/v1/companies/company-1/cash-flow-statement")
+    finally:
+        teardown_user()
+
+    assert response.status_code == 502
+    assert calls == ["0-999", "1000-1999"]
+    assert "cash_flow_statement" not in response.json()
