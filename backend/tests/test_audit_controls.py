@@ -35,6 +35,7 @@ def test_does_not_flag_different_dates_or_amounts():
     assert detect_possible_duplicate_journals(rows) == []
     rows = ledger_rows()
     rows[2]["debit"] = "101"
+    rows[3]["credit"] = "101"
     assert detect_possible_duplicate_journals(rows) == []
 
 
