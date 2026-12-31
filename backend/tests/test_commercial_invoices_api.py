@@ -247,6 +247,81 @@ def test_approve_commercial_invoice_maps_permission_denial_to_403(monkeypatch):
     assert response.status_code == 403
 
 
+def test_update_commercial_invoice_draft_calls_audited_rpc(monkeypatch):
+    setup_user(monkeypatch)
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return SimpleNamespace(status_code=200, json=lambda: [{
+            "invoice_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1",
+            "status": "draft",
+            "total_amount": "12.4822",
+            "line_count": 1,
+        }])
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.put(
+            "/v1/organizations/org-1/companies/company-1/commercial-invoices/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1",
+            json={
+                "partner_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1",
+                "document_number": "INV-2026-001-REV",
+                "document_date": "2026-12-02",
+                "due_date": "2026-12-31",
+                "currency": "egp",
+                "notes": "Corrected draft",
+                "lines": [{
+                    "account_id": "revenue-account-id",
+                    "description": "Consulting services",
+                    "quantity": "1.2345",
+                    "unit_price": "10.1111",
+                }],
+            },
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 200
+    assert response.json()["draft_only"] is True
+    assert response.json()["journal_created"] is False
+    assert response.json()["journal_posted"] is False
+    assert captured["url"].endswith("/rpc/update_commercial_invoice_draft")
+    assert captured["json"]["p_document_number"] == "INV-2026-001-REV"
+    assert captured["json"]["p_lines"][0]["line_total"] == "12.4822"
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+
+
+def test_update_commercial_invoice_draft_maps_permission_denial_to_403(monkeypatch):
+    setup_user(monkeypatch)
+
+    def fake_post(url, **kwargs):
+        return SimpleNamespace(status_code=403, json=lambda: {"message": "permission denied"})
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    try:
+        response = client.put(
+            "/v1/organizations/org-1/companies/company-1/commercial-invoices/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1",
+            json={
+                "partner_id": "9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1",
+                "document_number": "INV-2026-001",
+                "document_date": "2026-12-02",
+                "currency": "EGP",
+                "lines": [{
+                    "account_id": "revenue-account-id",
+                    "description": "Consulting services",
+                    "quantity": "1",
+                    "unit_price": "10",
+                }],
+            },
+        )
+    finally:
+        teardown_user()
+
+    assert response.status_code == 403
+
+
 def test_void_commercial_invoice_draft_calls_audited_rpc(monkeypatch):
     setup_user(monkeypatch)
     captured = {}
