@@ -306,7 +306,7 @@ Deno.test("requires evidence for every populated monetary field and invoice line
 });
 
 Deno.test("uses exact decimal arithmetic for large invoice values", async () => {
-  const { dependencies } = makeDependencies({
+  const { dependencies, calls } = makeDependencies({
     providerResponse: {
       subtotal: "9999999999999999.9000",
       grand_total: "9999999999999999.8000",
@@ -318,9 +318,15 @@ Deno.test("uses exact decimal arithmetic for large invoice values", async () => 
     },
   });
   const response = await createInvoiceExtractionHandler(dependencies)(makeRequest());
-  const body = await response.json();
-  if (response.status !== 201 ||
-      !body.extraction.warnings.includes("invoice_total_mismatch")) {
+  if (response.status !== 201) {
+    throw new Error("Large-value invoice extraction was not persisted");
+  }
+  const saveCall = calls.find(call => call.url.endsWith("/rest/v1/rpc/save_invoice_extraction_attempt"));
+  if (!saveCall?.init?.body || typeof saveCall.init.body !== "string") {
+    throw new Error("Invoice extraction persistence payload was not captured");
+  }
+  const savedPayload = JSON.parse(saveCall.init.body);
+  if (!savedPayload.p_extraction_payload?.warnings?.includes("invoice_total_mismatch")) {
     throw new Error("Large-value decimal mismatch was lost during arithmetic");
   }
 });
