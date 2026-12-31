@@ -49,6 +49,16 @@ def route_request(message: str) -> AgentRouteResponse:
             explanation="الطلب قد يتضمن إجراءً ماليًا أو نظاميًا حساسًا؛ يلزم تحديد الصلاحية وموافقة بشرية صريحة. لم يتم تنفيذ أي إجراء.",
         )
 
+    # "Cash" / "نقدية" also appear inside cash-flow phrases. Resolve this
+    # specific overlap before the generic keyword scorer to avoid a false tie.
+    if _contains(normalized, "تدفقات نقدية") or _contains(normalized, "cash flow"):
+        return AgentRouteResponse(
+            agent=AgentName.management_reporting,
+            risk=ActionRisk.draft_only,
+            matched_topics=["management_reporting"],
+            explanation="تم تصنيف طلب التدفقات النقدية كتقرير إداري تحليلي؛ لا يتم تنفيذ أي حركة نقدية.",
+        )
+
     matches: list[tuple[int, AgentName, str]] = []
     for agent, topic, phrases in _RULES:
         score = sum(1 for phrase in phrases if _contains(normalized, phrase))
