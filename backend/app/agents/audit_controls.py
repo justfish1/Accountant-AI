@@ -1,13 +1,16 @@
 from collections import defaultdict
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 
 def _normalized_amount(value: Any) -> str:
-    amount = Decimal(str(value))
+    try:
+        amount = Decimal(str(value))
+        normalized = amount.quantize(Decimal("0.0001"))
+    except InvalidOperation as exc:
+        raise ValueError("Ledger amount must be a valid decimal within supported precision") from exc
     if not amount.is_finite():
         raise ValueError("Ledger amount must be finite")
-    normalized = amount.quantize(Decimal("0.0001"))
     if amount != normalized:
         raise ValueError("Ledger amount exceeds four-decimal accounting precision")
     return format(normalized, "f")
@@ -35,8 +38,11 @@ def detect_possible_duplicate_journals(rows: list[dict[str, Any]]) -> list[dict[
         })
         if entry["entry_date"] != str(row.get("entry_date") or ""):
             raise ValueError("Journal entry rows contain inconsistent dates")
-        debit = Decimal(str(row.get("debit", "0")))
-        credit = Decimal(str(row.get("credit", "0")))
+        try:
+            debit = Decimal(str(row.get("debit", "0")))
+            credit = Decimal(str(row.get("credit", "0")))
+        except InvalidOperation as exc:
+            raise ValueError("Ledger amounts must be valid decimals") from exc
         if not debit.is_finite() or not credit.is_finite():
             raise ValueError("Ledger amounts must be finite")
         if debit < 0 or credit < 0 or (debit > 0 and credit > 0):
