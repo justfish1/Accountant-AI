@@ -92,3 +92,11 @@ def test_rejects_missing_account_identifier():
     rows[0]["account_id"] = ""
     with pytest.raises(ValueError, match="account identifier"):
         detect_possible_duplicate_journals(rows)
+
+
+
+def test_rejects_non_decimal_ledger_amounts_with_validation_error():
+    rows = ledger_rows()
+    rows[0]["debit"] = "not-a-number"
+    with pytest.raises(ValueError, match="valid decimals"):
+        detect_possible_duplicate_journals(rows)
