@@ -1,5 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert";
 import { parseJournalImportCsv } from "../lib/journal-csv.ts";
+import { serializeCsv } from "../lib/csv-export.ts";
 
 const accounts = [
   { id: "cash-id", code: "1000", is_active: true },
@@ -66,4 +67,23 @@ Deno.test("rejects inconsistent descriptions for the same reference", () => {
 Deno.test("rejects malformed CSV quoting and invalid headers", () => {
   assertThrows(() => parseJournalImportCsv('reference,entry_date,description,account_code,debit,credit\nX,2026-01-15,"broken,1000,10,0', accounts, period));
   assertThrows(() => parseJournalImportCsv("date,description,account,debit,credit\n", accounts, period));
+});
+
+
+Deno.test("serializes UTF-8 CSV with quoting and escaped quotes", () => {
+  const csv = serializeCsv(["name", "note"], [["Customer, A", 'said "paid"']]);
+  assertEquals(csv, '\uFEFF"name","note"\r\n"Customer, A","said ""paid"""');
+});
+
+Deno.test("neutralizes formula-like text while preserving negative numeric values", () => {
+  const csv = serializeCsv(["description", "amount"], [
+    ["=HYPERLINK(\"https://example.invalid\")", -125.5],
+    ["  @SUM(A1:A2)", "-42.2500"],
+    ["-not-a-number", "+cmd|/C calc"],
+  ]);
+  assertEquals(csv, '\uFEFF"description","amount"\r\n"\'=HYPERLINK(""https://example.invalid"")","-125.5"\r\n"\'  @SUM(A1:A2)","-42.2500"\r\n"\'-not-a-number","\'+cmd|/C calc"');
+});
+
+Deno.test("serializes null cells as empty quoted cells", () => {
+  assertEquals(serializeCsv(["a", "b"], [[null, undefined]]), '\uFEFF"a","b"\r\n"",""');
 });

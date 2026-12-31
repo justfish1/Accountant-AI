@@ -5,11 +5,12 @@ import { createClient } from "@/lib/supabase/client";
 
 type Organization = { organization_id: string; organizations?: { name?: string } };
 type Company = { id: string; legal_name: string };
-type Item = { id: string; sku: string; name: string; unit_of_measure: string; is_active: boolean };
+type Item = { id: string; sku: string; name: string; unit_of_measure: string; is_active: boolean; inventory_asset_account_id: string | null; cogs_account_id: string | null; receipt_clearing_account_id: string | null };
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type Warehouse = { id: string; code: string; name: string; is_active: boolean };
 type AdjustmentLine = { id: string; item_id: string; movement_type: "receipt" | "issue"; quantity: string; line_number: number };
-type Adjustment = { id: string; warehouse_id: string; adjustment_number: string; adjustment_date: string; reason: string; status: string; inventory_adjustment_lines: AdjustmentLine[] };
-type OnHand = { warehouse_id: string; item_id: string; quantity_on_hand: string };
+type Adjustment = { id: string; warehouse_id: string; adjustment_number: string; adjustment_date: string; reason: string; status: string; journal_entry_id: string | null; journal_entries?: { status: string } | null; inventory_adjustment_lines: AdjustmentLine[] };
+type OnHand = { warehouse_id: string; item_id: string; quantity_on_hand: string; inventory_value: string; weighted_average_unit_cost: string };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const quantity = (value: string) => new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 4 }).format(Number(value || 0));
 
@@ -20,6 +21,10 @@ export default function InventoryPage() {
   const [companyId, setCompanyId] = useState("");
   const [token, setToken] = useState("");
   const [items, setItems] = useState<Item[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [inventoryAssetAccountId, setInventoryAssetAccountId] = useState("");
+  const [cogsAccountId, setCogsAccountId] = useState("");
+  const [receiptClearingAccountId, setReceiptClearingAccountId] = useState("");
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [adjustments, setAdjustments] = useState<Adjustment[]>([]);
   const [onHand, setOnHand] = useState<OnHand[]>([]);
@@ -35,6 +40,7 @@ export default function InventoryPage() {
   const [itemId, setItemId] = useState("");
   const [movementType, setMovementType] = useState<"receipt" | "issue">("receipt");
   const [quantityValue, setQuantityValue] = useState("");
+  const [unitCost, setUnitCost] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -53,18 +59,24 @@ export default function InventoryPage() {
 
   const loadInventory = useCallback(async () => {
     if (!companyId || !token) return;
-    const [itemResult, warehouseResult, adjustmentResult, balanceResult] = await Promise.all([
+    const [itemResult, warehouseResult, adjustmentResult, balanceResult, accountResult] = await Promise.all([
       request("/v1/companies/" + companyId + "/inventory-items"),
       request("/v1/companies/" + companyId + "/inventory-warehouses"),
       request("/v1/companies/" + companyId + "/inventory-adjustments"),
-      request("/v1/companies/" + companyId + "/inventory-on-hand"),
+      request("/v1/companies/" + companyId + "/inventory-valuation"),
+      request("/v1/companies/" + companyId + "/accounts"),
     ]);
     const itemRows: Item[] = itemResult.inventory_items || [];
     const warehouseRows: Warehouse[] = warehouseResult.inventory_warehouses || [];
     setItems(itemRows);
+    const accountRows: Account[] = accountResult.accounts || [];
+    setAccounts(accountRows);
+    setInventoryAssetAccountId(prev => prev || accountRows.find(x => x.account_type === "asset" && x.is_active)?.id || "");
+    setCogsAccountId(prev => prev || accountRows.find(x => x.account_type === "expense" && x.is_active)?.id || "");
+    setReceiptClearingAccountId(prev => prev || accountRows.find(x => x.account_type === "liability" && x.is_active)?.id || "");
     setWarehouses(warehouseRows);
     setAdjustments(adjustmentResult.inventory_adjustments || []);
-    setOnHand(balanceResult.inventory_on_hand || []);
+    setOnHand(balanceResult.inventory_valuation || []);
     if (!itemId) setItemId(itemRows.find(x => x.is_active)?.id || "");
     if (!warehouseId) setWarehouseId(warehouseRows.find(x => x.is_active)?.id || "");
   }, [companyId, token, request, itemId, warehouseId]);
@@ -104,6 +116,9 @@ export default function InventoryPage() {
   useEffect(() => {
     setItemId("");
     setWarehouseId("");
+    setInventoryAssetAccountId("");
+    setCogsAccountId("");
+    setReceiptClearingAccountId("");
   }, [companyId]);
 
   useEffect(() => {
@@ -122,7 +137,7 @@ export default function InventoryPage() {
     event.preventDefault();
     await runAction(async () => {
       const result = await request("/v1/organizations/" + organizationId + "/companies/" + companyId + "/inventory-items", {
-        method: "POST", body: JSON.stringify({ sku, name: itemName, unit_of_measure: unit }),
+        method: "POST", body: JSON.stringify({ sku, name: itemName, unit_of_measure: unit, inventory_asset_account_id: inventoryAssetAccountId, cogs_account_id: cogsAccountId, receipt_clearing_account_id: receiptClearingAccountId }),
       });
       setItemId(result.inventory_item.item_id); setSku(""); setItemName("");
     }, "تم إنشاء صنف المخزون.");
@@ -144,17 +159,17 @@ export default function InventoryPage() {
       await request("/v1/organizations/" + organizationId + "/companies/" + companyId + "/inventory-adjustments", {
         method: "POST", body: JSON.stringify({
           warehouse_id: warehouseId, adjustment_number: adjustmentNumber, adjustment_date: adjustmentDate,
-          reason, lines: [{ item_id: itemId, movement_type: movementType, quantity: quantityValue }],
+          reason, lines: [{ item_id: itemId, movement_type: movementType, quantity: quantityValue, ...(movementType === "receipt" ? { unit_cost: unitCost } : {}) }],
         }),
       });
-      setAdjustmentNumber(""); setReason(""); setQuantityValue("");
+      setAdjustmentNumber(""); setReason(""); setQuantityValue(""); setUnitCost("");
     }, "تم حفظ التسوية كمسودة؛ لم تتغير أرصدة المخزون بعد.");
   }
 
-  async function transition(adjustmentId: string, action: "approve" | "post") {
+  async function transition(adjustmentId: string, action: "approve" | "post" | "journal") {
     await runAction(async () => {
       await request("/v1/companies/" + companyId + "/inventory-adjustments/" + adjustmentId + "/" + action, { method: "POST" });
-    }, action === "approve" ? "تم اعتماد التسوية بواسطة مستخدم منفصل." : "تم ترحيل التسوية وتحديث رصيد الكميات.");
+    }, action === "approve" ? "تم اعتماد التسوية بواسطة مستخدم منفصل." : action === "journal" ? "تم إنشاء مسودة القيد؛ يجب اعتمادها وترحيلها من دفتر اليومية قبل ترحيل المخزون." : "تم ترحيل التسوية وتحديث رصيد الكميات.");
   }
 
   const itemById = (id: string) => items.find(x => x.id === id);
@@ -183,7 +198,10 @@ export default function InventoryPage() {
           <label>كود الصنف<input required maxLength={80} value={sku} onChange={e => setSku(e.target.value)} /></label>
           <label>اسم الصنف<input required maxLength={200} value={itemName} onChange={e => setItemName(e.target.value)} /></label>
           <label>وحدة القياس<input required maxLength={24} value={unit} onChange={e => setUnit(e.target.value)} /></label>
-          <button disabled={saving || !companyId}>حفظ الصنف</button>
+          <label>حساب المخزون<select required value={inventoryAssetAccountId} onChange={e => setInventoryAssetAccountId(e.target.value)}><option value="">اختر حساب أصل</option>{accounts.filter(a => a.account_type === "asset" && a.is_active).map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select></label>
+          <label>حساب تكلفة المبيعات<select required value={cogsAccountId} onChange={e => setCogsAccountId(e.target.value)}><option value="">اختر حساب مصروف</option>{accounts.filter(a => a.account_type === "expense" && a.is_active).map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select></label>
+          <label>حساب مقابل الاستلام<select required value={receiptClearingAccountId} onChange={e => setReceiptClearingAccountId(e.target.value)}><option value="">اختر حساب التزام</option>{accounts.filter(a => a.account_type === "liability" && a.is_active).map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}</select></label>
+          <button disabled={saving || !companyId || !inventoryAssetAccountId || !cogsAccountId || !receiptClearingAccountId}>حفظ الصنف</button>
         </form>
       </section>
       <section className="panel">
@@ -204,16 +222,17 @@ export default function InventoryPage() {
         <label>الصنف<select required value={itemId} onChange={e => setItemId(e.target.value)}><option value="">اختر صنفاً</option>{items.filter(i => i.is_active).map(i => <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>)}</select></label>
         <label>نوع الحركة<select value={movementType} onChange={e => setMovementType(e.target.value as "receipt" | "issue")}><option value="receipt">إضافة رصيد</option><option value="issue">صرف من المخزون</option></select></label>
         <label>الكمية<input required type="number" min="0.0001" step="0.0001" value={quantityValue} onChange={e => setQuantityValue(e.target.value)} /></label>
+        {movementType === "receipt" && <label>تكلفة الوحدة<input required type="number" min="0.0001" step="0.0001" value={unitCost} onChange={e => setUnitCost(e.target.value)} /></label>}
         <label className="full-width">سبب التسوية<input required minLength={5} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
         <button disabled={saving || !warehouseId || !itemId || !companyId}>حفظ كمسودة</button>
       </form>
-      <p className="muted">المسودة لا تؤثر على الكميات. يلزم اعتماد مستخدم آخر ثم الترحيل. لا يتم إنشاء قيد أستاذ عام تلقائياً؛ تقييم المخزون وتكلفة المبيعات والتكامل المحاسبي مرحلة لاحقة.</p>
+      <p className="muted">طريقة التكلفة: المتوسط المرجح المتحرك لكل صنف ومخزن. إيصالات المخزون تتطلب تكلفة وحدة. بعد اعتماد التسوية أنشئ مسودة القيد، ثم اعتمدها ورحّلها من دفتر اليومية، وبعدها رحّل حركة المخزون. لا تتغير الكمية أو القيمة قبل اكتمال الخطوات.</p>
     </section>
     <section className="panel">
       <h2>أرصدة الكميات المُرحّلة</h2>
-      <div className="table-wrap"><table><thead><tr><th>المخزن</th><th>الصنف</th><th>الكمية المتاحة</th></tr></thead><tbody>
-        {onHand.map((row, i) => <tr key={row.warehouse_id + row.item_id + i}><td>{warehouseById(row.warehouse_id)?.name || row.warehouse_id}</td><td>{itemById(row.item_id)?.name || row.item_id}</td><td>{quantity(row.quantity_on_hand)}</td></tr>)}
-        {!onHand.length && <tr><td colSpan={3}>لا توجد حركات مخزون مُرحّلة بعد.</td></tr>}
+      <div className="table-wrap"><table><thead><tr><th>المخزن</th><th>الصنف</th><th>الكمية المتاحة</th><th>متوسط التكلفة</th><th>قيمة المخزون</th></tr></thead><tbody>
+        {onHand.map((row, i) => <tr key={row.warehouse_id + row.item_id + i}><td>{warehouseById(row.warehouse_id)?.name || row.warehouse_id}</td><td>{itemById(row.item_id)?.name || row.item_id}</td><td>{quantity(row.quantity_on_hand)}</td><td>{quantity(row.weighted_average_unit_cost)}</td><td>{quantity(row.inventory_value)}</td></tr>)}
+        {!onHand.length && <tr><td colSpan={5}>لا توجد حركات مخزون مُرحّلة بعد.</td></tr>}
       </tbody></table></div>
     </section>
     <section className="panel">
@@ -223,7 +242,7 @@ export default function InventoryPage() {
           <td>{a.adjustment_number}<small>{a.reason}</small></td><td>{a.adjustment_date}</td><td>{warehouseById(a.warehouse_id)?.name || a.warehouse_id}</td>
           <td>{(a.inventory_adjustment_lines || []).map(l => <div key={l.id}>{itemById(l.item_id)?.name || l.item_id}: {l.movement_type === "receipt" ? "+" : "−"}{quantity(l.quantity)}</div>)}</td>
           <td>{a.status === "draft" ? "مسودة" : a.status === "approved" ? "معتمدة" : "مُرحّلة"}</td>
-          <td>{a.status === "draft" && <button disabled={saving} onClick={() => void transition(a.id, "approve")}>اعتماد</button>}{a.status === "approved" && <button disabled={saving} onClick={() => void transition(a.id, "post")}>ترحيل</button>}</td>
+          <td>{a.status === "draft" && <button disabled={saving} onClick={() => void transition(a.id, "approve")}>اعتماد</button>}{a.status === "approved" && !a.journal_entry_id && <button disabled={saving} onClick={() => void transition(a.id, "journal")}>إنشاء قيد</button>}{a.status === "approved" && a.journal_entry_id && <><small>قيد اليومية: {a.journal_entry_id} — {a.journal_entries?.status === "posted" ? "مُرحّل" : "غير مُرحّل"}</small><button disabled={saving || a.journal_entries?.status !== "posted"} onClick={() => void transition(a.id, "post")}>ترحيل المخزون</button>{a.journal_entries?.status !== "posted" && <small>يجب اعتماد قيد اليومية وترحيله أولاً.</small>}</>}</td>
         </tr>)}
         {!adjustments.length && <tr><td colSpan={6}>لا توجد تسويات مسجلة.</td></tr>}
       </tbody></table></div>
