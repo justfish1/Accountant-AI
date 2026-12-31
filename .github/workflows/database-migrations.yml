@@ -11,8 +11,8 @@ on:
   pull_request:
     paths:
       - "supabase/migrations/**"
-      - "supabase/tests/**"
       - "supabase/config.toml"
+      - "supabase/tests/**"
       - ".github/workflows/database-migrations.yml"
 
 permissions:
