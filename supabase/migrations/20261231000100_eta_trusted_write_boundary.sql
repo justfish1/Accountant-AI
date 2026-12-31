@@ -64,6 +64,7 @@ begin
     raise exception using errcode='42501',message='Verified actor is required';
   end if;
   perform pg_catalog.set_config('request.jwt.claim.sub',p_actor_user_id::text,true);
+  perform pg_catalog.set_config('request.jwt.claims',pg_catalog.jsonb_build_object('sub',p_actor_user_id,'role','authenticated')::text,true);
   return query select * from private.record_eta_invoice_preflight(
     p_company_id,p_invoice_id,p_schema_id,p_schema_sha256,p_issue_time,
     p_result_status,p_document_sha256,p_mapping_snapshot,p_validation_errors
