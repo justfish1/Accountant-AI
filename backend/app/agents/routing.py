@@ -51,7 +51,7 @@ def route_request(message: str) -> AgentRouteResponse:
 
     # "Cash" / "نقدية" also appear inside cash-flow phrases. Resolve this
     # specific overlap before the generic keyword scorer to avoid a false tie.
-    if _contains(normalized, "تدفقات نقدية") or _contains(normalized, "cash flow"):
+    if any(_contains(normalized, phrase) for phrase in ("تدفقات نقدية", "التدفقات النقدية", "تدفق نقدي", "التدفق النقدي", "cash flow")):
         return AgentRouteResponse(
             agent=AgentName.management_reporting,
             risk=ActionRisk.draft_only,
