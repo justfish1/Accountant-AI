@@ -3469,26 +3469,45 @@ def list_cash_flow_statement(
         raise HTTPException(status_code=422, detail="from_month cannot follow to_month")
     settings = get_settings()
     params = {"select": "month_start,activity,cash_inflows,cash_outflows,net_cash_flow,journal_count",
-              "company_id": f"eq.{company_id}", "order": "month_start.asc,activity.asc", "limit": "3000"}
+              "company_id": f"eq.{company_id}", "order": "month_start.asc,activity.asc", "limit": "1000"}
     if from_month is not None and to_month is not None:
         params["and"] = f"(month_start.gte.{from_month.isoformat()},month_start.lte.{to_month.isoformat()})"
     elif from_month is not None:
         params["month_start"] = f"gte.{from_month.isoformat()}"
     elif to_month is not None:
         params["month_start"] = f"lte.{to_month.isoformat()}"
+
+    # PostgREST deployments commonly cap a response at 1,000 rows. Fetch
+    # explicit ranges so large ledgers cannot silently produce partial reports.
+    page_size = 1000
+    max_rows = 100_000
+    rows: list[dict[str, Any]] = []
+    endpoint = f"{str(settings.supabase_url).rstrip('/')}/rest/v1/cash_flow_statement"
+    base_headers = _supabase_headers(user)
     try:
-        response = httpx.get(
-            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/cash_flow_statement",
-            params=params, headers=_supabase_headers(user), timeout=15.0,
-        )
+        for offset in range(0, max_rows, page_size):
+            response = httpx.get(
+                endpoint,
+                params=params,
+                headers={**base_headers, "Range-Unit": "items",
+                         "Range": f"{offset}-{offset + page_size - 1}"},
+                timeout=15.0,
+            )
+            if response.status_code != 200:
+                raise HTTPException(status_code=502, detail="Unable to retrieve cash flow report")
+            page = response.json()
+            if not isinstance(page, list) or any(not isinstance(item, dict) for item in page):
+                raise HTTPException(status_code=502, detail="Invalid cash flow report response")
+            if len(page) > page_size:
+                raise HTTPException(status_code=502, detail="Cash flow report returned an invalid page size")
+            rows.extend(page)
+            if len(page) < page_size:
+                return {"cash_flow_statement": rows}
     except httpx.RequestError as exc:
         raise HTTPException(status_code=503, detail="Cash flow report service temporarily unavailable") from exc
-    if response.status_code != 200:
-        raise HTTPException(status_code=502, detail="Unable to retrieve cash flow report")
-    rows = response.json()
-    if not isinstance(rows, list):
-        raise HTTPException(status_code=502, detail="Invalid cash flow report response")
-    return {"cash_flow_statement": rows}
+
+    # Never return a truncated financial report as if it were complete.
+    raise HTTPException(status_code=502, detail="Cash flow report exceeds the supported 100,000-row retrieval window")
 
 @app.post("/v1/organizations/{organization_id}/companies/{company_id}/cash-flow-account-mappings", tags=["cash flow"])
 def set_cash_flow_account_mapping(
