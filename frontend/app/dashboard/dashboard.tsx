@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { csvAmountUnits, parseJournalImportCsv, type ImportedJournalDraft } from "@/lib/journal-csv";
+import { downloadCsv } from "@/lib/csv-download";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string; default_locale?: string } };
 type OrganizationInvitation = { invitation_id: string; email: string; role: string; status: string; expires_at: string; created_at: string };
@@ -164,21 +165,7 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   function exportCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
-    const cell = (value: string | number | null | undefined) => {
-      let text = String(value ?? "");
-      if (["=", "+", "-", "@"].some(prefix => text.trimStart().startsWith(prefix))) text = "'" + text;
-      return '"' + text.replace(/"/g, '""') + '"';
-    };
-    const csv = "\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = window.URL.createObjectURL(blob);
-    const link = window.document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    window.document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    downloadCsv(filename, headers, rows);
   }
 
   async function loadCompanyData(companyId: string, token: string) {
@@ -640,9 +627,15 @@ export default function Dashboard({ email }: { email: string }) {
       setSelectedOrg(active);
       if (active) {
         const activeRole = orgs.find(o => o.organization_id === active)?.role || "";
-        await Promise.all([loadCompanies(active, data.session.access_token), loadMembers(active, data.session.access_token), loadAuditEvents(active, data.session.access_token),
-          ["owner", "admin"].includes(activeRole) ? loadInvitations(active) : Promise.resolve().then(() => setInvitations([]))]);
-      } else { setCompanies([]); setMembers([]); setInvitations([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); }
+        await Promise.all([
+          loadCompanies(active, data.session.access_token),
+          loadMembers(active, data.session.access_token),
+          loadAuditEvents(active, data.session.access_token),
+          ["owner", "admin"].includes(activeRole) ? loadInvitations(active) : Promise.resolve().then(() => setInvitations([])),
+        ]);
+      } else {
+        setCompanies([]); setMembers([]); setInvitations([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false);
+      }
     } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع."); }
     finally { setLoading(false); }
   }
@@ -655,8 +648,12 @@ export default function Dashboard({ email }: { email: string }) {
       const { data } = await createClient().auth.getSession();
       if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
       const role = organizations.find(o => o.organization_id === orgId)?.role || "";
-      await Promise.all([loadCompanies(orgId, data.session.access_token), loadMembers(orgId, data.session.access_token), loadAuditEvents(orgId, data.session.access_token),
-        ["owner", "admin"].includes(role) ? loadInvitations(orgId) : Promise.resolve()]);
+      await Promise.all([
+        loadCompanies(orgId, data.session.access_token),
+        loadMembers(orgId, data.session.access_token),
+        loadAuditEvents(orgId, data.session.access_token),
+        ["owner", "admin"].includes(role) ? loadInvitations(orgId) : Promise.resolve(),
+      ]);
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الشركات."); }
   }
 
@@ -1096,6 +1093,14 @@ export default function Dashboard({ email }: { email: string }) {
       <div className="sidebar-brand"><span className="brand-icon">A</span><div><strong>ACCOUNTANT AI</strong><small>FINANCE WORKSPACE</small></div></div>
       <div className="nav-label">مساحة العمل</div><a className="nav-item selected" href="/dashboard">▦ <span>نظرة عامة</span></a>
       <div className="nav-label">المحاسبة</div>
+      <a className="nav-item" href="/dashboard/business-partners">♧ <span>العملاء والموردون</span></a>
+      <a className="nav-item" href="/dashboard/commercial-invoices">▤ <span>فواتير المبيعات والمشتريات</span></a>
+      <a className="nav-item" href="/dashboard/commercial-payments">⇄ <span>التحصيلات والمدفوعات</span></a>
+      <a className="nav-item" href="/dashboard/commercial-credit-debit-notes">▤ <span>الإشعارات الدائنة والمدينة</span></a>
+      <a className="nav-item" href="/dashboard/bank-reconciliation">⇄ <span>التسوية البنكية</span></a>
+      <a className="nav-item" href="/dashboard/inventory">▦ <span>إدارة المخزون</span></a>
+      <a className="nav-item" href="/dashboard/budgets">▤ <span>الموازنات ومقارنة الأداء</span></a>
+      <a className="nav-item" href="/dashboard/fixed-assets">▤ <span>الأصول الثابتة</span></a>
       <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
       <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
       <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
@@ -1133,7 +1138,7 @@ export default function Dashboard({ email }: { email: string }) {
               </small>
             </div>)}
           </div> : <div className="mini-empty">لا يوجد أعضاء لعرضهم، أو لا تملك صلاحية إدارة الأعضاء.</div>}
-          {(organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || organizations.find(o => o.organization_id === selectedOrg)?.role === "admin") && <>
+          {canManageOrganization && <>
             <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>تحديث قائمة الأعضاء</button>
             <div className="account-create invitation-panel">
               <h3>دعوة عضو جديد</h3>

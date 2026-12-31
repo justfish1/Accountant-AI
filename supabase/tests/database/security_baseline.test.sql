@@ -1,10 +1,10 @@
 begin;
 
-select plan(12);
+select plan(15);
 
 select ok(
   (
-    select count(*) >= 13 and bool_and(c.relrowsecurity)
+    select count(*) >= 15 and bool_and(c.relrowsecurity)
     from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
@@ -32,6 +32,18 @@ select ok(
   ),
   'authenticated role has read access to application data tables subject to RLS; invitation records remain RPC-only'
 );
+select ok(
+  not has_table_privilege('authenticated', 'public.organization_invitations', 'select'),
+  'authenticated users cannot directly read invitation records'
+);
+
+select ok(
+  not has_table_privilege('authenticated', 'public.organization_invitations', 'insert')
+  and not has_table_privilege('authenticated', 'public.organization_invitations', 'update')
+  and not has_table_privilege('authenticated', 'public.organization_invitations', 'delete'),
+  'authenticated users cannot directly mutate invitation records'
+);
+
 
 select ok(
   (
@@ -126,6 +138,19 @@ select ok(
     where oid = 'public.submit_invoice_extraction_review(uuid,uuid,text,jsonb,text)'::regprocedure
   ),
   'invoice review RPC is authenticated-only and executes with caller privileges'
+);
+
+select ok(
+  (
+    select count(*) = 2
+      and bool_and('security_invoker=true' = any(c.reloptions))
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relkind = 'v'
+      and c.relname in ('general_ledger', 'trial_balance')
+  ),
+  'accounting views run with caller privileges so underlying tenant RLS is enforced'
 );
 
 select * from finish();
