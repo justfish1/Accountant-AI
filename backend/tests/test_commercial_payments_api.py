@@ -155,7 +155,6 @@ def test_list_commercial_payments_filters_payment_type(monkeypatch):
         return SimpleNamespace(status_code=200, json=lambda: [{
             "payment_number": "RCT-1",
             "payment_type": "customer_receipt",
-            "status": "draft",
             "status": "reversed",
             "reversal_journal_entry_id": "90000000-0000-4000-8000-000000000041",
         }])
