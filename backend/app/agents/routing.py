@@ -18,18 +18,22 @@ _RULES: tuple[tuple[AgentName, str, tuple[str, ...]], ...] = (
 
 # Conservative policy gate: it classifies risk only and never executes an action.
 _HIGH_IMPACT = (
-    "تحويل بنكي", "تحويل أموال", "تحويل مبلغ", "صرف رواتب", "دفع رواتب",
-    "اعتماد الرواتب", "اعتمد الرواتب", "تقديم الإقرار", "قدم الإقرار",
+    "تحويل بنكي", "تحويل أموال", "تحويل مبلغ", "حول للمورد", "حول الفلوس",
+    "ابعت تحويل", "صرف رواتب", "اصرف المرتبات", "دفع رواتب", "صرف المرتبات",
+    "اعتماد الرواتب", "اعتمد الرواتب", "انهاء الرواتب", "تقديم الإقرار",
+    "قدم الإقرار", "قدم الاقرار", "ارسل الإقرار", "ارسل الاقرار",
     "الإقرار الضريبي النهائي", "إقرار ضريبي نهائي", "اعتماد الإقرار",
-    "إقفال الفترة", "اقفل الفترة", "إقفال السنة", "إقفال الحسابات",
-    "ترحيل القيد", "رحّل القيد", "اعتماد القيد", "اعتمد القيد",
-    "سداد المورد", "صرف للمورد", "ادفع للمورد", "اعتمد الدفع", "نفذ الدفع",
-    "bank transfer", "wire transfer", "initiate transfer",
+    "اعتمد الإقرار", "اعتمد الاقرار", "إقفال الفترة", "اقفل الفترة",
+    "اغلق الفترة", "اعتماد الفترة", "إقفال السنة", "إقفال الحسابات",
+    "اقفل الحسابات", "اغلق الحسابات", "ترحيل القيد", "رحّل القيد",
+    "رحل القيد", "اعتماد القيد", "اعتمد القيد", "سداد المورد",
+    "صرف للمورد", "ادفع للمورد", "اعتمد الدفع", "نفذ الدفع",
+    "bank transfer", "wire transfer", "initiate transfer", "wire the supplier",
     "transfer money", "send payment", "make a payment", "pay supplier",
-    "approve payment", "pay payroll", "approve payroll",
-    "disburse", "submit tax return", "file tax return", "finalize tax return",
-    "close period", "lock period", "close books", "year-end close",
-    "post journal", "approve journal",
+    "approve payment", "pay payroll", "approve payroll", "finalize payroll",
+    "disburse", "submit tax return", "submit the return", "file tax return",
+    "finalize tax return", "close period", "lock period", "close books",
+    "close the books", "year-end close", "post journal", "approve journal",
 )
 
 
