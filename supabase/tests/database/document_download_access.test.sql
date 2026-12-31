@@ -1,6 +1,6 @@
 begin;
 
-select plan(3);
+select plan(4);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values ('00000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'auditor-test@example.invalid', '', now(), now(), now());
@@ -65,5 +65,16 @@ select throws_ok(
 );
 
 reset role;
+
+select throws_ok(
+  $$select public.log_source_document_download(
+    '30000000-0000-4000-8000-000000000004',
+    '00000000-0000-4000-8000-000000000003',
+    null
+  )$$,
+  '22023',
+  'Invalid download request',
+  'download URL expiry must not be null'
+);
 select * from finish();
 rollback;
