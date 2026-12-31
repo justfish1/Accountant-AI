@@ -111,7 +111,7 @@ function makeDependencies(options: {
     const values: Record<string, string | undefined> = {
       SUPABASE_URL: baseUrl,
       SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: "publishable-test" }),
-      SUPABASE_SECRET_KEYS: JSON.stringify({ default: "secret-test" }),
+      SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_test" }),
       INVOICE_OCR_ADAPTER_URL: options.noProviderConfig ? undefined : (options.adapterUrl ?? "https://ocr.example.com/v1/extract"),
       INVOICE_OCR_ADAPTER_ALLOWED_HOST: options.noProviderConfig ? undefined : "ocr.example.com",
       INVOICE_OCR_ADAPTER_KEY: options.noProviderConfig ? undefined : "adapter-secret",
@@ -223,8 +223,9 @@ Deno.test("validates provider output and saves append-only review evidence witho
     throw new Error("Provider request omitted digest, language, or review-only contract");
   }
   const saveCall = calls.find((call) => call.url.endsWith("/rest/v1/rpc/save_invoice_extraction_attempt"));
-  if (!saveCall || new Headers(saveCall.init?.headers).get("Authorization") !== "Bearer secret-test") {
-    throw new Error("Extraction evidence was not saved through the privileged RPC");
+  if (!saveCall || new Headers(saveCall.init?.headers).get("apikey") !== "sb_secret_test" ||
+      new Headers(saveCall.init?.headers).has("Authorization")) {
+    throw new Error("Opaque Supabase secret key was not used for privileged RPC");
   }
   const savePayload = JSON.parse(String(saveCall.init?.body));
   if (savePayload.p_source_document_id !== documentId || savePayload.p_source_sha256 !== digest ||
