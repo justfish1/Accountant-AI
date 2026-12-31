@@ -44,7 +44,7 @@ select is(
 );
 
 select throws_ok(
- $select * from public.organization_invitations$,
+ $$select * from public.organization_invitations$$,
  '42501','permission denied for table organization_invitations',
  'authenticated users cannot read invitation records directly'
 );
