@@ -138,7 +138,7 @@ def test_eta_preflight_builds_valid_unsigned_document_and_persists_audit(monkeyp
     assert writes[0][0].endswith("/rpc/record_eta_invoice_preflight")
     assert writes[0][1]["json"]["p_result_status"] == "valid"
     assert writes[0][1]["json"]["p_actor_user_id"] == "verified-user-id"
-    assert writes[0][1]["headers"]["Authorization"] == "Bearer sb_secret_server_only"
+    assert "Authorization" not in writes[0][1]["headers"]
     assert writes[0][1]["headers"]["apikey"] == "sb_secret_server_only"
     assert writes[0][1]["json"]["p_schema_id"] == rows["eta_document_schemas"][0]["id"]
     mapping_snapshot = writes[0][1]["json"]["p_mapping_snapshot"]
