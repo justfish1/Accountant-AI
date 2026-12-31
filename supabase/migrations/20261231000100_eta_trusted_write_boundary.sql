@@ -26,6 +26,7 @@ begin
     raise exception using errcode='42501',message='Verified actor is required';
   end if;
   perform pg_catalog.set_config('request.jwt.claim.sub',p_actor_user_id::text,true);
+  perform pg_catalog.set_config('request.jwt.claims',pg_catalog.jsonb_build_object('sub',p_actor_user_id,'role','authenticated')::text,true);
   return query select * from private.store_eta_document_schema(
     p_company_id,p_document_type,p_document_type_version,p_schema_sha256,
     p_schema_json,p_schema_json_base64,p_effective_from,p_effective_to
