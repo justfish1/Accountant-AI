@@ -35,6 +35,7 @@ def detect_possible_duplicate_journals(rows: list[dict[str, Any]]) -> list[dict[
             "normalized_description": _normalized_text(row.get("entry_description")),
             "lines": [],
             "total_debit": Decimal("0"),
+            "total_credit": Decimal("0"),
         })
         if entry["entry_date"] != str(row.get("entry_date") or ""):
             raise ValueError("Journal entry rows contain inconsistent dates")
@@ -57,11 +58,14 @@ def detect_possible_duplicate_journals(rows: list[dict[str, Any]]) -> list[dict[
             _normalized_amount(credit),
         ))
         entry["total_debit"] += debit
+        entry["total_credit"] += credit
 
     signatures: dict[tuple[Any, ...], list[dict[str, Any]]] = defaultdict(list)
     for entry in entries.values():
         if not entry["lines"]:
             continue
+        if entry["total_debit"] != entry["total_credit"]:
+            raise ValueError("Posted journal entry is not balanced")
         signature = (
             entry["entry_date"],
             entry["normalized_description"],
