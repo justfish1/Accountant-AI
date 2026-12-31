@@ -2,7 +2,7 @@
 
 ## Current delivery state
 
-The core commercial accounting stack and the cash-movement, company tax-code, commercial invoice tax, and ETA PreProd workflows are merged into `main` as of 2026-12-31. The PR #124 merge commit passed its main-commit Backend, Frontend, Database migration, CodeQL, and source-document end-to-end workflows. Later documentation and Supabase authorization fixes are also merged. PR #127's exact head passed Edge Function checks, Backend checks, CodeQL, and source-document end-to-end checks, but the PR remains open and GitHub currently reports it as not mergeable; its changes are therefore not counted as part of `main`. The README was refreshed to reflect the implemented scope and release gates. This remains a development integration, not a production deployment.
+The core commercial accounting stack and the cash-movement, company tax-code, commercial invoice tax, and ETA PreProd workflows are merged into `main` as of 2026-12-31. The PR #124 merge commit passed its main-commit Backend, Frontend, Database migration, CodeQL, and source-document end-to-end workflows. Later documentation and Supabase authorization fixes are also merged. PR #127 was squash-merged into `main` as commit `81d98dea826c3fdfce588b8646b0c26365b931df` after its exact head passed Edge Function checks (two runs), Backend checks, CodeQL, and source-document end-to-end checks. The merge succeeded after GitHub refreshed its mergeability result to true. Post-merge workflow results for the merge commit have not yet been returned by the workflow lookup and must not be assumed. The README was refreshed to reflect the implemented scope and release gates. This remains a development integration, not a production deployment.
 
 ## Implemented capabilities on main
 
@@ -34,7 +34,7 @@ PR #124 was squash-merged into main as commit `18329813f8e5c7e54506b70ab957df852
 
 ## Current unmerged security work
 
-Draft/merge status must be distinguished from implementation and CI results. PR #127 (`Harden source-document reads and Supabase service-key headers`) is open and not merged. Its exact head `5bd600ebf2b04422c8ee9c98819db4555b97ee36` passed Edge Function checks (two runs), Backend checks, CodeQL, and source-document end-to-end checks. GitHub reported `mergeable=false` at the latest inspection, so this work is not counted as delivered on `main` and must be refreshed/reconciled before merge.
+PR #127 (`Harden source-document reads and Supabase service-key headers`) is now merged into `main` as `81d98dea826c3fdfce588b8646b0c26365b931df`. Its exact head `5bd600ebf2b04422c8ee9c98819db4555b97ee36` passed Edge Function checks (two runs), Backend checks, CodeQL, and source-document end-to-end checks before merge. The merge added shared Supabase service-header handling, bounded streaming reads for verification and invoice extraction, and request timeouts. The post-merge workflow lookup has not yet returned runs; this is recorded as pending rather than assumed successful.
 
 ## Remaining before a controlled pilot
 
