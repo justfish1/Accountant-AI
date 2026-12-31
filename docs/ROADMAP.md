@@ -65,6 +65,7 @@
 - [x] Local synthetic two-tenant browser/API Storage integration tests for metadata listing, reserved-path uploads, verification, signed downloads, audit events, and cross-tenant denial; hosted staging matrix remains pending.
 - [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
 - [x] Review-first invoice extraction Edge Function, immutable tenant-scoped persistence, human review/correction UI, audit trail, and database-enforced correction provenance.
+- [x] OCR adapter response parsing rejects malformed declared lengths, oversized bodies, and invalid UTF-8; extraction accepts only exact decimal strings, uses integer arithmetic for invoice reconciliation, and requires source evidence for every populated financial and line field.
 - [ ] Configure an approved OCR provider, credentials, processing consent, and Arabic/English invoice accuracy evaluation.
 - [x] Text-based AI journal proposal endpoint with evidence, confidence, account allowlisting, exact balancing, and mandatory human review; external provider remains disabled until explicitly configured and approved.
 - [ ] Knowledge retrieval with sourced Egyptian accounting/tax references.
