@@ -38,14 +38,16 @@ as $function$
 declare v_invoice_id uuid;
 begin
   v_invoice_id:=case when tg_op='DELETE' then old.invoice_id else new.invoice_id end;
-  update public.commercial_invoices i
-   set subtotal_amount=coalesce((select sum(l.line_total) from public.commercial_invoice_lines l
-       where l.company_id=i.company_id and l.invoice_id=i.id),0),
-       tax_total_amount=coalesce((select sum(l.tax_amount) from public.commercial_invoice_lines l
-       where l.company_id=i.company_id and l.invoice_id=i.id),0),
-       total_amount=coalesce((select sum(l.line_total+l.tax_amount) from public.commercial_invoice_lines l
-       where l.company_id=i.company_id and l.invoice_id=i.id),0)
-   where i.id=v_invoice_id;
+  if exists(select 1 from public.commercial_invoice_lines l where l.invoice_id=v_invoice_id) then
+   update public.commercial_invoices i
+    set subtotal_amount=coalesce((select sum(l.line_total) from public.commercial_invoice_lines l
+        where l.company_id=i.company_id and l.invoice_id=i.id),0),
+        tax_total_amount=coalesce((select sum(l.tax_amount) from public.commercial_invoice_lines l
+        where l.company_id=i.company_id and l.invoice_id=i.id),0),
+        total_amount=coalesce((select sum(l.line_total+l.tax_amount) from public.commercial_invoice_lines l
+        where l.company_id=i.company_id and l.invoice_id=i.id),0)
+    where i.id=v_invoice_id;
+  end if;
   return case when tg_op='DELETE' then old else new end;
 end;
 $function$;
