@@ -9,6 +9,8 @@ class Settings(BaseSettings):
 
     supabase_url: AnyHttpUrl | None = None
     supabase_publishable_key: str | None = Field(default=None, min_length=1)
+    # Server-only key used exclusively for trusted ETA evidence RPCs.
+    supabase_service_role_key: SecretStr | None = None
     frontend_origins: str = "http://localhost:3000"
 
     # External AI remains disabled unless an operator explicitly configures
