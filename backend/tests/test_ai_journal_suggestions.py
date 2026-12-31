@@ -440,3 +440,78 @@ def test_ai_financial_analysis_returns_only_server_computed_metrics_and_read_onl
     assert body["human_review_required"] is True
     assert body["external_model_used"] is True
     assert body["execution_performed"] is False
+
+
+
+def test_provider_rejects_oversized_declared_response_before_reading():
+    def handler(request):
+        return httpx.Response(
+            200,
+            headers={"content-length": str(1_048_577)},
+            content=b"{}",
+        )
+
+    settings = Settings(
+        supabase_url="https://project.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
+        ai_enabled=True,
+        ai_data_processing_approved=True,
+        ai_base_url="https://provider.example/v1",
+        ai_api_key=SecretStr("test-secret"),
+        ai_model="test-model",
+    )
+    with pytest.raises(AIProviderError, match="size limit"):
+        asyncio.run(generate_json(
+            system_prompt="return json",
+            user_payload={"source_text": "synthetic"},
+            settings=settings,
+            transport=httpx.MockTransport(handler),
+        ))
+
+
+def test_provider_rejects_streamed_response_over_size_limit():
+    def handler(request):
+        return httpx.Response(
+            200,
+            headers={"content-length": "1"},
+            content=b"x" * 1_048_577,
+        )
+
+    settings = Settings(
+        supabase_url="https://project.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
+        ai_enabled=True,
+        ai_data_processing_approved=True,
+        ai_base_url="https://provider.example/v1",
+        ai_api_key=SecretStr("test-secret"),
+        ai_model="test-model",
+    )
+    with pytest.raises(AIProviderError, match="size limit"):
+        asyncio.run(generate_json(
+            system_prompt="return json",
+            user_payload={"source_text": "synthetic"},
+            settings=settings,
+            transport=httpx.MockTransport(handler),
+        ))
+
+
+def test_provider_rejects_invalid_utf8_response():
+    def handler(request):
+        return httpx.Response(200, content=b"\\xff\\xfe")
+
+    settings = Settings(
+        supabase_url="https://project.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
+        ai_enabled=True,
+        ai_data_processing_approved=True,
+        ai_base_url="https://provider.example/v1",
+        ai_api_key=SecretStr("test-secret"),
+        ai_model="test-model",
+    )
+    with pytest.raises(AIProviderError, match="UTF-8"):
+        asyncio.run(generate_json(
+            system_prompt="return json",
+            user_payload={"source_text": "synthetic"},
+            settings=settings,
+            transport=httpx.MockTransport(handler),
+        ))
