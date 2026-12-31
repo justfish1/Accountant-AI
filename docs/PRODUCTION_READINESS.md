@@ -2,22 +2,30 @@
 
 ## Current delivery state
 
-The integrated accounting workflow stack is now merged into `main` as of 2026-12-31. It is a substantial development milestone with clean-room database, application, security, and synthetic end-to-end validation. It is **not a production deployment**: the frontend and backend do not have a verified public production deployment, and the active Supabase project remains a development environment.
+The core commercial accounting stack is merged into `main` as of 2026-12-31. It has passed clean-room database, backend, frontend, Edge Function, CodeQL, and local synthetic Storage E2E validation. It is still a development milestone, not a production deployment: no verified public production frontend/backend is running, and the active Supabase project remains a development environment.
 
-## Implemented development capabilities
+## Implemented capabilities on main
 
-- Arabic RTL Next.js application, authentication, protected dashboard, organization/company management, membership roles, invitations, and invitation acceptance bound to the authenticated user's verified email.
+- Arabic RTL Next.js application, email/password authentication, protected dashboard, organization/company management, member roles, and secure organization invitations/acceptance bound to the authenticated user's verified email.
 - Core accounting: chart of accounts, periods, journals, independent approval, posting, reversal, period close/reopen, trial balance, general ledger, income statement, and balance sheet.
 - Customer/supplier master data and commercial invoice drafts with audited editing, approval, journal-draft generation, and controlled voiding. Invoice approval and journal approval/posting remain separate actions.
 - AR/AP control-account mappings, receivables/payables, settlement records, allocations, receipts/payments, aging, credit/debit notes, and payment lifecycle/reversal safeguards.
-- Bank reconciliation, clearing protections, inventory foundation, moving weighted-average costing, valuation, and controlled inventory reversals.
+- Bank reconciliation and clearing protections.
+- Inventory foundation, moving weighted-average costing, valuation, and controlled inventory reversals.
 - Monthly budgets, independent approval, and posted-ledger budget-versus-actual reporting.
-- Fixed-asset register, straight-line depreciation controls, GL integration, and reversal safeguards.
-- Cash-movement reporting from posted ledger activity. This is direct cash movement analysis, not a complete statutory cash-flow statement.
-- Company-configured tax codes and commercial invoice tax snapshots. Tax rates are not hard-coded as statutory advice.
-- ETA issuer/receiver/item/unit/tax master-data mappings, approval, PreProd schema synchronization, and read-only invoice preflight history. ETA evidence writes use a server-only trusted path; authenticated clients cannot forge schema provenance or preflight success. The product does not submit invoices to ETA or file statutory returns.
-- Private document storage, reserved-path upload rules, server-side file signature/size/digest verification, verified-only reads, audited short-lived signed downloads, review-first extraction persistence, and human review decisions. Signed download URLs include the public Storage gateway prefix.
+- Fixed-asset foundation, depreciation-period controls, GL integration, and reversal safeguards.
+- Private document storage, reserved-path upload rules, server-side signature/size/digest verification, verified-only reads, audited short-lived signed downloads, review-first extraction persistence, and human review decisions. Signed download URLs include the public Storage gateway prefix.
 - Spreadsheet-safe CSV exports, audit events, tenant-scoped RLS, restricted Data API grants, and backend/Edge Function protections.
+
+## Validated feature branch not yet merged into main
+
+The following additional work exists on the refreshed feature branch `feature/bank-reconciliation` / PR #27 and its stacked parents, but is not yet part of main:
+- Direct cash-movement reporting from posted ledger activity.
+- Company-configured tax codes and commercial invoice tax snapshots.
+- ETA issuer/receiver/item/unit/tax master-data mappings, schema synchronization, and read-only invoice preflight history.
+- Server-only trusted ETA evidence writes; authenticated clients cannot forge schema provenance or preflight success.
+
+These features require exact-head parent-integration CI and merge before they can be described as part of main. ETA preflight does not submit invoices or file statutory returns. The direct cash-movement report is not a complete statutory cash-flow statement.
 
 ## Verified validation on main
 
@@ -35,15 +43,16 @@ The source-document E2E test initially found a missing `/storage/v1` prefix in s
 
 ## Remaining before a controlled pilot
 
-1. **Hosted end-to-end security matrix:** run the full two-tenant API and Storage matrix against a dedicated hosted staging environment, including direct database access, upload/list/read, pending-file verification, signed downloads, overwrite/delete restrictions, and cross-tenant denial. Local synthetic E2E is not a substitute for hosted staging.
-2. **Document safety:** add antivirus scanning and deep PDF/image parsing. Current signature, size, and digest checks do not prove a file is malware-free.
-3. **OCR and extraction:** select an approved OCR provider, configure server-side credentials and allowlisted HTTPS adapter, validate Arabic/English/mixed and scanned/digital invoice accuracy, and review privacy terms, retries, and cost.
-4. **AI provider and knowledge base:** connect an approved model provider; add sourced Egyptian accounting/tax references, retrieval evaluation, prompt-injection defenses, and human approval gates. No external model provider is currently configured.
-5. **Accounting/statutory completeness:** obtain qualified Egyptian accounting/tax review for tax classifications, ETA mapping and invoice rules; complete statutory cash-flow modeling and remaining scope such as FX, payroll, branch accounting, and any required cost-accounting workflows.
-6. **Localization:** complete English LTR, country/currency configuration, and broader locale-specific validation.
-7. **Operational readiness:** configure and rehearse backups/restore, monitoring, alerting, log retention, incident response, rate limits, load/performance, and recovery objectives. The operator procedure is documented in `docs/OPERATIONS_RUNBOOK.md`; the controls remain unconfigured/unrehearsed.
-8. **Independent review and pilot:** complete independent application-security, tenant-isolation, and accounting-control reviews, then run a synthetic-data pilot with a professional accountant.
-9. **Production deployment:** configure production secrets, Auth email/SMTP, redirect allowlists, API CORS, domains, hosting, backups, deployment pipelines, and recurring-cost controls. The backend Dockerfile is a packaging artifact, not a running API service.
+1. **Parent integration:** finish exact-head CI and merge the cash-movement/tax/ETA feature branch (PR #27) into the main integration chain.
+2. **Hosted end-to-end security matrix:** run the full two-tenant API and Storage matrix against a dedicated hosted staging environment, including direct database access, upload/list/read, pending-file verification, signed downloads, overwrite/delete restrictions, and cross-tenant denial. Local synthetic E2E is not a substitute for hosted staging.
+3. **Document safety:** add antivirus scanning and deep PDF/image parsing. Current signature, size, and digest checks do not prove a file is malware-free.
+4. **OCR and extraction:** select an approved OCR provider, configure server-side credentials and allowlisted HTTPS adapter, validate Arabic/English/mixed and scanned/digital invoice accuracy, and review privacy terms, retries, and cost.
+5. **AI provider and knowledge base:** connect an approved model provider; add sourced Egyptian accounting/tax references, retrieval evaluation, prompt-injection defenses, and human approval gates. No external model provider is currently configured.
+6. **Accounting/statutory completeness:** obtain qualified Egyptian accounting/tax review for tax classifications, ETA mappings and invoice rules; complete statutory cash-flow modeling and remaining scope such as FX, payroll, branch accounting, and any required cost-accounting workflows.
+7. **Localization:** complete English LTR, country/currency configuration, and broader locale-specific validation.
+8. **Operational readiness:** configure and rehearse backups/restore, monitoring, alerting, log retention, incident response, rate limits, load/performance, and recovery objectives. The operator procedure is documented in `docs/OPERATIONS_RUNBOOK.md`; the controls remain unconfigured/unrehearsed.
+9. **Independent review and pilot:** complete independent application-security, tenant-isolation, and accounting-control reviews, then run a synthetic-data pilot with a professional accountant.
+10. **Production deployment:** configure production secrets, Auth email/SMTP, redirect allowlists, API CORS, domains, hosting, backups, deployment pipelines, and recurring-cost controls. The backend Dockerfile is a packaging artifact, not a running API service.
 
 ## Deployment and data boundary
 
@@ -56,4 +65,4 @@ The source-document E2E test initially found a missing `/storage/v1` prefix in s
 
 ## Release decision
 
-**Not production-ready.** The core development feature stack is integrated and validated on `main`, but hosted staging, external providers, independent review, operational controls, and production deployment remain release gates.
+**Not production-ready.** The core commercial accounting stack is integrated and validated on `main`, but hosted staging, the remaining tax/ETA/cash-movement integration, external providers, independent review, operational controls, and production deployment remain release gates.
