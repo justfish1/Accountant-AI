@@ -32,9 +32,9 @@ The pre-merge PR #124 head `24c1d77124e7e39df409457749a4cfc6cf8109b2` passed:
 
 PR #124 was squash-merged into main as commit `18329813f8e5c7e54506b70ab957df85217d8d68`. Its main-commit workflows were checked: Backend, Frontend, Database migration checks, CodeQL, and Source document end-to-end all completed successfully. The later Supabase secret-key authorization fix at `c67265f46e07b49d8561493ce18be38b1520f3ad` also passed Backend and CodeQL. The database workflow was not triggered by that backend-only change because its path filter excludes unrelated files.
 
-## Current unmerged security work
+## Merged security hardening
 
-PR #127 (`Harden source-document reads and Supabase service-key headers`) is now merged into `main` as `81d98dea826c3fdfce588b8646b0c26365b931df`. Its exact head `5bd600ebf2b04422c8ee9c98819db4555b97ee36` passed Edge Function checks (two runs), Backend checks, CodeQL, and source-document end-to-end checks before merge. The merge added shared Supabase service-header handling, bounded streaming reads for verification and invoice extraction, and request timeouts. The post-merge workflow lookup has not yet returned runs; this is recorded as pending rather than assumed successful.
+PR #127 (`Harden source-document reads and Supabase service-key headers`) is now merged into `main` as `81d98dea826c3fdfce588b8646b0c26365b931df`. Its exact head `5bd600ebf2b04422c8ee9c98819db4555b97ee36` passed Edge Function checks (two runs), Backend checks, CodeQL, and source-document end-to-end checks before merge. The merge added shared Supabase service-header handling, bounded streaming reads for verification and invoice extraction, and request timeouts. Post-merge CI on the merge commit has now completed successfully for Backend, CodeQL, and both Edge Function checks. Source document end-to-end is still in progress at the latest poll and is not yet marked passed.
 
 ## Remaining before a controlled pilot
 
