@@ -52,7 +52,7 @@ Deno.test("builds a same-origin signed download URL and safely encodes filenames
     "invoice #1 & final.pdf",
     "tenant/file",
   );
-  if (url !== "https://project.supabase.co/object/sign/accounting-documents/tenant/file?token=abc&download=invoice+%231+%26+final.pdf") {
+  if (url !== "https://project.supabase.co/storage/v1/object/sign/accounting-documents/tenant/file?token=abc&download=invoice+%231+%26+final.pdf") {
     throw new Error(`Unexpected signed URL: ${String(url)}`);
   }
 });
