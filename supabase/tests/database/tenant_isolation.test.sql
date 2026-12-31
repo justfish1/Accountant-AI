@@ -87,6 +87,21 @@ select is(
   'tenant A can read only its own company'
 );
 
+-- Tenant A cannot observe the other tenant's accounting and evidence records.
+select is((select count(*)::integer from public.branches where id in ('30000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002')), 1, 'tenant A reads only its own branches');
+
+select is((select count(*)::integer from public.accounting_periods where id in ('40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002')), 1, 'tenant A reads only its own accounting periods');
+
+select is((select count(*)::integer from public.accounts where id in ('50000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002')), 1, 'tenant A reads only its own accounts');
+
+select is((select count(*)::integer from public.source_documents where id in ('60000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000002')), 1, 'tenant A reads only its own source documents');
+
+select is((select count(*)::integer from public.journal_entries where id in ('70000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002')), 1, 'tenant A reads only its own journal entries');
+
+select is((select count(*)::integer from public.journal_entry_lines where id in ('80000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002')), 1, 'tenant A reads only its own journal entry lines');
+
+select is((select count(*)::integer from public.audit_events where event_type in ('test.tenant_a', 'test.tenant_b')), 1, 'tenant A reads only its own audit events');
+
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
@@ -126,98 +141,20 @@ select throws_ok(
 );
 
 
--- Tenant A cannot observe tenant B accounting and evidence records.
-select is(
-  (select count(*)::integer from public.branches
-   where id in ('30000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant A reads only its own branches'
-);
+-- Tenant B cannot observe the other tenant's accounting and evidence records.
+select is((select count(*)::integer from public.branches where id in ('30000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002')), 1, 'tenant B reads only its own branches');
 
-select is(
-  (select count(*)::integer from public.accounting_periods
-   where id in ('40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant A reads only its own accounting periods'
-);
+select is((select count(*)::integer from public.accounting_periods where id in ('40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002')), 1, 'tenant B reads only its own accounting periods');
 
-select is(
-  (select count(*)::integer from public.accounts
-   where id in ('50000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant A reads only its own accounts'
-);
+select is((select count(*)::integer from public.accounts where id in ('50000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002')), 1, 'tenant B reads only its own accounts');
 
-select is(
-  (select count(*)::integer from public.source_documents
-   where id in ('60000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant A reads only its own source documents'
-);
+select is((select count(*)::integer from public.source_documents where id in ('60000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000002')), 1, 'tenant B reads only its own source documents');
 
-select is(
-  (select count(*)::integer from public.journal_entries
-   where id in ('70000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant A reads only its own journal entries'
-);
+select is((select count(*)::integer from public.journal_entries where id in ('70000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002')), 1, 'tenant B reads only its own journal entries');
 
-select is(
-  (select count(*)::integer from public.journal_entry_lines
-   where id in ('80000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant A reads only its own journal entry lines'
-);
+select is((select count(*)::integer from public.journal_entry_lines where id in ('80000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002')), 1, 'tenant B reads only its own journal entry lines');
 
--- Tenant B cannot observe tenant A accounting and evidence records.
-select is(
-  (select count(*)::integer from public.branches
-   where id in ('30000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant B reads only its own branches'
-);
-
-select is(
-  (select count(*)::integer from public.accounting_periods
-   where id in ('40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant B reads only its own accounting periods'
-);
-
-select is(
-  (select count(*)::integer from public.accounts
-   where id in ('50000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant B reads only its own accounts'
-);
-
-select is(
-  (select count(*)::integer from public.source_documents
-   where id in ('60000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant B reads only its own source documents'
-);
-
-select is(
-  (select count(*)::integer from public.journal_entries
-   where id in ('70000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant B reads only its own journal entries'
-);
-
-select is(
-  (select count(*)::integer from public.journal_entry_lines
-   where id in ('80000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000002')),
-  1,
-  'tenant B reads only its own journal entry lines'
-);
-
-select is(
-  (select count(*)::integer from public.audit_events
-   where event_type in ('test.tenant_a', 'test.tenant_b')),
-  1,
-  'tenant B reads only its own audit events'
-);
+select is((select count(*)::integer from public.audit_events where event_type in ('test.tenant_a', 'test.tenant_b')), 1, 'tenant B reads only its own audit events');
 
 reset role;
 select * from finish();
