@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { csvAmountUnits, parseJournalImportCsv, type ImportedJournalDraft } from "@/lib/journal-csv";
+import { downloadCsv } from "@/lib/csv-download";
 
 type Organization = { organization_id: string; role: string; organizations?: { name?: string; default_locale?: string } };
 type Company = { id: string; legal_name: string; base_currency: string; country_code: string };
@@ -157,21 +158,7 @@ export default function Dashboard({ email }: { email: string }) {
   }
 
   function exportCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
-    const cell = (value: string | number | null | undefined) => {
-      let text = String(value ?? "");
-      if (["=", "+", "-", "@"].some(prefix => text.trimStart().startsWith(prefix))) text = "'" + text;
-      return '"' + text.replace(/"/g, '""') + '"';
-    };
-    const csv = "\uFEFF" + [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = window.URL.createObjectURL(blob);
-    const link = window.document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    window.document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    downloadCsv(filename, headers, rows);
   }
 
   async function loadCompanyData(companyId: string, token: string) {

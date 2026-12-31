@@ -14,7 +14,7 @@ type Partner = {
 
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "";
 
 export default function BusinessPartnersPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -37,6 +37,7 @@ export default function BusinessPartnersPage() {
   });
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
+    if (!API) throw new Error("رابط API غير مضبوط. أضف NEXT_PUBLIC_API_BASE_URL إلى إعدادات بيئة التشغيل.");
     const response = await fetch(API + path, {
       ...init,
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(init.headers || {}) },
@@ -59,6 +60,7 @@ export default function BusinessPartnersPage() {
     let active = true;
     async function initialize() {
       try {
+        if (!API) throw new Error("رابط API غير مضبوط. أضف NEXT_PUBLIC_API_BASE_URL إلى إعدادات بيئة التشغيل.");
         const { data } = await createClient().auth.getSession();
         if (!data.session) { window.location.href = "/login"; return; }
         if (!active) return;

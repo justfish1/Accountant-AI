@@ -1,5 +1,5 @@
 begin;
-select plan(62);
+select plan(73);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -293,7 +293,49 @@ select set_config('test.payment_available_before_reversal',
  (select available_to_allocate::text from public.commercial_invoice_balances
   where invoice_id=current_setting('test.invoice_id')::uuid),true);
 
-
+-- An actively reconciled bank movement must be unreconciled before its
+-- commercial payment can enter the reversal workflow.
+select is((select status from public.create_bank_reconciliation_statement(
+ '10000000-0000-4000-8000-000000000041',
+ '20000000-0000-4000-8000-000000000041',
+ (select cash_account_id from public.commercial_payments where payment_number='RCT-1'),
+ 'BANK-PAYMENT-REVERSAL-GUARD','2026-06-01','2026-06-30',0,40
+)), 'draft','bank statement for the posted customer receipt is created');
+select set_config('test.payment_bank_statement',
+ (select id::text from public.bank_reconciliation_statements
+  where statement_number='BANK-PAYMENT-REVERSAL-GUARD'),true);
+select set_config('test.payment_bank_line',
+ (select line_id::text from public.add_bank_reconciliation_line(
+  '20000000-0000-4000-8000-000000000041',
+  current_setting('test.payment_bank_statement')::uuid,
+  '2026-06-03','Customer receipt RCT-1','BANK-PAYMENT-REVERSAL-GUARD-LINE',40
+ )),true);
+select is((select status from public.match_bank_reconciliation_line(
+ '20000000-0000-4000-8000-000000000041',
+ current_setting('test.payment_bank_line')::uuid,
+ (select jl.id from public.journal_entry_lines jl
+  join public.commercial_payments p
+    on p.journal_entry_id=jl.journal_entry_id and p.company_id=jl.company_id
+  where p.payment_number='RCT-1' and jl.account_id=p.cash_account_id
+    and jl.debit-jl.credit=40
+  limit 1)
+)), 'matched','posted customer receipt bank line is reconciled');
+select throws_ok(
+ $payment_bank_reversal$select * from public.create_commercial_payment_reversal(
+ '20000000-0000-4000-8000-000000000041',
+ (select id from public.commercial_payments where payment_number='RCT-1'),
+ '25000000-0000-4000-8000-000000000041','2026-06-03',
+ 'Cannot reverse an actively reconciled payment'
+ )$payment_bank_reversal$,
+ '55000','Void active bank reconciliation matches before reversing the payment',
+ 'actively reconciled payment cannot enter the reversal workflow'
+);
+select is((select status from public.void_bank_reconciliation_statement(
+ '20000000-0000-4000-8000-000000000041',
+ current_setting('test.payment_bank_statement')::uuid,
+ 'Unreconcile customer receipt before controlled reversal'
+)), 'voided','bank statement can be voided before payment reversal');
+ 
 select set_config('test.cancelled_payment_reversal_id',r.reversal_journal_entry_id::text,true)
 from public.create_commercial_payment_reversal(
  '20000000-0000-4000-8000-000000000041',
@@ -320,6 +362,10 @@ select is((select count(*)::integer from public.audit_events
   and entity_id=(select id from public.commercial_payments where payment_number='RCT-1')
   and event_type='commercial_payment.reversal_draft_cancelled'),
  1,'payment reversal draft cancellation writes one audit event');
+select is((select count(*)::integer from public.list_commercial_payment_reversal_requests(
+ '20000000-0000-4000-8000-000000000041'
+) where payment_id=(select id from public.commercial_payments where payment_number='RCT-1')),
+ 0,'cancelled payment reversal draft is absent from pending status list');
 
 select
  set_config('test.payment_reversal_journal',r.reversal_journal_entry_id::text,true),
@@ -333,6 +379,61 @@ from public.create_commercial_payment_reversal(
 ) r;
 select is(current_setting('test.payment_reversal_status'),'reversal_draft_created',
  'module-specific payment reversal creates a controlled draft request');
+
+-- Once a reversal draft exists, the original bank movement cannot be newly
+-- reconciled while the reversal remains pending.
+select is((select status from public.create_bank_reconciliation_statement(
+ '10000000-0000-4000-8000-000000000041',
+ '20000000-0000-4000-8000-000000000041',
+ (select cash_account_id from public.commercial_payments where payment_number='RCT-1'),
+ 'BANK-PENDING-PAYMENT-REVERSAL','2026-06-01','2026-06-30',0,40
+)), 'draft','bank statement for pending payment reversal is created');
+select set_config('test.pending_payment_bank_statement',
+ (select id::text from public.bank_reconciliation_statements
+  where statement_number='BANK-PENDING-PAYMENT-REVERSAL'),true);
+select set_config('test.pending_payment_bank_line',
+ (select line_id::text from public.add_bank_reconciliation_line(
+  '20000000-0000-4000-8000-000000000041',
+  current_setting('test.pending_payment_bank_statement')::uuid,
+  '2026-06-03','Customer receipt pending reversal','BANK-PENDING-REVERSAL-LINE',40
+ )),true);
+select throws_ok(
+ $pending_payment_bank_match$select * from public.match_bank_reconciliation_line(
+ '20000000-0000-4000-8000-000000000041',
+ current_setting('test.pending_payment_bank_line')::uuid,
+ (select jl.id from public.journal_entry_lines jl
+  join public.commercial_payments p
+    on p.journal_entry_id=jl.journal_entry_id and p.company_id=jl.company_id
+  where p.payment_number='RCT-1' and jl.account_id=p.cash_account_id
+    and jl.debit-jl.credit=40
+  limit 1)
+ )$pending_payment_bank_match$,
+ '55000','Payment journal is pending reversal or already reversed and cannot be reconciled',
+ 'pending payment reversal blocks new bank reconciliation matches'
+);
+select is((select status from public.void_bank_reconciliation_statement(
+ '20000000-0000-4000-8000-000000000041',
+ current_setting('test.pending_payment_bank_statement')::uuid,
+ 'Close test statement after pending reversal guard'
+)), 'voided','pending-reversal bank statement can be voided after guard test');
+
+select is((select count(*)::integer from public.list_commercial_payment_reversal_requests(
+ '20000000-0000-4000-8000-000000000041'
+) where payment_id=(select id from public.commercial_payments where payment_number='RCT-1')),
+ 1,'authorized tenant can see its pending payment reversal draft');
+select is((select journal_status from public.list_commercial_payment_reversal_requests(
+ '20000000-0000-4000-8000-000000000041'
+) where payment_id=(select id from public.commercial_payments where payment_number='RCT-1')),
+ 'draft','pending reversal status exposes journal lifecycle only');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000044',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000044","role":"authenticated"}',true);
+select throws_ok(
+ $denied$select * from public.list_commercial_payment_reversal_requests('20000000-0000-4000-8000-000000000041')$denied$,
+ '42501','Accounting access required',
+ 'non-member cannot read pending payment reversal requests'
+);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000041',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000041","role":"authenticated"}',true);
 select is((select status from public.journal_entries
  where id=current_setting('test.payment_reversal_journal')::uuid),
  'draft','payment reversal creates a draft journal for independent approval');
