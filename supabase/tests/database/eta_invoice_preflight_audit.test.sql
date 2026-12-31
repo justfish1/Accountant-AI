@@ -205,7 +205,7 @@ select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('f',64),'2026-12-16T10:00:00Z',
- 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb)$$,
+ 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb,'00000000-0000-4000-8000-000000000081')$,
  '22023','ETA schema is not active for this invoice issue time','schema hash must match active stored schema');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
