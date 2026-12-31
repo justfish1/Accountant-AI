@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.main import app, get_current_user
+from app.main import app, get_current_user, _supabase_service_headers
 
 client = TestClient(app)
 
@@ -109,7 +109,7 @@ def test_eta_schema_sync_persists_only_schema_metadata_and_digest(monkeypatch):
     assert captured["url"].endswith("/rpc/store_eta_document_schema")
     assert captured["json"]["p_schema_sha256"] == "a" * 64
     assert captured["json"]["p_schema_json_base64"] == "eyJ0eXBlIjoib2JqZWN0In0="
-    assert captured["headers"]["Authorization"] == "Bearer sb_secret_server_only"
+    assert "Authorization" not in captured["headers"]
     assert captured["headers"]["apikey"] == "sb_secret_server_only"
     assert captured["json"]["p_actor_user_id"] == "verified-user-id"
 
@@ -178,3 +178,19 @@ def test_eta_schema_sync_rejects_invalid_document_type(monkeypatch):
     finally:
         teardown_user()
     assert response.status_code == 422
+
+
+def test_supabase_service_headers_supports_legacy_jwt_service_role_key():
+    configured = SimpleNamespace(supabase_service_role_key=SecretStr("eyJlegacy.service.role.jwt"))
+    headers = _supabase_service_headers(configured)
+    assert headers["apikey"] == "eyJlegacy.service.role.jwt"
+    assert headers["Authorization"] == "Bearer eyJlegacy.service.role.jwt"
+
+
+def test_supabase_service_headers_use_apikey_only_for_new_secret_key():
+    configured = SimpleNamespace(supabase_service_role_key=SecretStr("sb_secret_server_only"))
+    headers = _supabase_service_headers(configured)
+    assert headers == {
+        "apikey": "sb_secret_server_only",
+        "Content-Type": "application/json",
+    }
