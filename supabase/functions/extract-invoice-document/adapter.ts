@@ -23,11 +23,17 @@ export function validateAdapterUrl(rawUrl: string, allowedHost: string): URL {
   return url;
 }
 
-export async function readLimitedJson(response: Response): Promise<unknown> {
+export async function readLimitedJson(
+  response: { headers: Headers; body: ReadableStream<Uint8Array> | null },
+  maxBytes = MAX_ADAPTER_RESPONSE_BYTES,
+): Promise<unknown> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_ADAPTER_RESPONSE_BYTES) {
+    throw new Error("Invalid adapter response byte limit");
+  }
   const declaredLength = response.headers.get("content-length");
   if (declaredLength !== null) {
     const length = Number(declaredLength);
-    if (!Number.isSafeInteger(length) || length < 0 || length > MAX_ADAPTER_RESPONSE_BYTES) {
+    if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
       throw new Error("Adapter response exceeds the permitted size");
     }
   }
@@ -40,7 +46,7 @@ export async function readLimitedJson(response: Response): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_ADAPTER_RESPONSE_BYTES) {
+      if (total > maxBytes) {
         await reader.cancel();
         throw new Error("Adapter response exceeds the permitted size");
       }
@@ -56,4 +62,45 @@ export async function readLimitedJson(response: Response): Promise<unknown> {
     offset += chunk.byteLength;
   }
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
+export async function readLimitedBytes(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 15 * 1024 * 1024) {
+    throw new Error("Invalid source document byte limit");
+  }
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength !== null) {
+    const length = Number(declaredLength);
+    if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
+      throw new Error("Source document exceeds the permitted size");
+    }
+  }
+  if (!response.body) throw new Error("Source document response body is empty");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Source document exceeds the permitted size");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }

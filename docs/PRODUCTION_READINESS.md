@@ -66,3 +66,32 @@ The fixed-asset register requires a posted acquisition journal and checks that t
 ## Cash flow movement reporting — draft PR #34
 
 The cash flow module lets an authorized accountant classify same-company accounts as cash/bank or as operating, investing, financing, or unclassified counterpart accounts. A security-invoker report derives monthly inflows, outflows, and net movements from posted journal entries only. Transfers between accounts both classified as cash/bank net to zero and are omitted. Unmapped counterpart accounts remain visible in an unclassified category. This is a direct cash-movement analysis, not a complete statutory cash flow statement: opening/closing cash balances, indirect-method adjustments, and jurisdiction-specific presentation remain out of scope. The clean-room migration and all 15 pgTAP assertions, backend tests/Docker build, frontend typecheck/build, and Python/JavaScript CodeQL checks passed on head `d4f607b88f2c846de62a83bdf8c51b81e7e304c8`. Account mapping changes reclassify historical periods and are audit logged. PR #34 remains draft/open, unmerged, and undeployed.
+
+
+## Egyptian tax configuration and invoice tax calculation — draft PR #35
+
+PR #35 extends the company tax-code foundation into commercial invoice drafts. Companies configure their own effective-dated codes and ledger mappings; the application does not hard-code a presumed Egyptian statutory rate. A tax calculation applies one valid code to every line using the invoice date and stores the code, category, rate, and tax-account snapshots for audit. Net subtotal, tax total, and gross amount are recalculated from the saved lines. Output VAT is credited to the mapped liability account on sales invoices; input VAT is debited to the mapped asset account on purchase bills. Invoice approval is blocked when the company has configured tax codes but the invoice has not completed line-level tax calculation. The linked journal remains a draft and still requires separate approval and posting.
+
+Effective-date overlap checks are serialized per company/code to prevent concurrent overlapping records. Editing an invoice replaces its lines and clears their tax snapshots; tax must be recalculated before approval. Reverse-charge codes are intentionally rejected by this first calculation workflow because they require a dedicated dual-sided accounting treatment. Non-deductible input VAT, withholding taxes, payroll taxes, tax returns, and item-specific statutory classifications remain out of scope.
+
+The official ETA legislation index lists Law 149 of 2026 among amendments to the VAT Law and lists prior amendments and executive decisions. The rules engine must therefore remain effective-dated and configurable, with legal changes reviewed before rates or classifications are changed: https://www.eta.gov.eg/ar/content/qwanyn-aldrybt-ly-alqymt-almdaft . The ETA SDK separately documents signed JSON/XML document submissions and asynchronous validation/status retrieval. No ETA credentials, signing certificate, submission worker, e-invoice/e-receipt transmission, or production integration are included in this PR. These require a separate secure integration phase and taxpayer-authorized test access.
+
+Validation passed: clean-room Supabase migration plus the complete pgTAP database suite succeeded on push commit `41328bc91d43e8e1a848bc5a03cf02726d6125db`, which includes the final tax SQL changes. Backend tests and Docker build, frontend typecheck/build, and Python/JavaScript CodeQL passed on code commit `576d527223a0d6034ecd04de74f3c4e31cc1c255`; the subsequent `f6388da` commit changes documentation only. PR #35 remains draft/open, unmerged, and undeployed. Synthetic fixtures only; do not enter real taxpayer or financial records in the development environment.
+
+
+## ETA eInvoicing response-contract foundation — follow-up
+
+A transport-independent backend contract module now validates ETA's HTTP 202 submission acknowledgement, the submission UUID, accepted/rejected document mappings, paged submission status, and per-document states. Unit tests cover malformed identifiers, duplicate internal IDs, invalid status values, and the distinction between synchronous submission acknowledgement and final validation. This is a protocol-contract foundation only: it does not construct ETA documents, sign them, call the authority, poll status, or persist live submissions. See [ETA integration notes](ETA_INTEGRATION.md). Live transmission remains blocked pending taxpayer-authorized sandbox access, an approved signing/key-management design, issuer profile data, a complete document-version mapper, durable outbox/worker, and end-to-end test evidence.
+
+
+## ETA preflight delivery update — 2026-12-17
+
+The earlier checklist above predates the current ETA implementation. The development branch now contains the following stacked, validated work:
+
+- Draft PR #39 retrieves and stores official ETA PreProd document schemas using server-side OAuth credentials. Its backend, frontend, CodeQL, and clean-room migration checks passed on the validated head.
+- Draft PR #40 builds a read-only ETA Invoice v1.0 preflight for independently approved EGP sales invoices. It requires explicit approved issuer/receiver/item/unit/tax mappings, validates against the stored active schema, and records tenant-scoped audit evidence. Backend, frontend, CodeQL, clean-room migration, and pgTAP checks passed on commit `44ce6a267ae8ce5c3bf543177a86aff621a5d153`.
+- Draft PR #41 adds read-only per-invoice preflight history. Backend, frontend, CodeQL, clean-room migrations, and RLS/pgTAP assertions passed on commit `856d473d3eec467cc61db092118293770c5b4d62`. The history view exposes only audit metadata and hashes, not the taxpayer document.
+
+All three PRs remain open drafts, unmerged and undeployed. They do not create digital signatures, submit documents to ETA, poll submission status, or authorize production credentials. EGP sales invoices are the only supported preflight scope; purchase bills, foreign currency, discounts, reverse charge, and other unsupported tax treatments remain disabled.
+
+Before pilot, still required: taxpayer-authorized ETA PreProd credentials and full end-to-end tests, a qualified Egyptian accountant/tax review of issuer/receiver/item/tax mappings and generated documents, an approved signature/key-management design, and separate authorization for any submission workflow. This validation aid must not be treated as statutory approval or as a replacement for a qualified accountant.
