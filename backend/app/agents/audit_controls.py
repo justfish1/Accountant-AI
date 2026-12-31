@@ -7,7 +7,10 @@ def _normalized_amount(value: Any) -> str:
     amount = Decimal(str(value))
     if not amount.is_finite():
         raise ValueError("Ledger amount must be finite")
-    return format(amount.quantize(Decimal("0.0001")), "f")
+    normalized = amount.quantize(Decimal("0.0001"))
+    if amount != normalized:
+        raise ValueError("Ledger amount exceeds four-decimal accounting precision")
+    return format(normalized, "f")
 
 
 def _normalized_text(value: Any) -> str:
@@ -34,8 +37,15 @@ def detect_possible_duplicate_journals(rows: list[dict[str, Any]]) -> list[dict[
             raise ValueError("Journal entry rows contain inconsistent dates")
         debit = Decimal(str(row.get("debit", "0")))
         credit = Decimal(str(row.get("credit", "0")))
+        if not debit.is_finite() or not credit.is_finite():
+            raise ValueError("Ledger amounts must be finite")
+        if debit < 0 or credit < 0 or (debit > 0 and credit > 0):
+            raise ValueError("Ledger rows must contain nonnegative one-sided debit or credit amounts")
+        account_id = str(row.get("account_id") or "")
+        if not account_id:
+            raise ValueError("Ledger row is missing its account identifier")
         entry["lines"].append((
-            str(row.get("account_id") or ""),
+            account_id,
             _normalized_text(row.get("line_description")),
             _normalized_amount(debit),
             _normalized_amount(credit),
