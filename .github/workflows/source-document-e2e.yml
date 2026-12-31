@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: source-document-e2e-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   local-source-document-e2e:
