@@ -58,3 +58,20 @@ Deno.test("invoice source reader rejects malformed length, empty body, and inval
     if (!rejected) throw new Error("Invalid source read was accepted");
   }
 });
+
+
+Deno.test("invoice OCR response reader rejects malformed declared lengths", async () => {
+  await assertRejects(() => readLimitedJson(new Response("{}", {
+    headers: { "content-length": "not-a-number" },
+  })));
+});
+
+Deno.test("invoice OCR response reader rejects invalid UTF-8", async () => {
+  await assertRejects(() => readLimitedJson(new Response(new Uint8Array([0xff, 0xfe]))));
+});
+
+Deno.test("invoice OCR response reader rejects declared bodies above two MiB", async () => {
+  await assertRejects(() => readLimitedJson(new Response("{}", {
+    headers: { "content-length": String(2 * 1024 * 1024 + 1) },
+  })));
+});
