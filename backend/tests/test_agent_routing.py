@@ -19,6 +19,11 @@ def test_tax_request_routes_to_tax_specialist():
     "message",
     [
         "نفذ تحويل بنكي للمورد",
+        "ادفع للمورد",
+        "اعتمد الدفع للمورد",
+        "Pay supplier invoice",
+        "Approve payment to supplier",
+        "Initiate transfer to vendor",
         "اعتمد الرواتب",
         "قدم الإقرار الضريبي النهائي",
         "اقفل الفترة المحاسبية",
