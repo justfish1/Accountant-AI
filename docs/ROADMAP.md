@@ -57,6 +57,9 @@
 - [x] Server-side Edge Function verifies uploader identity, reserved object path, 15 MiB size, PDF/JPEG/PNG signatures, and SHA-256; atomically finalizes status and audit event through a service-role-only RPC.
 - [x] Invalid uploads are deleted or quarantined; pending/rejected/quarantined objects are hidden by Storage read policy.
 - [x] Deno unit tests and Edge Function type-check in GitHub Actions.
+- [x] Bounded streaming reads for source-document verification and invoice extraction; reject invalid/oversized Content-Length values and cancel streams that exceed the configured ceiling.
+- [x] Shared Supabase service-key header handling for opaque `sb_secret_*` keys and legacy JWT service-role keys, with dedicated tests.
+- [x] Request timeouts on document authentication, RLS metadata/membership lookups, Storage reads, privileged RPCs, and OCR provider calls; merged through PR #127 (`81d98dea826c3fdfce588b8646b0c26365b931df`).
 - [x] Hosted synthetic-identity Storage RLS checks: reserved-path upload allowed, unreserved-path upload denied, verified-object overwrite blocked, direct-delete blocked, pending objects hidden, auditor payroll restriction enforced, accountant access verified, and an owner in a separate organization sees zero objects (all fixtures rolled back).
 - [x] Hosted synthetic transaction verified service-role upload finalization, atomic audit event creation, and idempotent repeated finalization (all fixtures rolled back).
 - [x] Local synthetic two-tenant browser/API Storage integration tests for metadata listing, reserved-path uploads, verification, signed downloads, audit events, and cross-tenant denial; hosted staging matrix remains pending.
