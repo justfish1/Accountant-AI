@@ -9,7 +9,21 @@ as $function$
 declare
   v_invoice_id uuid;
 begin
-  v_invoice_id:=case when tg_op='DELETE' then old.invoice_id else new.invoice_id end;
+  if tg_op='DELETE' then
+    v_invoice_id:=old.invoice_id;
+  elsif tg_op='UPDATE' and old.invoice_id is distinct from new.invoice_id then
+    update public.commercial_invoices i
+     set subtotal_amount=coalesce((select sum(l.line_total) from public.commercial_invoice_lines l
+         where l.company_id=i.company_id and l.invoice_id=i.id),0),
+         tax_total_amount=coalesce((select sum(l.tax_amount) from public.commercial_invoice_lines l
+         where l.company_id=i.company_id and l.invoice_id=i.id),0),
+         total_amount=coalesce((select sum(l.line_total+l.tax_amount) from public.commercial_invoice_lines l
+         where l.company_id=i.company_id and l.invoice_id=i.id),0)
+     where i.id=old.invoice_id;
+    v_invoice_id:=new.invoice_id;
+  else
+    v_invoice_id:=new.invoice_id;
+  end if;
   update public.commercial_invoices i
    set subtotal_amount=coalesce((select sum(l.line_total) from public.commercial_invoice_lines l
        where l.company_id=i.company_id and l.invoice_id=i.id),0),
