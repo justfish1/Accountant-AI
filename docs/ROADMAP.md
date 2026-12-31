@@ -59,7 +59,7 @@
 - [x] Deno unit tests and Edge Function type-check in GitHub Actions.
 - [x] Hosted synthetic-identity Storage RLS checks: reserved-path upload allowed, unreserved-path upload denied, verified-object overwrite blocked, direct-delete blocked, pending objects hidden, auditor payroll restriction enforced, accountant access verified, and an owner in a separate organization sees zero objects (all fixtures rolled back).
 - [x] Hosted synthetic transaction verified service-role upload finalization, atomic audit event creation, and idempotent repeated finalization (all fixtures rolled back).
-- [ ] Full browser/API Storage integration tests for listing, signed downloads, and cross-tenant access; SQL RLS tests already verify reserved-path uploads and overwrite/delete restrictions.
+- [x] Local synthetic two-tenant browser/API Storage integration tests for metadata listing, reserved-path uploads, verification, signed downloads, audit events, and cross-tenant denial; hosted staging matrix remains pending.
 - [ ] Malware scanning and deep file parsing; current signature checks are not antivirus scanning.
 - [x] Review-first invoice extraction Edge Function, immutable tenant-scoped persistence, human review/correction UI, audit trail, and database-enforced correction provenance.
 - [ ] Configure an approved OCR provider, credentials, processing consent, and Arabic/English invoice accuracy evaluation.
