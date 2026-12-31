@@ -2,7 +2,7 @@
 
 ## Current delivery state
 
-The core commercial accounting stack and the cash-movement, company tax-code, commercial invoice tax, and ETA PreProd workflows are merged into `main` as of 2026-12-31. The merged feature branch passed exact-head CI before merge; the main-commit workflows are running and must be checked separately. This remains a development integration, not a production deployment.
+The core commercial accounting stack and the cash-movement, company tax-code, commercial invoice tax, and ETA PreProd workflows are merged into `main` as of 2026-12-31. The PR #124 merge commit has now passed its main-commit Backend, Frontend, Database migration, CodeQL, and source-document end-to-end workflows. Later documentation and Supabase authorization fixes are also merged; the latest main commit's Backend and CodeQL workflows passed. This remains a development integration, not a production deployment.
 
 ## Implemented capabilities on main
 
@@ -30,11 +30,11 @@ The pre-merge PR #124 head `24c1d77124e7e39df409457749a4cfc6cf8109b2` passed:
 - CodeQL for Python and JavaScript/TypeScript.
 - Local synthetic source-document two-tenant Storage E2E.
 
-PR #124 was squash-merged into main as commit `18329813f8e5c7e54506b70ab957df85217d8d68`. Main-commit CI is a separate required gate and must be verified after it completes; pre-merge green checks are not represented as main post-merge checks.
+PR #124 was squash-merged into main as commit `18329813f8e5c7e54506b70ab957df85217d8d68`. Its main-commit workflows were checked: Backend, Frontend, Database migration checks, CodeQL, and Source document end-to-end all completed successfully. The later Supabase secret-key authorization fix at `c67265f46e07b49d8561493ce18be38b1520f3ad` also passed Backend and CodeQL. The database workflow was not triggered by that backend-only change because its path filter excludes unrelated files.
 
 ## Remaining before a controlled pilot
 
-1. **Post-merge verification:** confirm all workflows pass on the exact main merge commit, including clean-room migrations, backend, frontend, CodeQL, and local source-document E2E.
+1. **Ongoing CI verification:** the PR #124 main merge commit has passed clean-room migrations, backend, frontend, CodeQL, and local source-document E2E. Continue checking the applicable workflows for each subsequent main commit; path-filtered workflows do not rerun when their inputs have not changed.
 2. **Hosted end-to-end security matrix:** run the full two-tenant API and Storage matrix against a dedicated hosted staging environment, including direct database access, upload/list/read, pending-file verification, signed downloads, overwrite/delete restrictions, and cross-tenant denial. Local synthetic E2E is not a substitute for hosted staging.
 3. **Document safety:** add antivirus scanning and deep PDF/image parsing. Current signature, size, and digest checks do not prove a file is malware-free.
 4. **OCR and extraction:** select an approved OCR provider, configure server-side credentials and allowlisted HTTPS adapter, validate Arabic/English/mixed and scanned/digital invoice accuracy, and review privacy terms, retries, and cost.
