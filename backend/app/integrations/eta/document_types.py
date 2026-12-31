@@ -19,7 +19,7 @@ class EtaDocumentTypeVersionSummary(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     id: int = Field(gt=0)
-    name: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=20)
     versionNumber: Decimal
     status: Literal["published", "deactivated"]
     activeFrom: datetime
@@ -42,7 +42,7 @@ class EtaDocumentTypeVersion(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    typeName: str = Field(min_length=1, max_length=40)
+    typeName: str = Field(min_length=1, max_length=20)
     name: str = Field(min_length=1, max_length=40)
     versionNumber: Decimal
     status: Literal["published", "deactivated"]

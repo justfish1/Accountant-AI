@@ -82,3 +82,16 @@ Validation passed: clean-room Supabase migration plus the complete pgTAP databas
 ## ETA eInvoicing response-contract foundation — follow-up
 
 A transport-independent backend contract module now validates ETA's HTTP 202 submission acknowledgement, the submission UUID, accepted/rejected document mappings, paged submission status, and per-document states. Unit tests cover malformed identifiers, duplicate internal IDs, invalid status values, and the distinction between synchronous submission acknowledgement and final validation. This is a protocol-contract foundation only: it does not construct ETA documents, sign them, call the authority, poll status, or persist live submissions. See [ETA integration notes](ETA_INTEGRATION.md). Live transmission remains blocked pending taxpayer-authorized sandbox access, an approved signing/key-management design, issuer profile data, a complete document-version mapper, durable outbox/worker, and end-to-end test evidence.
+
+
+## ETA preflight delivery update — 2026-12-17
+
+The earlier checklist above predates the current ETA implementation. The development branch now contains the following stacked, validated work:
+
+- Draft PR #39 retrieves and stores official ETA PreProd document schemas using server-side OAuth credentials. Its backend, frontend, CodeQL, and clean-room migration checks passed on the validated head.
+- Draft PR #40 builds a read-only ETA Invoice v1.0 preflight for independently approved EGP sales invoices. It requires explicit approved issuer/receiver/item/unit/tax mappings, validates against the stored active schema, and records tenant-scoped audit evidence. Backend, frontend, CodeQL, clean-room migration, and pgTAP checks passed on commit `44ce6a267ae8ce5c3bf543177a86aff621a5d153`.
+- Draft PR #41 adds read-only per-invoice preflight history. Backend, frontend, CodeQL, clean-room migrations, and RLS/pgTAP assertions passed on commit `856d473d3eec467cc61db092118293770c5b4d62`. The history view exposes only audit metadata and hashes, not the taxpayer document.
+
+All three PRs remain open drafts, unmerged and undeployed. They do not create digital signatures, submit documents to ETA, poll submission status, or authorize production credentials. EGP sales invoices are the only supported preflight scope; purchase bills, foreign currency, discounts, reverse charge, and other unsupported tax treatments remain disabled.
+
+Before pilot, still required: taxpayer-authorized ETA PreProd credentials and full end-to-end tests, a qualified Egyptian accountant/tax review of issuer/receiver/item/tax mappings and generated documents, an approved signature/key-management design, and separate authorization for any submission workflow. This validation aid must not be treated as statutory approval or as a replacement for a qualified accountant.
