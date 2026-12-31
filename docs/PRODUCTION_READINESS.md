@@ -34,7 +34,7 @@ PR #124 was squash-merged into main as commit `18329813f8e5c7e54506b70ab957df852
 
 ## Merged security hardening
 
-PR #127 (`Harden source-document reads and Supabase service-key headers`) is now merged into `main` as `81d98dea826c3fdfce588b8646b0c26365b931df`. Its exact head `5bd600ebf2b04422c8ee9c98819db4555b97ee36` passed Edge Function checks (two runs), Backend checks, CodeQL, and source-document end-to-end checks before merge. The merge added shared Supabase service-header handling, bounded streaming reads for verification and invoice extraction, and request timeouts. Post-merge CI on the merge commit has now completed successfully for Backend, CodeQL, and both Edge Function checks. Source document end-to-end is still in progress at the latest poll and is not yet marked passed.
+PR #127 (`Harden source-document reads and Supabase service-key headers`) is now merged into `main` as `81d98dea826c3fdfce588b8646b0c26365b931df`. Its exact head `5bd600ebf2b04422c8ee9c98819db4555b97ee36` passed Edge Function checks (two runs), Backend checks, CodeQL, and source-document end-to-end checks before merge. The merge added shared Supabase service-header handling, bounded streaming reads for verification and invoice extraction, and request timeouts. Post-merge CI on the merge commit has completed successfully for Backend, CodeQL, both Edge Function checks, and Source document end-to-end.
 
 ## Remaining before a controlled pilot
 
