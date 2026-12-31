@@ -112,3 +112,34 @@ def test_duplicate_journal_scan_rejects_invalid_date_range_before_database_acces
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 422
+
+
+
+def test_duplicate_journal_scan_returns_safe_error_for_malformed_ledger_rows(monkeypatch):
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "verified-user-id", "access_token": "verified-access-token"
+    }
+    monkeypatch.setattr("app.main.get_settings", lambda: SimpleNamespace(
+        supabase_url="https://example.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
+    ))
+
+    def fake_get(url, **kwargs):
+        if url.endswith("/companies"):
+            return SimpleNamespace(status_code=200, json=lambda: [{"id": "company-1"}])
+        return SimpleNamespace(status_code=200, json=lambda: [
+            {"journal_entry_id": "entry-a", "entry_number": 1, "entry_date": "2026-01-15",
+             "entry_description": "Malformed", "line_number": 1, "account_id": "cash",
+             "line_description": "Receipt", "debit": "100.00001", "credit": "0"},
+        ])
+
+    monkeypatch.setattr("app.main.httpx.get", fake_get)
+    try:
+        response = client.get(
+            "/v1/companies/company-1/controls/anomalies?start_date=2026-01-01&end_date=2026-01-31"
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Posted journal data failed anomaly validation"
