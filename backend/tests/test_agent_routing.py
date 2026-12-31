@@ -80,7 +80,10 @@ def test_agent_route_api_does_not_call_external_model():
     "message",
     [
         "حلل التدفقات النقدية",
+        "حلل التدفق النقدي",
+        "حلل التدفقات النقدية المتوقعة",
         "Prepare a cash flow analysis",
+        "Review the cash flow forecast",
     ],
 )
 def test_cash_flow_routes_to_management_reporting_not_treasury(message):
