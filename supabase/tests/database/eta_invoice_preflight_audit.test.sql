@@ -129,7 +129,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081'
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
 select throws_ok(
- $$select * from public.record_eta_invoice_preflight(null,null,null,null,null,null,null,null,null)$$$,
+ $$select * from public.record_eta_invoice_preflight(null,null,null,null,null,null,null,null,null)$$,
  '42501',null,'authenticated accountant cannot directly forge a successful preflight row');
 reset role;
 set local role service_role;
