@@ -1,3 +1,4 @@
+import { createServiceHeaders } from "../_shared/service-headers.ts";
 import {
   buildSignedDownloadUrl,
   encodeStoragePath,
@@ -66,6 +67,7 @@ export function createDownloadHandler(dependencies: DownloadHandlerDependencies)
     try {
       const response = await fetcher(baseUrl + "/auth/v1/user", {
         headers: { apikey: publishableKey, Authorization: authorization },
+        signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) return json({ error: "Invalid or expired session" }, 401);
       const user = await response.json();
@@ -95,6 +97,7 @@ export function createDownloadHandler(dependencies: DownloadHandlerDependencies)
       });
       const response = await fetcher(baseUrl + "/rest/v1/source_documents?" + query, {
         headers: { apikey: publishableKey, Authorization: authorization },
+        signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) return json({ error: "Document access check failed" }, 502);
       const rows = await response.json();
@@ -120,8 +123,9 @@ export function createDownloadHandler(dependencies: DownloadHandlerDependencies)
         baseUrl + "/storage/v1/object/sign/" + DOCUMENT_BUCKET + "/" + encodedPath,
         {
           method: "POST",
-          headers: { apikey: secretKey, Authorization: "Bearer " + secretKey, "Content-Type": "application/json" },
+          headers: createServiceHeaders(secretKey, "application/json"),
           body: JSON.stringify({ expiresIn: URL_TTL_SECONDS }),
+          signal: AbortSignal.timeout(15_000),
         },
       );
       if (!signResponse.ok) return json({ error: "Could not create a temporary download link" }, 502);
@@ -136,16 +140,13 @@ export function createDownloadHandler(dependencies: DownloadHandlerDependencies)
     try {
       const auditResponse = await fetcher(baseUrl + "/rest/v1/rpc/log_source_document_download", {
         method: "POST",
-        headers: {
-          apikey: secretKey,
-          Authorization: "Bearer " + secretKey,
-          "Content-Type": "application/json",
-        },
+        headers: createServiceHeaders(secretKey, "application/json"),
         body: JSON.stringify({
           p_document_id: sourceDocument.id,
           p_actor_user_id: userId,
           p_expires_in: URL_TTL_SECONDS,
         }),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!auditResponse.ok) return json({ error: "Download audit could not be recorded" }, 502);
       const auditResult = await auditResponse.json();
