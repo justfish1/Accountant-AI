@@ -37,7 +37,7 @@
 - [x] Hosted synthetic two-identity journal workflow test: creator self-approval denied, independent approver approval, accountant posting, balanced side-swapped reversal, duplicate reversal denied, and separate reversal approval/posting; all fixtures rolled back.
 - [x] Posted-only income statement and balance sheet database RPCs and API routes; balance sheet includes fiscal-year current earnings and a separate unclosed prior-period earnings line where needed.
 - [x] Hosted synthetic posted-ledger integration test verified posted-only trial-balance totals, current-year income-statement results, prior-year retained-earnings carryforward, unclosed prior-period earnings, fiscal-year-only current earnings (including a non-January fiscal year), and exclusion of an unposted draft; all fixtures rolled back.
-- [ ] Cash flow statement (requires a reviewed cash-flow classification model).
+- [x] Direct cash-movement analysis from posted journals with explicit account classification; this is not yet a complete statutory cash-flow statement.
 - [x] Owner/admin-only period close and reason-required reopen RPCs, with audit events and a close guard for unresolved draft/approved entries.
 - [x] Hosted synthetic period-control test: accountant close denied, unresolved drafts block close, owner close succeeds, short reopen reason rejected, and valid reopen creates audit events (all fixtures rolled back).
 
@@ -77,6 +77,7 @@
 - [x] Validated journal CSV batch import: 1–100 balanced draft entries, 2–500 lines each, active account-code mapping, exact four-decimal arithmetic, open-period date checks, preview, and partial-failure reporting; imported entries remain drafts.
 - [x] Journal entry list, separate approval/posting actions, and linked reversal-draft form.
 - [x] Accounting-period close and reason-required reopen controls in the UI.
+- [x] Arabic RTL workspaces for cash-movement classification, company tax-code configuration, and ETA master-data/schema/preflight workflows.
 - [ ] English LTR locale and company switcher polish.
 - [x] Journal approval/posting queue, reversal draft controls, and income statement/balance sheet reports UI.
 - [x] Role-aware dashboard controls for company/account/period/journal actions; database authorization remains authoritative.
@@ -109,15 +110,15 @@ The repository now contains an ordered, timestamped Supabase migration chain mir
 The AI layer now has a provider-agnostic structured-JSON adapter, a draft-only journal proposal specialist with exact evidence and balance validation, and a read-only financial analysis specialist. Financial analysis reads posted-only statements, computes metrics server-side, and validates that model narratives reference only available metric keys without introducing numbers. Both model-backed features remain disabled until an approved provider, budget, and data-processing terms are configured. OCR, malware scanning, tax/legal knowledge retrieval, and the remaining specialist agents are not yet implemented.
 
 
-## Validated feature stacks awaiting final parent integration
+## Integrated feature stacks
 
-The following capabilities have been implemented on refreshed feature branches and passed their exact-head Backend, Frontend, CodeQL, and clean-room Database checks. They are not yet all merged into `main`, so they are tracked separately from the completed checklist above:
+The following capabilities are now merged into `main` and remain subject to hosted staging and production-readiness gates:
 
 - Inventory foundation and moving weighted-average costing, valuation, and reversals.
 - Monthly budgets, independent approval, and posted-ledger budget-versus-actual reporting.
-- Fixed-asset register, depreciation, GL integration, and atomic reversal.
+- Fixed-asset register, depreciation-period controls, GL integration, and reversal safeguards.
 - Commercial payment lifecycle and bank-reconciliation race protections.
-- Direct cash-movement reporting, company tax-code configuration, ETA master-data mappings, schema synchronization, and read-only invoice preflight history.
-- Server-only trusted ETA evidence writes; authenticated users cannot forge schema provenance or successful preflight records.
+- Direct cash-movement analysis, company tax-code configuration and invoice tax snapshots, ETA master-data mappings, PreProd schema synchronization, and read-only invoice preflight history.
+- Server-only trusted ETA evidence writes; authenticated users cannot directly forge schema provenance or successful preflight records.
 
-These stacks are progressing through the parent integration chain in PRs #33, #34, and #115. They remain development integrations and are not production deployments.
+PR #124 integrated the tax/ETA/cash-movement feature stack into `main` as commit `18329813f8e5c7e54506b70ab957df85217d8d68`. Exact-head pre-merge CI passed; post-merge main CI must also pass. These are development features, not a production deployment.
