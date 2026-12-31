@@ -14,6 +14,9 @@ class AIProviderError(RuntimeError):
     """Raised when the configured model provider cannot return valid JSON."""
 
 
+_MAX_PROVIDER_RESPONSE_BYTES = 1_048_576
+
+
 def _provider_config(settings: Settings) -> tuple[str, str, str]:
     if not settings.ai_enabled or not settings.ai_data_processing_approved:
         raise AIProviderNotConfigured("External AI is disabled or data processing is not approved")
@@ -39,7 +42,8 @@ async def generate_json(
 
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
-            response = await client.post(
+            async with client.stream(
+                "POST",
                 endpoint,
                 headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                 json={
@@ -51,11 +55,29 @@ async def generate_json(
                         {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
                     ],
                 },
-            )
-            response.raise_for_status()
-            body = response.json()
-            content = body["choices"][0]["message"]["content"]
-            parsed = json.loads(content)
+            ) as response:
+                response.raise_for_status()
+                declared_length = response.headers.get("content-length")
+                if declared_length is not None:
+                    if not declared_length.isascii() or not declared_length.isdecimal():
+                        raise AIProviderError("AI provider returned an invalid response length")
+                    if int(declared_length) > _MAX_PROVIDER_RESPONSE_BYTES:
+                        raise AIProviderError("AI provider response exceeds the configured size limit")
+
+                chunks: list[bytes] = []
+                received = 0
+                async for chunk in response.aiter_bytes():
+                    received += len(chunk)
+                    if received > _MAX_PROVIDER_RESPONSE_BYTES:
+                        raise AIProviderError("AI provider response exceeds the configured size limit")
+                    chunks.append(chunk)
+
+            try:
+                body = json.loads(b"".join(chunks).decode("utf-8", errors="strict"))
+                content = body["choices"][0]["message"]["content"]
+                parsed = json.loads(content)
+            except UnicodeDecodeError as exc:
+                raise AIProviderError("AI provider returned invalid UTF-8") from exc
     except AIProviderNotConfigured:
         raise
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
