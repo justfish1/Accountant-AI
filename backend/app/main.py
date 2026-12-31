@@ -3485,7 +3485,7 @@ def list_cash_flow_statement(
     endpoint = f"{str(settings.supabase_url).rstrip('/')}/rest/v1/cash_flow_statement"
     base_headers = _supabase_headers(user)
     try:
-        for offset in range(0, max_rows, page_size):
+        for offset in range(0, max_rows + page_size, page_size):
             response = httpx.get(
                 endpoint,
                 params=params,
@@ -3500,6 +3500,10 @@ def list_cash_flow_statement(
                 raise HTTPException(status_code=502, detail="Invalid cash flow report response")
             if len(page) > page_size:
                 raise HTTPException(status_code=502, detail="Cash flow report returned an invalid page size")
+            if offset == max_rows:
+                if page:
+                    raise HTTPException(status_code=502, detail="Cash flow report exceeds the supported 100,000-row retrieval window")
+                return {"cash_flow_statement": rows}
             rows.extend(page)
             if len(page) < page_size:
                 return {"cash_flow_statement": rows}
