@@ -115,7 +115,7 @@ Deno.test("uses caller JWT for RLS lookup and service credentials only for signi
   const body = await response.json();
   if (response.status !== 200) throw new Error("Expected successful download response");
   if (body.document_id !== document.id || body.expires_in_seconds !== 60) throw new Error("Unexpected response payload");
-  if (body.signed_url !== baseUrl + "/object/sign/accounting-documents/10000000-0000-4000-8000-000000000011/20000000-0000-4000-8000-000000000011/30000000-0000-4000-8000-000000000011/original?token=abc&download=invoice+%231.pdf") {
+  if (body.signed_url !== baseUrl + "/storage/v1/object/sign/accounting-documents/10000000-0000-4000-8000-000000000011/20000000-0000-4000-8000-000000000011/30000000-0000-4000-8000-000000000011/original?token=abc&download=invoice+%231.pdf") {
     throw new Error("Unexpected signed download URL");
   }
 
