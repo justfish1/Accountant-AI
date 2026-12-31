@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(20);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values
@@ -117,14 +117,24 @@ select ok(not has_table_privilege('authenticated','public.eta_invoice_preflight_
  'authenticated users cannot insert evidence directly');
 select ok(not has_table_privilege('authenticated','public.eta_invoice_preflight_runs','UPDATE'),
  'authenticated users cannot alter preflight evidence');
-select ok(has_function_privilege('authenticated',
+select ok(not has_function_privilege('authenticated',
  'public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb)','EXECUTE'),
- 'authenticated users can call the guarded evidence RPC');
+ 'authenticated users cannot forge preflight evidence directly');
+select ok(not has_function_privilege('authenticated',
+ 'public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb,uuid)','EXECUTE'),
+ 'authenticated users cannot invoke the trusted actor-parameterized RPC');
+select ok(has_function_privilege('service_role','public.record_eta_invoice_preflight(uuid,uuid,uuid,text,timestamptz,text,text,jsonb,jsonb,uuid)','EXECUTE'),
+  'trusted backend can execute the server-only evidence RPC');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000081',true);
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000081","role":"authenticated"}',true);
+select throws_ok(
+ $$select * from public.record_eta_invoice_preflight(null,null,null,null,null,null,null,null,null)$$,
+ '42501',null,'authenticated accountant cannot directly forge a successful preflight row');
+reset role;
+set local role service_role;
 
 select is((select result_status from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081',
@@ -141,7 +151,8 @@ select is((select result_status from public.record_eta_invoice_preflight(
      'tax_code_id','64000000-0000-4000-8000-000000000081',
      'eta_tax_mapping_id','65000000-0000-4000-8000-000000000081'
    ))
- ),'[]'::jsonb
+ ),'[]'::jsonb,
+ '00000000-0000-4000-8000-000000000081'
 )),'valid','authorized accountant records a valid preflight result');
 select is((select count(*)::integer from public.audit_events
  where event_type='eta.invoice_preflight.completed'),1,'preflight completion creates an audit event');
@@ -166,7 +177,8 @@ select is((select result_status from public.record_eta_invoice_preflight(
      'eta_tax_mapping_id','65000000-0000-4000-8000-000000000081'
    ))
  ),
- '[{"message":"synthetic schema mismatch"}]'::jsonb
+ '[{"message":"synthetic schema mismatch"}]'::jsonb,
+ '00000000-0000-4000-8000-000000000081'
 )),'invalid','schema-invalid preflight result is also retained');
 
 select throws_ok(
@@ -181,21 +193,21 @@ select throws_ok(
  'inventory_item_id','62000000-0000-4000-8000-000000000081',
  'eta_item_mapping_id','63000000-0000-4000-8000-000000000081',
  'tax_code_id','64000000-0000-4000-8000-000000000081',
- 'eta_tax_mapping_id','65000000-0000-4000-8000-000000000081'))),'[]'::jsonb)$$,
+ 'eta_tax_mapping_id','65000000-0000-4000-8000-000000000081'))),'[]'::jsonb,'00000000-0000-4000-8000-000000000081')$$,
  '22023','Invalid ETA preflight evidence','unknown result status is rejected');
 
 select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('a',64),'2026-12-15T10:00:00Z',
- 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb)$$,
+ 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb,'00000000-0000-4000-8000-000000000081')$$,
  '22023','Invoice is not eligible for ETA preflight','issue date must match invoice date');
 
 select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('f',64),'2026-12-16T10:00:00Z',
- 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb)$$,
+ 'valid',repeat('d',64),'{}'::jsonb,'[]'::jsonb,'00000000-0000-4000-8000-000000000081')$$,
  '22023','ETA schema is not active for this invoice issue time','schema hash must match active stored schema');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000082',true);
@@ -204,13 +216,15 @@ select throws_ok(
  $$select * from public.record_eta_invoice_preflight(
  '20000000-0000-4000-8000-000000000081','30000000-0000-4000-8000-000000000081',
  '50000000-0000-4000-8000-000000000081',repeat('a',64),'2026-12-16T10:00:00Z',
- 'valid',repeat('e',64),'{}'::jsonb,'[]'::jsonb)$$,
+ 'valid',repeat('e',64),'{}'::jsonb,'[]'::jsonb,'00000000-0000-4000-8000-000000000082')$$,
  '42501','ETA invoice preflight permission required','auditors cannot create preflight evidence');
 
 select is((select count(*)::integer from public.eta_invoice_preflight_runs),2,
  'failed authorization and invalid requests do not add evidence');
 
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000083',true);
+reset role;
+set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000083","role":"authenticated"}',true);
 select is((select count(*)::integer from public.eta_invoice_preflight_runs),0,
  'users outside the company organization cannot read preflight audit history');

@@ -690,6 +690,18 @@ def _supabase_headers(user: dict[str, Any]) -> dict[str, str]:
             "Authorization": f"Bearer {user['access_token']}",
             "Content-Type": "application/json"}
 
+def _supabase_service_headers(settings: Any) -> dict[str, str]:
+    """Return server-only credentials for RPCs that persist trusted ETA evidence."""
+    secret = getattr(settings, "supabase_service_role_key", None)
+    key = secret.get_secret_value() if secret is not None else None
+    if not key:
+        raise HTTPException(status_code=503, detail="Trusted ETA persistence is not configured")
+    return {
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+
 
 @app.get("/v1/organizations/{organization_id}/companies", tags=["companies"])
 def list_companies(organization_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
@@ -3749,8 +3761,9 @@ def sync_eta_document_schema(
                 "p_schema_json_base64": schema["schema_json_base64"],
                 "p_effective_from": schema["effective_from"],
                 "p_effective_to": schema["effective_to"],
+                "p_actor_user_id": actor_id,
             },
-            headers=_supabase_headers(user),
+            headers=_supabase_service_headers(settings),
             timeout=15.0,
         )
     except httpx.RequestError as exc:
@@ -4093,8 +4106,9 @@ def preflight_commercial_invoice_for_eta(
                 "p_document_sha256": document_sha256,
                 "p_mapping_snapshot": mapping_snapshot,
                 "p_validation_errors": schema_errors[:50],
+                "p_actor_user_id": actor_id,
             },
-            headers=headers,
+            headers=_supabase_service_headers(settings),
             timeout=12.0,
         )
     except httpx.RequestError as exc:

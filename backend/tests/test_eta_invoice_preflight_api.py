@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+from pydantic import SecretStr
+
 import httpx
 
 from fastapi.testclient import TestClient
@@ -24,6 +26,7 @@ def setup_user(monkeypatch):
     monkeypatch.setattr("app.main.get_settings", lambda: SimpleNamespace(
         supabase_url="https://example.supabase.co",
         supabase_publishable_key="sb_publishable_test",
+        supabase_service_role_key=SecretStr("sb_secret_server_only"),
     ))
 
 
@@ -134,6 +137,9 @@ def test_eta_preflight_builds_valid_unsigned_document_and_persists_audit(monkeyp
     assert len(writes) == 1
     assert writes[0][0].endswith("/rpc/record_eta_invoice_preflight")
     assert writes[0][1]["json"]["p_result_status"] == "valid"
+    assert writes[0][1]["json"]["p_actor_user_id"] == "verified-user-id"
+    assert writes[0][1]["headers"]["Authorization"] == "Bearer sb_secret_server_only"
+    assert writes[0][1]["headers"]["apikey"] == "sb_secret_server_only"
     assert writes[0][1]["json"]["p_schema_id"] == rows["eta_document_schemas"][0]["id"]
     mapping_snapshot = writes[0][1]["json"]["p_mapping_snapshot"]
     assert mapping_snapshot["issuer_profile_id"] == "81000000-0000-4000-8000-000000000071"

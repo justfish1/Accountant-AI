@@ -22,6 +22,7 @@ def settings(*, intermediary=False):
     return SimpleNamespace(
         supabase_url="https://example.supabase.co",
         supabase_publishable_key="sb_publishable_test",
+        supabase_service_role_key=SecretStr("sb_secret_server_only"),
         eta_preprod_client_id="eta-client",
         eta_preprod_client_secret=SecretStr("eta-secret"),
         eta_preprod_intermediary_mode=intermediary,
@@ -108,7 +109,9 @@ def test_eta_schema_sync_persists_only_schema_metadata_and_digest(monkeypatch):
     assert captured["url"].endswith("/rpc/store_eta_document_schema")
     assert captured["json"]["p_schema_sha256"] == "a" * 64
     assert captured["json"]["p_schema_json_base64"] == "eyJ0eXBlIjoib2JqZWN0In0="
-    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+    assert captured["headers"]["Authorization"] == "Bearer sb_secret_server_only"
+    assert captured["headers"]["apikey"] == "sb_secret_server_only"
+    assert captured["json"]["p_actor_user_id"] == "verified-user-id"
 
 
 def test_eta_schema_sync_requires_one_approved_taxpayer_for_intermediary(monkeypatch):
