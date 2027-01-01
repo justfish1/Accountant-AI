@@ -379,3 +379,21 @@ def test_void_commercial_invoice_maps_permission_denial_to_403(monkeypatch):
     finally:
         teardown_user()
     assert response.status_code == 403
+
+
+def test_approve_commercial_invoice_reports_credit_limit_and_hides_other_errors(monkeypatch):
+    setup_user(monkeypatch)
+    message = {"value": "Customer credit limit exceeded"}
+    monkeypatch.setattr("app.main.httpx.post", lambda url, **kwargs: SimpleNamespace(
+        status_code=400, json=lambda: {"message": message["value"]}))
+    url = "/v1/companies/company-1/commercial-invoices/9a7c32a8-5ef3-45ef-8d74-9a6b15d0d0c1/approve"
+    try:
+        limited = client.post(url)
+        message["value"] = "internal database detail"
+        other = client.post(url)
+    finally:
+        teardown_user()
+
+    assert limited.status_code == 422
+    assert limited.json()["detail"] == "Customer credit limit exceeded"
+    assert other.json()["detail"] == "Invoice approval was rejected"
