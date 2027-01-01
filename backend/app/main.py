@@ -4336,3 +4336,86 @@ def list_commercial_invoice_eta_preflight_runs(
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise HTTPException(status_code=502, detail="Invalid ETA preflight history response")
     return {"preflight_runs": rows, "limit": limit, "read_only": True}
+
+
+class RecurringJournalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=500)
+    frequency: Literal["monthly", "quarterly", "yearly"]
+    start_date: date
+    end_date: date | None = None
+    lines: list[JournalLineInput] = Field(min_length=2, max_length=500)
+
+
+class RecurringJournalStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    is_active: bool
+
+
+def _recurring_journal_call(method: Any, user: dict, path: str, **kwargs: Any) -> Any:
+    """Call Supabase with the user's own token so database permissions decide."""
+    settings = get_settings()
+    try:
+        response = method(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/{path}",
+            headers=_supabase_headers(user), timeout=12.0, **kwargs,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Recurring journal service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Recurring journal permission denied")
+    if response.status_code in (400, 409):
+        raise HTTPException(status_code=422, detail="Recurring journal request was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to process recurring journal request")
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Invalid recurring journal response") from exc
+
+
+@app.get("/v1/companies/{company_id}/recurring-journals", tags=["accounting"])
+def list_recurring_journals(company_id: UUID, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _recurring_journal_call(httpx.get, user, "recurring_journal_templates", params={
+        "select": "id,name,description,frequency,start_date,end_date,next_run_date,runs_count,is_active",
+        "company_id": f"eq.{company_id}", "order": "next_run_date.asc",
+    })
+    return {"recurring_journals": rows}
+
+
+@app.post("/v1/organizations/{organization_id}/companies/{company_id}/recurring-journals",
+          tags=["accounting"], status_code=201)
+def create_recurring_journal(organization_id: UUID, company_id: UUID, payload: RecurringJournalRequest,
+                             user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    if payload.end_date and payload.end_date < payload.start_date:
+        raise HTTPException(status_code=422, detail="End date cannot be before start date")
+    template_id = _recurring_journal_call(httpx.post, user, "rpc/create_recurring_journal", json={
+        "p_organization_id": str(organization_id), "p_company_id": str(company_id),
+        "p_name": payload.name, "p_description": payload.description, "p_frequency": payload.frequency,
+        "p_start_date": payload.start_date.isoformat(),
+        "p_end_date": payload.end_date.isoformat() if payload.end_date else None,
+        "p_lines": [{"account_id": line.account_id, "debit": str(line.debit), "credit": str(line.credit)}
+                    for line in payload.lines],
+    })
+    return {"recurring_journal_id": template_id}
+
+
+@app.post("/v1/companies/{company_id}/recurring-journals/{template_id}/generate", tags=["accounting"])
+def generate_recurring_journal(company_id: UUID, template_id: UUID,
+                               user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    rows = _recurring_journal_call(httpx.post, user, "rpc/generate_recurring_journal", json={
+        "p_company_id": str(company_id), "p_template_id": str(template_id),
+    })
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise HTTPException(status_code=502, detail="Recurring journal generation could not be confirmed")
+    return {"journal": rows[0], "journal_posted": False}
+
+
+@app.post("/v1/companies/{company_id}/recurring-journals/{template_id}/status", tags=["accounting"])
+def set_recurring_journal_status(company_id: UUID, template_id: UUID, payload: RecurringJournalStatusRequest,
+                                 user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    is_active = _recurring_journal_call(httpx.post, user, "rpc/set_recurring_journal_active", json={
+        "p_company_id": str(company_id), "p_template_id": str(template_id), "p_is_active": payload.is_active,
+    })
+    return {"is_active": is_active}
