@@ -3049,6 +3049,46 @@ def list_inventory_adjustments(company_id: str, limit: int = Query(default=100, 
     return {"inventory_adjustments": rows, "limit": limit}
 
 
+class SalesStockIssueLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+
+
+class SalesStockIssueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    warehouse_id: UUID
+    issue_number: str = Field(min_length=1, max_length=80)
+    issue_date: date
+    lines: list[SalesStockIssueLine] = Field(min_length=1, max_length=200)
+
+
+@app.post("/v1/companies/{company_id}/commercial-invoices/{invoice_id}/stock-issue",
+          tags=["inventory"], status_code=201)
+def create_sales_invoice_stock_issue(company_id: UUID, invoice_id: UUID, payload: SalesStockIssueRequest,
+                                     user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    """Draft a stock issue for a sale; approval, COGS journal and posting stay separate."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_sales_invoice_stock_issue",
+            json={"p_company_id": str(company_id), "p_invoice_id": str(invoice_id),
+                  "p_warehouse_id": str(payload.warehouse_id), "p_issue_number": payload.issue_number,
+                  "p_issue_date": payload.issue_date.isoformat(),
+                  "p_lines": [{"item_id": str(line.item_id), "quantity": str(line.quantity)} for line in payload.lines]},
+            headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Stock issue service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Stock issue permission denied")
+    if response.status_code in (400, 409):
+        raise HTTPException(status_code=422, detail="Stock issue was rejected")
+    if response.status_code not in (200, 201):
+        raise HTTPException(status_code=502, detail="Unable to create stock issue")
+    return {"adjustment_id": response.json(), "stock_posted": False}
+
+
 @app.get("/v1/companies/{company_id}/inventory-valuation", tags=["inventory"])
 def list_inventory_valuation(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
