@@ -1,21 +1,26 @@
 "use client";
 
+import { downloadCsv } from "@/lib/csv-download";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { locale, tr } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
 
 type Organization = { organization_id: string; organizations?: { name?: string } };
 type Company = { id: string; legal_name: string };
-type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
+type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean; is_cash_bank?: boolean };
 type Employee = { id: string; employee_code: string; full_name: string; monthly_salary: string; insurable_salary: string | null; is_active: boolean };
 type RunLine = { employee_code: string; full_name: string; gross: string; employee_si: string; employer_si: string; income_tax: string; net_pay: string };
-type Run = { id: string; payroll_month: string; status: string; journal_entry_id: string | null; payroll_run_lines: RunLine[] };
+type Run = { id: string; payroll_month: string; status: string; journal_entry_id: string | null; payment_journal_entry_id: string | null; payroll_run_lines: RunLine[] };
 type Bracket = { up_to: string; rate: string };
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const money = (v: string | number) => new Intl.NumberFormat(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v || 0));
 const statusLabel: Record<string, string> = { draft: tr("مسودة"), approved: tr("معتمد"), journal_draft_created: tr("مسودة قيد"), void: tr("ملغى") };
 const errorLabel: Record<string, string> = {
+  "Post the payroll journal before paying salaries": tr("رحّل قيد المرتبات قبل الصرف"),
+  "Salaries for this run already have a payment entry": tr("يوجد قيد صرف لهذا المسير بالفعل"),
+  "Choose an active cash or bank account": tr("اختر حساب خزينة أو بنك نشطاً"),
+  "Reverse the salary payment before voiding the run": tr("اعكس قيد صرف المرتبات قبل إلغاء المسير"),
   "Invalid tax brackets": tr("شرائح الضريبة غير صحيحة: رتّبها تصاعدياً واترك حد الشريحة الأخيرة فارغاً"),
   "Payroll accounts must be active expense and liability accounts": tr("حسابات المرتبات يجب أن تكون حسابات مصروف والتزام نشطة"),
   "Set up payroll settings first": tr("احفظ إعدادات المرتبات أولاً"),
@@ -55,6 +60,9 @@ export default function PayrollPage() {
   const [brackets, setBrackets] = useState<Bracket[]>([{ up_to: "", rate: "" }]);
   const [employee, setEmployee] = useState(emptyEmployee);
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [payAccount, setPayAccount] = useState("");
+  const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
+  const [slip, setSlip] = useState<{ month: string; line: RunLine } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -108,7 +116,7 @@ export default function PayrollPage() {
   }, [organizationId, token, request]);
 
   useEffect(() => {
-    setEmployees([]); setRuns([]); setForm({}); setBrackets([{ up_to: "", rate: "" }]); setEmployee(emptyEmployee); setError(""); setNotice("");
+    setSlip(null); setPayAccount(""); setEmployees([]); setRuns([]); setForm({}); setBrackets([{ up_to: "", rate: "" }]); setEmployee(emptyEmployee); setError(""); setNotice("");
     void load().catch((e: Error) => setError(e.message));
   }, [load]);
 
@@ -135,6 +143,12 @@ export default function PayrollPage() {
     e.preventDefault();
     void run("employees", { ...employee, insurable_salary: employee.insurable_salary || null }, tr("تم حفظ الموظف."));
     setEmployee(emptyEmployee);
+  }
+
+  function exportRun(r: Run) {
+    downloadCsv("payroll-" + r.payroll_month.slice(0, 7) + ".csv",
+      [tr("الكود"), tr("الاسم"), tr("الإجمالي"), tr("تأمينات الموظف"), tr("تأمينات صاحب العمل"), tr("الضريبة"), tr("الصافي")],
+      r.payroll_run_lines.map((l) => [l.employee_code, l.full_name, Number(l.gross), Number(l.employee_si), Number(l.employer_si), Number(l.income_tax), Number(l.net_pay)]));
   }
 
   const total = (lines: RunLine[], key: "gross" | "net_pay") => lines.reduce((sum, line) => sum + Number(line[key]), 0);
@@ -177,15 +191,33 @@ export default function PayrollPage() {
     </form>
       {runs.map((r) => <div key={r.id}><h3>{r.payroll_month.slice(0, 7)} · {statusLabel[r.status] || r.status}</h3>
         <p className="muted">{tr("إجمالي المرتبات:")} {money(total(r.payroll_run_lines, "gross"))} · {tr("صافي المستحق:")} {money(total(r.payroll_run_lines, "net_pay"))}</p>
-        <div className="table-wrap"><table><thead><tr><th>{tr("الموظف")}</th><th>{tr("الإجمالي")}</th><th>{tr("تأمينات الموظف")}</th><th>{tr("تأمينات صاحب العمل")}</th><th>{tr("الضريبة")}</th><th>{tr("الصافي")}</th></tr></thead><tbody>
-          {r.payroll_run_lines.map((l) => <tr key={l.employee_code}><td>{l.employee_code} - {l.full_name}</td><td>{money(l.gross)}</td><td>{money(l.employee_si)}</td><td>{money(l.employer_si)}</td><td>{money(l.income_tax)}</td><td>{money(l.net_pay)}</td></tr>)}
+        <div className="table-wrap"><table><thead><tr><th>{tr("الموظف")}</th><th>{tr("الإجمالي")}</th><th>{tr("تأمينات الموظف")}</th><th>{tr("تأمينات صاحب العمل")}</th><th>{tr("الضريبة")}</th><th>{tr("الصافي")}</th><th>{tr("القسيمة")}</th></tr></thead><tbody>
+          {r.payroll_run_lines.map((l) => <tr key={l.employee_code}><td>{l.employee_code} - {l.full_name}</td><td>{money(l.gross)}</td><td>{money(l.employee_si)}</td><td>{money(l.employer_si)}</td><td>{money(l.income_tax)}</td><td>{money(l.net_pay)}</td><td><button type="button" className="button-secondary" onClick={() => setSlip({ month: r.payroll_month.slice(0, 7), line: l })}>{tr("عرض")}</button></td></tr>)}
         </tbody></table></div>
         {r.status === "draft" && act(r.id, "approve", tr("اعتماد"))}
         {r.status === "approved" && act(r.id, "journal", tr("إنشاء مسودة القيد"))}
+        <button type="button" className="button-secondary" onClick={() => exportRun(r)}>{tr("تصدير CSV")}</button>
+        {r.status === "journal_draft_created" && <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void run("runs/" + r.id + "/payment", { account_id: payAccount, payment_date: payDate }, tr("تم إنشاء مسودة قيد صرف المرتبات.")); }}>
+          <label>{tr("حساب الصرف")}<select required value={payAccount} onChange={(e) => setPayAccount(e.target.value)}><option value="">{tr("اختر الحساب")}</option>{accounts.filter((a) => a.is_cash_bank).map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select></label>
+          <label>{tr("تاريخ الصرف")}<input required type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} /></label>
+          <button disabled={saving}>{tr("صرف المرتبات")}</button>
+        </form>}
+        {r.payment_journal_entry_id && <small>{tr("قيد الصرف:")} {r.payment_journal_entry_id}</small>}
         {r.status !== "void" && act(r.id, "void", tr("إلغاء المسير"))}
         {r.journal_entry_id && <small>{tr("قيد اليومية:")} {r.journal_entry_id}</small>}
       </div>)}
       {!runs.length && <p className="muted">{tr("لا توجد مسيرات بعد.")}</p>}
     </section>
+    {slip && <section className="panel print-area"><h2>{tr("قسيمة مرتب")} · {slip.month}</h2>
+      <p>{companies.find((c) => c.id === companyId)?.legal_name}</p>
+      <p>{slip.line.employee_code} - {slip.line.full_name}</p>
+      <table><tbody>
+        <tr><th>{tr("الإجمالي")}</th><td>{money(slip.line.gross)}</td></tr>
+        <tr><th>{tr("تأمينات الموظف")}</th><td>{money(slip.line.employee_si)}</td></tr>
+        <tr><th>{tr("الضريبة")}</th><td>{money(slip.line.income_tax)}</td></tr>
+        <tr><th>{tr("الصافي")}</th><td>{money(slip.line.net_pay)}</td></tr>
+      </tbody></table>
+      <div className="no-print"><button type="button" onClick={() => window.print()}>{tr("طباعة")}</button> <button type="button" className="button-secondary" onClick={() => setSlip(null)}>{tr("إغلاق")}</button></div>
+    </section>}
   </main>;
 }

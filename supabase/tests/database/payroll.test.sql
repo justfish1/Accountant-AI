@@ -1,6 +1,6 @@
 -- Payroll calculation, independent approval, journal and privacy.
 begin;
-select plan(16);
+select plan(21);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 select ('00000000-0000-4000-8000-00000000b00'||n)::uuid,'authenticated','authenticated','pay-'||n||'@example.invalid','',now(),now(),now()
 from generate_series(1,4) n;
@@ -17,7 +17,7 @@ insert into public.accounting_periods(id,organization_id,company_id,name,starts_
  ('25000000-0000-4000-8000-00000000b001','10000000-0000-4000-8000-00000000b001','20000000-0000-4000-8000-00000000b001','FY 2026','2026-01-01','2026-12-31','open');
 insert into public.accounts(id,organization_id,company_id,code,name,account_type)
 select ('30000000-0000-4000-8000-00000000b00'||n)::uuid,'10000000-0000-4000-8000-00000000b001','20000000-0000-4000-8000-00000000b001',code,name,type
-from (values (1,'5100','Salaries','expense'),(2,'5200','Employer SI','expense'),(3,'2200','SI payable','liability'),
+from (values (6,'1000','Bank','asset'),(1,'5100','Salaries','expense'),(2,'5200','Employer SI','expense'),(3,'2200','SI payable','liability'),
   (4,'2300','Tax payable','liability'),(5,'2400','Salaries payable','liability')) v(n,code,name,type);
 create function pg_temp.act_as(n int) returns text language sql as $$
  select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-00000000b00'||n,true);
@@ -31,6 +31,7 @@ $$;
 create function pg_temp.advance(action text) returns text language sql as $$
  select public.advance_payroll_run('20000000-0000-4000-8000-00000000b001',current_setting('test.run')::uuid,action);
 $$;
+update public.accounts set is_cash_bank=true where id='30000000-0000-4000-8000-00000000b006';
 set local role authenticated;
 select set_config('request.jwt.claim.role','authenticated',true);
 
@@ -57,6 +58,21 @@ select is(pg_temp.advance('journal'),'journal_draft_created','journal draft crea
 select is((select sum(l.debit)-sum(l.credit) from public.journal_entry_lines l),0::numeric,'the journal balances');
 select is((select sum(l.debit) from public.journal_entry_lines l),11600::numeric,'expense is gross plus employer insurance');
 select throws_ok($$select pg_temp.advance('void')$$,'22023',null,'a run with a live journal cannot be voided');
+select pg_temp.act_as(3);
+select throws_ok($$select public.pay_payroll_run('20000000-0000-4000-8000-00000000b001',current_setting('test.run')::uuid,'30000000-0000-4000-8000-00000000b006','2026-06-30')$$,'22023','Post the payroll journal before paying salaries','no payment before posting');
+select pg_temp.act_as(2);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-00000000b001',(select journal_entry_id from public.payroll_runs));
+select pg_temp.act_as(3);
+select * from public.post_journal_entry('20000000-0000-4000-8000-00000000b001',(select journal_entry_id from public.payroll_runs));
+select lives_ok($$select public.pay_payroll_run('20000000-0000-4000-8000-00000000b001',current_setting('test.run')::uuid,'30000000-0000-4000-8000-00000000b006','2026-06-30')$$,'salaries can be paid after posting');
+select is((select sum(l.debit) from public.journal_entry_lines l join public.payroll_runs r on r.payment_journal_entry_id=l.journal_entry_id),8393.33::numeric,'the payment is the net pay');
+select throws_ok($$select public.pay_payroll_run('20000000-0000-4000-8000-00000000b001',current_setting('test.run')::uuid,'30000000-0000-4000-8000-00000000b006','2026-06-30')$$,'22023','Salaries for this run already have a payment entry','salaries are paid once');
+select set_config('test.reversal',(select entry_id from public.create_journal_reversal('20000000-0000-4000-8000-00000000b001',(select journal_entry_id from public.payroll_runs),'25000000-0000-4000-8000-00000000b001','2026-06-30','Wrong run'))::text,true);
+select pg_temp.act_as(2);
+select * from public.approve_journal_entry('20000000-0000-4000-8000-00000000b001',current_setting('test.reversal')::uuid);
+select pg_temp.act_as(3);
+select * from public.post_journal_entry('20000000-0000-4000-8000-00000000b001',current_setting('test.reversal')::uuid);
+select throws_ok($$select pg_temp.advance('void')$$,'22023','Reverse the salary payment before voiding the run','a paid run cannot be voided');
 select pg_temp.act_as(4);
 select is((select count(*)::int from public.employees)+(select count(*)::int from public.payroll_run_lines),0,'another tenant sees no salaries');
 select throws_ok($$select pg_temp.advance('void')$$,'42501',null,'another tenant cannot act');
