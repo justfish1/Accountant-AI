@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     # Server-only key for trusted ETA evidence persistence; never expose to clients.
     supabase_service_role_key: SecretStr | None = None
     frontend_origins: str = "http://localhost:3000"
+    # Interactive API documentation is for development; keep it off when hosted.
+    api_docs_enabled: bool = False
 
     # External AI remains disabled unless an operator explicitly configures
     # the provider and approves data processing for the selected service.
