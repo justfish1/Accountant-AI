@@ -227,7 +227,7 @@ export default function CommercialInvoicesPage() {
       await loadInvoices();
     } catch (e) {
       const message = e instanceof Error ? e.message : tr("تعذر اعتماد الفاتورة");
-      setError(message === "Customer credit limit exceeded" ? tr("لا يمكن الاعتماد: ستتجاوز الفاتورة حد الائتمان للعميل.") : message);
+      setError(message === "Customer credit limit exceeded" ? tr("لا يمكن الاعتماد: ستتجاوز الفاتورة حد الائتمان للعميل.") : message === "Set the exchange rate before approval" ? tr("أدخل سعر الصرف من صفحة أسعار الصرف قبل الاعتماد.") : message);
     } finally {
       setSaving(false);
     }

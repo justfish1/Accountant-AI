@@ -206,7 +206,9 @@ export default function CommercialPaymentsPage() {
       setNotice(kind === "approve" ? tr("تم اعتماد الحركة بشكل مستقل.") : kind === "journal-draft" ? tr("تم إنشاء مسودة القيد؛ ما زالت بحاجة إلى اعتماد وترحيل منفصلين.") : kind === "reverse" ? tr("تم إنشاء مسودة عكس القيد. يجب اعتمادها وترحيلها من دفتر الأستاذ قبل تحرير تخصيص الفاتورة.") : kind === "cancel-reversal" ? tr("تم إلغاء مسودة العكس وتحرير الحركة لمحاولة جديدة.") : tr("تم إلغاء المسودة وتحرير مخصصاتها."));
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : tr("تعذر تنفيذ الإجراء"));
+      const message = e instanceof Error ? e.message : tr("تعذر تنفيذ الإجراء");
+      setError(message === "Set the exchange rate before approval" ? tr("أدخل سعر الصرف من صفحة أسعار الصرف قبل الاعتماد.")
+        : message === "Set the exchange gain and loss accounts first" ? tr("حدد حسابي أرباح وخسائر العملة من صفحة أسعار الصرف أولاً.") : message);
     } finally {
       setSaving(false);
     }

@@ -1021,8 +1021,9 @@ def approve_commercial_invoice(
     if response.status_code == 400:
         detail = "Invoice approval was rejected"
         try:
-            if response.json().get("message") == "Customer credit limit exceeded":
-                detail = "Customer credit limit exceeded"
+            message = response.json().get("message")
+            if message in ("Customer credit limit exceeded", "Set the exchange rate before approval"):
+                detail = message
         except (ValueError, AttributeError):
             pass
         raise HTTPException(status_code=422, detail=detail)
@@ -1669,7 +1670,7 @@ def approve_commercial_payment(
     if response.status_code in (401, 403):
         raise HTTPException(status_code=403, detail="Payment approval permission denied")
     if response.status_code == 400:
-        raise HTTPException(status_code=422, detail="Payment approval was rejected")
+        raise HTTPException(status_code=422, detail=_fx_detail(response, "Payment approval was rejected"))
     if response.status_code not in (200, 201):
         raise HTTPException(status_code=502, detail="Unable to approve commercial payment")
     try:
@@ -1746,7 +1747,7 @@ def create_commercial_payment_journal_draft(
     if response.status_code in (401, 403):
         raise HTTPException(status_code=403, detail="Payment journal permission denied")
     if response.status_code == 400:
-        raise HTTPException(status_code=422, detail="Payment journal draft was rejected")
+        raise HTTPException(status_code=422, detail=_fx_detail(response, "Payment journal draft was rejected"))
     if response.status_code not in (200, 201):
         raise HTTPException(status_code=502, detail="Unable to create payment journal draft")
     try:
@@ -3682,6 +3683,75 @@ def _cost_center_rpc(user: dict, rpc_name: str, payload: dict[str, Any]) -> Any:
     if response.status_code != 200:
         raise HTTPException(status_code=502, detail="Unable to process cost center request")
     return response.json()
+
+
+_FX_ERRORS = {
+    "Set the exchange rate before approval",
+    "Set the exchange gain and loss accounts first",
+    "Only draft foreign currency documents take a rate",
+    "Invalid exchange rate",
+    "Exchange gain must be a revenue account and loss an expense account",
+}
+
+
+def _fx_detail(response: Any, default: str) -> str:
+    try:
+        message = response.json().get("message")
+    except (ValueError, AttributeError):
+        return default
+    return message if message in _FX_ERRORS else default
+
+
+def _fx_rpc(user: dict, rpc_name: str, payload: dict[str, Any]) -> Any:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=12.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Exchange rate service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Exchange rate permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail=_fx_detail(response, "Exchange rate request was rejected"))
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to process exchange rate request")
+    return response.json()
+
+
+class SetExchangeRateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rate: Decimal = Field(gt=0, lt=1000000, max_digits=16, decimal_places=10)
+
+
+class SetFxAccountsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    gain_account_id: UUID
+    loss_account_id: UUID
+
+
+@app.get("/v1/companies/{company_id}/foreign-currency-drafts", tags=["exchange rates"])
+def list_foreign_currency_drafts(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    return {"documents": _fx_rpc(user, "get_foreign_currency_drafts", {"p_company_id": company_id})}
+
+
+@app.post("/v1/companies/{company_id}/foreign-currency-drafts/{kind}/{document_id}/exchange-rate", tags=["exchange rates"])
+def set_exchange_rate(company_id: str, kind: Literal["invoice", "payment"], document_id: UUID, payload: SetExchangeRateRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    _fx_rpc(user, "set_document_exchange_rate", {
+        "p_company_id": company_id, "p_kind": kind, "p_document_id": str(document_id), "p_rate": str(payload.rate),
+    })
+    return {"rate": str(payload.rate)}
+
+
+@app.post("/v1/companies/{company_id}/exchange-difference-accounts", tags=["exchange rates"])
+def set_exchange_difference_accounts(company_id: str, payload: SetFxAccountsRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    _fx_rpc(user, "set_company_fx_accounts", {
+        "p_company_id": company_id, "p_gain_account_id": str(payload.gain_account_id), "p_loss_account_id": str(payload.loss_account_id),
+    })
+    return {"saved": True}
 
 
 @app.get("/v1/companies/{company_id}/cost-centers", tags=["cost centers"])
