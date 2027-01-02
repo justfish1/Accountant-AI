@@ -1099,6 +1099,7 @@ export default function Dashboard({ email }: { email: string }) {
       <a className="nav-item" href="/dashboard/commercial-credit-debit-notes">▤ <span>الإشعارات الدائنة والمدينة</span></a>
       <a className="nav-item" href="/dashboard/bank-reconciliation">⇄ <span>التسوية البنكية</span></a>
       <a className="nav-item" href="/dashboard/inventory">▦ <span>إدارة المخزون</span></a>
+      <a className="nav-item" href="/dashboard/recurring-journals">▤ <span>القيود المتكررة</span></a>
       <a className="nav-item" href="/dashboard/budgets">▤ <span>الموازنات ومقارنة الأداء</span></a>
       <a className="nav-item" href="/dashboard/fixed-assets">▤ <span>الأصول الثابتة</span></a>
       <a className="nav-item" href="/dashboard/cash-flow">▣ <span>التدفقات النقدية</span></a>
