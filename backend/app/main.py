@@ -3642,6 +3642,34 @@ def list_cash_flow_statement(
     # Never return a truncated financial report as if it were complete.
     raise HTTPException(status_code=502, detail="Cash flow report exceeds the supported 100,000-row retrieval window")
 
+@app.get("/v1/companies/{company_id}/cash-flow-statement-indirect", tags=["cash flow"])
+def get_indirect_cash_flow_statement(
+    company_id: str, from_date: date, to_date: date, user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    if from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date cannot follow to_date")
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/get_cash_flow_statement_indirect",
+            json={"p_company_id": company_id, "p_from": from_date.isoformat(), "p_to": to_date.isoformat()},
+            headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cash flow service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Cash flow permission denied")
+    if response.status_code == 400:
+        message = response.json().get("message")
+        detail = message if message == "Classify at least one cash account first" else "Cash flow request was rejected"
+        raise HTTPException(status_code=422, detail=detail)
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve cash flow statement")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="Invalid cash flow statement response")
+    return {"lines": rows}
+
 @app.post("/v1/organizations/{organization_id}/companies/{company_id}/cash-flow-account-mappings", tags=["cash flow"])
 def set_cash_flow_account_mapping(
     organization_id: str, company_id: str, payload: SetCashFlowAccountMappingRequest,
