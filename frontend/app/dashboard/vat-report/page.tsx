@@ -30,7 +30,7 @@ export default function VatReportPage() {
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
     const response = await fetch(API + path, { ...init, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, cache: "no-store" });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(errorLabel[body.detail] || tr("تعذر تنفيذ الطلب"));
+    if (!response.ok) throw new Error(tr("تعذر تنفيذ الطلب"));
     return body;
   }, [token]);
 

@@ -137,7 +137,14 @@ const pendingRead = await request(`/storage/v1/object/accounting-documents/${sto
 });
 assert.notEqual(pendingRead.response.status, 200, "Pending object must not be readable by browser clients");
 
-const verify = await callFunction("verify-source-document", uploader.accessToken, { document_id: document.id });
+// The local gateway sometimes answers 502/503 while the function worker is starting.
+let verify;
+for (let attempt = 1; attempt <= 4; attempt += 1) {
+  verify = await callFunction("verify-source-document", uploader.accessToken, { document_id: document.id });
+  if (![502, 503].includes(verify.response.status)) break;
+  console.log(`Gateway returned HTTP ${verify.response.status} on attempt ${attempt}; retrying`);
+  await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+}
 assert.equal(verify.response.status, 200, `Verification Edge Function failed: HTTP ${verify.response.status}; response=${JSON.stringify(verify.data)}`);
 assert.equal(verify.data?.status, "uploaded");
 assert.equal(verify.data?.sha256, createHash("sha256").update(pdfBytes).digest("hex"));
