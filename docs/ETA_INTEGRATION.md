@@ -12,6 +12,10 @@ The contracts validate ETA identifiers and preserve the mapping between the ERP 
 
 The document-type catalogue foundation models ETA document types and their version metadata, including the distinct response shape for the full version endpoint (which identifies the type through `typeName` and does not require the catalogue summary `id`). It selects a published version active at a timezone-aware instant, checks the document type's own effective window, and safely decodes the authority-provided Base64 JSON Schema. It does not hard-code a document schema or claim to validate a complete invoice against JSON Schema yet. A live implementation must retrieve the current catalogue and version schema from ETA, persist the exact type/version used for each submission, and validate the generated document against that retrieved schema before signing.
 
+## Pre-production client (simulated only)
+
+`backend/app/integrations/eta/client.py` implements login, submission and status checks against the pre-production hosts. It has only been tested against a fake authority with made-up invoices. It has never reached ETA, does not sign documents, and is not wired to the API or UI.
+
 ## Not implemented
 
 This is not a live ETA integration. The application does not currently:
@@ -20,7 +24,7 @@ This is not a live ETA integration. The application does not currently:
 - Validate generated documents with a complete JSON Schema validator against the retrieved ETA schema.
 - Implement the ETA canonicalization and CADES-BES signature process.
 - Load or manage an eSeal X.509 certificate or taxpayer-system credentials.
-- Call the ETA submission API or poll submission status.
+- Call the ETA submission API from the application (the client above is not wired in).
 - Persist authority submission/document UUIDs or final validation errors.
 - Support eReceipt transmission, cancellation, rejection, or the full statutory document catalogue.
 
