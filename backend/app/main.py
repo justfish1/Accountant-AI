@@ -3946,6 +3946,31 @@ def create_fx_revaluation(company_id: str, payload: FxRevaluationRequest, user: 
     return {"revaluation_id": response.json()}
 
 
+@app.get("/v1/organizations/{organization_id}/group-trial-balance", tags=["reports"])
+def get_group_trial_balance(
+    organization_id: UUID,
+    as_of: date,
+    currency: str = Query(default="EGP", pattern="^[A-Za-z]{3}$"),
+    eliminate: list[str] = Query(default=[], max_length=50),
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/get_group_trial_balance",
+            headers=_supabase_headers(user), timeout=30.0,
+            json={"p_organization_id": str(organization_id), "p_as_of": as_of.isoformat(),
+                  "p_currency": currency.upper(), "p_eliminate_codes": eliminate},
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Group report temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Group report permission denied")
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to load group report")
+    return response.json()
+
+
 @app.get("/v1/companies/{company_id}/payroll", tags=["payroll"])
 def get_payroll(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     scope = {"company_id": f"eq.{company_id}"}

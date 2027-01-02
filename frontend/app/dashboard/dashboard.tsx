@@ -1112,6 +1112,7 @@ export default function Dashboard({ email }: { email: string }) {
       <a className="nav-item" href="/dashboard/cash-flow-statement">≋ <span>{tr("قائمة التدفقات النقدية")}</span></a>
       <a className="nav-item" href="/dashboard/tax-settings">{tr("٪ ")}<span>{tr("إعدادات الضرائب")}</span></a>
       <a className="nav-item" href="/dashboard/vat-report">{tr("٪ ")}<span>{tr("تقرير الضريبة")}</span></a>
+      <a className="nav-item" href="/dashboard/group-report">☰ <span>{tr("ميزان المجموعة")}</span></a>
       <a className="nav-item" href="/dashboard/eta-master-data">▣ <span>{tr("إعدادات الفاتورة الإلكترونية ETA")}</span></a>
       <a className="nav-item" href="#accounts">▤ <span>{tr("دليل الحسابات")}</span></a>
       <a className="nav-item" href="#journals">⇄ <span>{tr("القيود اليومية")}</span></a>
