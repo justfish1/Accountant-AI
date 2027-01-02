@@ -1329,6 +1329,38 @@ def void_bank_reconciliation_statement(
     return {"bank_reconciliation_statement": rows[0], "journal_created": False, "journal_posted": False}
 
 
+class ApplyNoteTaxRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tax_code_id: UUID
+
+
+@app.post("/v1/companies/{company_id}/commercial-credit-debit-notes/{note_id}/tax", tags=["commercial notes"])
+def apply_commercial_note_tax(
+    company_id: str,
+    note_id: UUID,
+    payload: ApplyNoteTaxRequest,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Apply one of the source invoice's tax codes to a draft note."""
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/apply_commercial_note_tax",
+            headers=_supabase_headers(user), timeout=15.0,
+            json={"p_company_id": company_id, "p_note_id": str(note_id), "p_tax_code_id": str(payload.tax_code_id)},
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Commercial note service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Note tax permission denied")
+    if response.status_code == 400:
+        raise HTTPException(status_code=422, detail="Note tax calculation was rejected")
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to calculate note tax")
+    return {"tax_total_amount": response.json()}
+
+
 @app.get("/v1/companies/{company_id}/commercial-credit-debit-notes", tags=["commercial notes"])
 def list_commercial_credit_debit_notes(
     company_id: str,

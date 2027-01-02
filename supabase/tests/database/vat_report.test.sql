@@ -1,6 +1,6 @@
 -- VAT summary from posted invoices and reversals.
 begin;
-select plan(6);
+select plan(12);
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 select ('00000000-0000-4000-8000-00000000f00'||n)::uuid,'authenticated','authenticated','vat-'||n||'@example.invalid','',now(),now(),now()
 from generate_series(1,4) n;
@@ -54,6 +54,21 @@ select is((public.get_vat_report('20000000-0000-4000-8000-00000000f001','2026-06
 select is((public.get_vat_report('20000000-0000-4000-8000-00000000f001','2026-06-01','2026-06-30')->'lines'->0->>'base_amount')::numeric,5000::numeric,'the taxable base is converted');
 select is((public.get_vat_report('20000000-0000-4000-8000-00000000f001','2026-06-01','2026-06-30')->>'ledger_input_tax')::numeric,700::numeric,'the ledger agrees with the invoices');
 select is((public.get_vat_report('20000000-0000-4000-8000-00000000f001','2026-07-01','2026-07-31')->>'input_tax')::numeric,0::numeric,'other periods are excluded');
+select pg_temp.act_as(3);
+select * from public.create_commercial_credit_debit_note('10000000-0000-4000-8000-00000000f001','20000000-0000-4000-8000-00000000f001',(select id from public.commercial_invoices),'purchase_credit_note','CN-1','2026-06-20','Returned goods',
+ '[{"account_id":"30000000-0000-4000-8000-00000000f003","description":"Return","quantity":"1","unit_price":"20","line_total":"20"}]'::jsonb);
+select pg_temp.act_as(2);
+select throws_ok($$select * from public.approve_commercial_credit_debit_note('20000000-0000-4000-8000-00000000f001',(select id from public.commercial_credit_debit_notes))$$,'22023','Apply the note tax before approval','a note on a taxed invoice needs tax');
+select pg_temp.act_as(3);
+select is(public.apply_commercial_note_tax('20000000-0000-4000-8000-00000000f001',(select id from public.commercial_credit_debit_notes),'50000000-0000-4000-8000-00000000f001'),2.8::numeric,'the source rate is applied');
+select is((select total_amount from public.commercial_credit_debit_notes),22.8::numeric,'the note total includes tax');
+select pg_temp.act_as(2);
+select * from public.approve_commercial_credit_debit_note('20000000-0000-4000-8000-00000000f001',(select id from public.commercial_credit_debit_notes));
+select pg_temp.act_as(3);
+select * from public.create_commercial_credit_debit_note_journal_draft('20000000-0000-4000-8000-00000000f001',(select id from public.commercial_credit_debit_notes));
+select is(pg_temp.post((select journal_entry_id from public.commercial_credit_debit_notes)),'posted','the taxed note posts balanced');
+select is((public.get_vat_report('20000000-0000-4000-8000-00000000f001','2026-06-01','2026-06-30')->>'input_tax')::numeric,560::numeric,'the note reduces input VAT');
+select is((public.get_vat_report('20000000-0000-4000-8000-00000000f001','2026-06-01','2026-06-30')->>'ledger_input_tax')::numeric,560::numeric,'the ledger still agrees');
 select pg_temp.act_as(4);
 select is((public.get_vat_report('20000000-0000-4000-8000-00000000f001','2026-06-01','2026-06-30')->>'input_tax')::numeric,0::numeric,'another tenant sees nothing');
 select * from finish();

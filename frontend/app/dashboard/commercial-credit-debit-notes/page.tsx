@@ -9,6 +9,7 @@ type Company = { id: string; legal_name: string };
 type Account = { id: string; code: string; name: string; account_type: string; is_active: boolean };
 type Invoice = { id: string; partner_id: string; document_type: "sales_invoice" | "purchase_bill"; document_number: string; document_date: string; currency: string; total_amount: string; status: string; journal_entry_id: string | null };
 type Note = { id: string; source_invoice_id: string; note_type: string; note_number: string; note_date: string; currency: string; reason: string; total_amount: string; status: string; journal_entry_id: string | null };
+type TaxCode = { id: string; code: string; name: string; rate_percent: string };
 type Line = { account_id: string; description: string; quantity: string; unit_price: string };
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
@@ -29,6 +30,8 @@ export default function CommercialNotesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [taxCodes, setTaxCodes] = useState<TaxCode[]>([]);
+  const [taxChoice, setTaxChoice] = useState<Record<string, string>>({});
   const [noteType, setNoteType] = useState<keyof typeof noteLabels>("sales_credit_note");
   const [sourceInvoiceId, setSourceInvoiceId] = useState("");
   const [noteNumber, setNoteNumber] = useState("");
@@ -104,6 +107,8 @@ export default function CommercialNotesPage() {
         setInvoices(invoiceResult.commercial_invoices || []);
         setAccounts((accountResult.accounts || []).filter((a: Account) => a.is_active));
         setNotes(noteResult.commercial_credit_debit_notes || []);
+        const taxResult = await request("/v1/companies/" + companyId + "/tax-codes");
+        if (active) setTaxCodes(taxResult.tax_codes || []);
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : tr("تعذر تحميل بيانات الشركة"));
       }
@@ -163,6 +168,19 @@ export default function CommercialNotesPage() {
     }
   }
 
+  async function applyTax(note: Note) {
+    setSaving(true); setError(""); setNotice("");
+    try {
+      await request("/v1/companies/" + companyId + "/commercial-credit-debit-notes/" + note.id + "/tax", { method: "POST", body: JSON.stringify({ tax_code_id: taxChoice[note.id] }) });
+      setNotice(tr("تم احتساب ضريبة الإشعار."));
+      await loadNotes();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tr("تعذر تنفيذ الإجراء"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return <main className="ci-page" >
     <header className="ci-header"><div><p className="ci-eyebrow">{tr("الحسابات التجارية")}</p><h1>{tr("الإشعارات الدائنة والمدينة")}</h1><p>{tr("إشعارات مرتبطة بفواتير مرحلة، مع اعتماد مستقل وقيد محاسبي منفصل.")}</p></div></header>
     {error && <div className="ci-error" role="alert">{error}</div>}
@@ -189,7 +207,7 @@ export default function CommercialNotesPage() {
       </section>
       <section className="ci-panel">
         <div className="ci-list-head"><div><h2>{tr("سجل الإشعارات")}</h2><p>{notes.length}{tr(" إشعار")}</p></div><button type="button" className="ci-secondary" onClick={() => void loadNotes()}>{tr("تحديث")}</button></div>
-        {!notes.length ? <p className="ci-empty">{tr("لا توجد إشعارات مسجلة.")}</p> : <div className="ci-table-wrap"><table><thead><tr><th>{tr("رقم الإشعار")}</th><th>{tr("النوع")}</th><th>{tr("التاريخ")}</th><th>{tr("الإجمالي")}</th><th>{tr("الحالة")}</th><th>{tr("الإجراءات")}</th></tr></thead><tbody>{notes.map(n => <tr key={n.id}><td>{n.note_number}</td><td>{noteLabels[n.note_type] || n.note_type}</td><td>{n.note_date}</td><td>{amount(n.total_amount,n.currency)}</td><td>{n.status === "draft" ? tr("مسودة") : n.status === "approved" ? tr("معتمد") : n.status === "journal_draft_created" ? tr("مسودة قيد") : tr("ملغى")}</td><td>{n.status === "draft" ? <div className="ci-row-actions"><button type="button" className="ci-row-action" disabled={saving} onClick={() => void action(n,"approve")}>{tr("اعتماد")}</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void action(n,"void")}>{tr("إلغاء المسودة")}</button></div> : n.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void action(n,"journal-draft")}>{tr("إنشاء مسودة القيد")}</button> : n.journal_entry_id ? <small>{tr("القيد: ")}{n.journal_entry_id}</small> : "—"}</td></tr>)}</tbody></table></div>}
+        {!notes.length ? <p className="ci-empty">{tr("لا توجد إشعارات مسجلة.")}</p> : <div className="ci-table-wrap"><table><thead><tr><th>{tr("رقم الإشعار")}</th><th>{tr("النوع")}</th><th>{tr("التاريخ")}</th><th>{tr("الإجمالي")}</th><th>{tr("الحالة")}</th><th>{tr("الإجراءات")}</th></tr></thead><tbody>{notes.map(n => <tr key={n.id}><td>{n.note_number}</td><td>{noteLabels[n.note_type] || n.note_type}</td><td>{n.note_date}</td><td>{amount(n.total_amount,n.currency)}</td><td>{n.status === "draft" ? tr("مسودة") : n.status === "approved" ? tr("معتمد") : n.status === "journal_draft_created" ? tr("مسودة قيد") : tr("ملغى")}</td><td>{n.status === "draft" ? <div className="ci-row-actions">{taxCodes.length > 0 && <><select aria-label={tr("كود ضريبة الفاتورة الأصلية")} value={taxChoice[n.id] || ""} onChange={e => setTaxChoice({ ...taxChoice, [n.id]: e.target.value })}><option value="">{tr("كود ضريبة الفاتورة الأصلية")}</option>{taxCodes.map(t => <option key={t.id} value={t.id}>{t.code} · {Number(t.rate_percent)}%</option>)}</select><button type="button" className="ci-row-action" disabled={saving || !taxChoice[n.id]} onClick={() => void applyTax(n)}>{tr("احتساب الضريبة")}</button></>}<button type="button" className="ci-row-action" disabled={saving} onClick={() => void action(n,"approve")}>{tr("اعتماد")}</button><button type="button" className="ci-remove" disabled={saving} onClick={() => void action(n,"void")}>{tr("إلغاء المسودة")}</button></div> : n.status === "approved" ? <button type="button" className="ci-row-action" disabled={saving} onClick={() => void action(n,"journal-draft")}>{tr("إنشاء مسودة القيد")}</button> : n.journal_entry_id ? <small>{tr("القيد: ")}{n.journal_entry_id}</small> : "—"}</td></tr>)}</tbody></table></div>}
       </section>
     </>}
   </main>;

@@ -1220,4 +1220,8 @@ export const en: Record<string, string> = {
   "إشعارات الفترة": "Notes in the period",
   "الإشعارات لا تحمل ضريبة تلقائياً ولا تدخل في الأرقام أعلاه. عدّل الضريبة المقابلة لها يدوياً.": "Notes carry no tax automatically and are not in the figures above. Adjust their tax manually.",
   "الرقم": "Number",
+  "تم احتساب ضريبة الإشعار.": "Note tax calculated.",
+  "كود ضريبة الفاتورة الأصلية": "Source invoice tax code",
+  "احتساب الضريبة": "Calculate tax",
+  "هذه الإشعارات مرحلة بدون ضريبة ولا تدخل في الأرقام أعلاه. تأكد أنها لا تحتاج تعديلاً ضريبياً.": "These notes were posted without tax and are not in the figures above. Check that they need no tax adjustment.",
 };
