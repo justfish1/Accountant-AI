@@ -32,11 +32,18 @@ from app.integrations.eta.master_data import (
 )
 from app.integrations.eta.schema_validation import validate_eta_document
 
+from fastapi.responses import JSONResponse
+
 app = FastAPI(
     title="ACCOUNTANT AI API",
     version="0.6.0",
     description="Multi-tenant accounting API with controlled journal workflows and posted-only financial reports. Development environment only.",
+    docs_url="/docs" if get_settings().api_docs_enabled else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if get_settings().api_docs_enabled else None,
 )
+
+MAX_REQUEST_BYTES = 2 * 1024 * 1024
 
 _cors_origins = [origin.strip() for origin in (get_settings().frontend_origins or "").split(",") if origin.strip()]
 app.add_middleware(
@@ -51,7 +58,14 @@ app.add_middleware(
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next: Any):
-    response = await call_next(request)
+    # Files go straight to storage, so API bodies are always small.
+    length = request.headers.get("content-length", "")
+    if length.isdigit() and int(length) > MAX_REQUEST_BYTES:
+        response = JSONResponse({"detail": "Request body is too large"}, status_code=413)
+    else:
+        response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-store")
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
