@@ -3829,6 +3829,31 @@ class PayrollRunRequest(BaseModel):
     payroll_month: date
 
 
+@app.get("/v1/companies/{company_id}/reports/vat", tags=["reports"])
+def get_vat_report(
+    company_id: str,
+    from_date: date,
+    to_date: date,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    if from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date must not be after to_date")
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/get_vat_report",
+            headers=_supabase_headers(user), timeout=20.0,
+            json={"p_company_id": company_id, "p_from": from_date.isoformat(), "p_to": to_date.isoformat()},
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="VAT report temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="VAT report permission denied")
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to load VAT report")
+    return response.json()
+
+
 @app.get("/v1/companies/{company_id}/payroll", tags=["payroll"])
 def get_payroll(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     scope = {"company_id": f"eq.{company_id}"}
