@@ -1,4 +1,5 @@
 "use client";
+import { tr, locale } from "@/lib/i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { csvAmountUnits, parseJournalImportCsv, type ImportedJournalDraft } from "@/lib/journal-csv";
@@ -148,19 +149,19 @@ export default function Dashboard({ email }: { email: string }) {
 
   async function api(path: string, token: string, init?: RequestInit) {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL;
-    if (!base) throw new Error("رابط API غير مضبوط في إعدادات الواجهة.");
+    if (!base) throw new Error(tr("رابط API غير مضبوط في إعدادات الواجهة."));
     const headers = new Headers(init?.headers);
     headers.set("Content-Type", "application/json");
     headers.set("Authorization", "Bearer " + token);
     const response = await fetch(base.replace(/\/$/, "") + path, { ...init, headers, cache: "no-store" });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.detail || "تعذر الاتصال بالخدمة.");
+    if (!response.ok) throw new Error(body.detail || tr("تعذر الاتصال بالخدمة."));
     return body;
   }
 
   function statementAccountLabel(account: StatementAccount): string {
-    if (account.account_code === "CURRENT_EARNINGS") return "أرباح السنة المالية الحالية";
-    if (account.account_code === "PRIOR_PERIOD_EARNINGS") return "أرباح فترات سابقة غير مقفلة";
+    if (account.account_code === "CURRENT_EARNINGS") return tr("أرباح السنة المالية الحالية");
+    if (account.account_code === "PRIOR_PERIOD_EARNINGS") return tr("أرباح فترات سابقة غير مقفلة");
     return account.account_name;
   }
 
@@ -201,13 +202,13 @@ export default function Dashboard({ email }: { email: string }) {
     setLedgerLoading(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const query = new URLSearchParams({ limit: "100", offset: "0" });
       if (accountId) query.set("account_id", accountId);
       const result = await api("/v1/companies/" + selectedCompany + "/general-ledger?" + query.toString(), data.session.access_token);
       const rows = (result.general_ledger || []) as GeneralLedgerRow[];
       setLedgerAccountId(accountId); setGeneralLedger(rows); setLedgerOffset(rows.length); setLedgerHasMore(rows.length === 100);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل دفتر الأستاذ."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تحميل دفتر الأستاذ.")); }
     finally { setLedgerLoading(false); }
   }
 
@@ -216,13 +217,13 @@ export default function Dashboard({ email }: { email: string }) {
     setLedgerLoading(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const query = new URLSearchParams({ limit: "100", offset: String(ledgerOffset) });
       if (ledgerAccountId) query.set("account_id", ledgerAccountId);
       const result = await api("/v1/companies/" + selectedCompany + "/general-ledger?" + query.toString(), data.session.access_token);
       const rows = (result.general_ledger || []) as GeneralLedgerRow[];
       setGeneralLedger(current => [...current, ...rows]); setLedgerOffset(current => current + rows.length); setLedgerHasMore(rows.length === 100);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل المزيد من دفتر الأستاذ."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تحميل المزيد من دفتر الأستاذ.")); }
     finally { setLedgerLoading(false); }
   }
 
@@ -240,19 +241,19 @@ export default function Dashboard({ email }: { email: string }) {
     event.preventDefault();
     if (!selectedCompany || (!documentFile && !pendingDocumentUpload?.uploaded)) return;
     if (documentFile && (documentFile.size < 1 || documentFile.size > 15 * 1024 * 1024)) {
-      setError("حجم الملف يجب أن يكون أكبر من صفر ولا يتجاوز 15 ميجابايت.");
+      setError(tr("حجم الملف يجب أن يكون أكبر من صفر ولا يتجاوز 15 ميجابايت."));
       return;
     }
     const mediaType = documentFile ? documentMediaType(documentFile) : pendingDocumentUpload?.mediaType ?? null;
     if (!mediaType) {
-      setError("نوع الملف غير مدعوم. استخدم PDF أو JPG أو PNG.");
+      setError(tr("نوع الملف غير مدعوم. استخدم PDF أو JPG أو PNG."));
       return;
     }
 
     setDocumentLoading(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       let intent = pendingDocumentUpload;
       if (!intent) {
         const metadata = await api("/v1/source-documents/metadata", data.session.access_token, {
@@ -279,7 +280,7 @@ export default function Dashboard({ email }: { email: string }) {
       }
 
       if (!intent.uploaded) {
-        if (!documentFile) throw new Error("أعد اختيار الملف لإكمال الرفع.");
+        if (!documentFile) throw new Error(tr("أعد اختيار الملف لإكمال الرفع."));
         const { error: storageError } = await createClient().storage
           .from(intent.bucket)
           .upload(intent.path, documentFile, {
@@ -290,7 +291,7 @@ export default function Dashboard({ email }: { email: string }) {
         if (storageError) {
           const alreadyExists = storageError.statusCode === "409" ||
             storageError.message.toLowerCase().includes("already exists");
-          if (!alreadyExists) throw new Error("تعذر رفع الملف إلى التخزين الآمن: " + storageError.message);
+          if (!alreadyExists) throw new Error(tr("تعذر رفع الملف إلى التخزين الآمن: ") + storageError.message);
         }
         intent = { ...intent, uploaded: true };
         setPendingDocumentUpload(intent);
@@ -305,12 +306,12 @@ export default function Dashboard({ email }: { email: string }) {
           setDocumentFile(null);
           setDocumentInputKey(value => value + 1);
           await loadCompanyData(selectedCompany, data.session.access_token);
-          throw new Error("الملف غير صالح وتم رفضه. جرّب ملف PDF أو JPG أو PNG سليم.");
+          throw new Error(tr("الملف غير صالح وتم رفضه. جرّب ملف PDF أو JPG أو PNG سليم."));
         }
-        throw new Error("تم رفع الملف، لكن التحقق لم يكتمل. اضغط إعادة المحاولة لإكمال التحقق.");
+        throw new Error(tr("تم رفع الملف، لكن التحقق لم يكتمل. اضغط إعادة المحاولة لإكمال التحقق."));
       }
       if (verification?.status !== "uploaded") {
-        throw new Error("لم يكتمل التحقق من الملف. راجع حالة المستند وحاول مرة أخرى.");
+        throw new Error(tr("لم يكتمل التحقق من الملف. راجع حالة المستند وحاول مرة أخرى."));
       }
 
       setPendingDocumentUpload(null);
@@ -318,7 +319,7 @@ export default function Dashboard({ email }: { email: string }) {
       setDocumentInputKey(value => value + 1);
       await loadCompanyData(selectedCompany, data.session.access_token);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر رفع المستند والتحقق منه.");
+      setError(e instanceof Error ? e.message : tr("تعذر رفع المستند والتحقق منه."));
     } finally { setDocumentLoading(false); }
   }
 
@@ -336,17 +337,17 @@ export default function Dashboard({ email }: { email: string }) {
             if (typeof body?.error === "string") message = body.error;
           } catch { /* Keep the SDK error when the response is not JSON. */ }
         }
-        throw new Error(message || "تعذر تشغيل استخراج الفاتورة.");
+        throw new Error(message || tr("تعذر تشغيل استخراج الفاتورة."));
       }
       if (data?.human_review_required !== true || !data?.extraction) {
-        throw new Error("لم يتم تأكيد حفظ نتيجة الاستخراج للمراجعة.");
+        throw new Error(tr("لم يتم تأكيد حفظ نتيجة الاستخراج للمراجعة."));
       }
       setInvoiceExtractions(current => ({
         ...current,
         [documentId]: [data.extraction as InvoiceExtractionRecord, ...(current[documentId] || [])],
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر تشغيل استخراج الفاتورة.");
+      setError(e instanceof Error ? e.message : tr("تعذر تشغيل استخراج الفاتورة."));
     } finally {
       setInvoiceExtractionLoading("");
     }
@@ -356,7 +357,7 @@ export default function Dashboard({ email }: { email: string }) {
     setInvoiceExtractionLoading(documentId); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api(
         "/v1/source-documents/" + documentId + "/invoice-extractions",
         data.session.access_token,
@@ -377,7 +378,7 @@ export default function Dashboard({ email }: { email: string }) {
         return next;
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر تحميل نتائج استخراج الفاتورة.");
+      setError(e instanceof Error ? e.message : tr("تعذر تحميل نتائج استخراج الفاتورة."));
     } finally {
       setInvoiceExtractionLoading("");
     }
@@ -417,13 +418,13 @@ export default function Dashboard({ email }: { email: string }) {
     setInvoiceReviewLoading(true); setError(""); setSuccessMessage("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const original = reviewingExtraction.extraction_payload;
       let reviewedPayload: Record<string, unknown> = { ...original };
       if (invoiceReviewDraft.outcome === "corrected") {
         const correctedFields = getInvoiceCorrectionFields(reviewingExtraction, invoiceReviewDraft);
         if (correctedFields.length === 0) {
-          throw new Error("لم يتم تعديل أي حقل. اختر المطابقة أو أدخل تصحيحاً فعلياً.");
+          throw new Error(tr("لم يتم تعديل أي حقل. اختر المطابقة أو أدخل تصحيحاً فعلياً."));
         }
         const correctedValues: Record<string, unknown> = {
           supplier_name: invoiceReviewDraft.supplier_name.trim() || null,
@@ -451,7 +452,7 @@ export default function Dashboard({ email }: { email: string }) {
         },
       );
       if (!result?.review?.id || result.journal_posted !== false) {
-        throw new Error("لم يتم تأكيد حفظ قرار المراجعة.");
+        throw new Error(tr("لم يتم تأكيد حفظ قرار المراجعة."));
       }
       const savedReview = result.review as InvoiceReviewRecord;
       setInvoiceReviews(current => ({
@@ -460,9 +461,9 @@ export default function Dashboard({ email }: { email: string }) {
       }));
       setReviewingExtraction(null);
       setInvoiceReviewDraft(null);
-      setSuccessMessage("تم حفظ قرار مراجعة الفاتورة في سجل التدقيق. لم يتم إنشاء أو ترحيل أي قيد.");
+      setSuccessMessage(tr("تم حفظ قرار مراجعة الفاتورة في سجل التدقيق. لم يتم إنشاء أو ترحيل أي قيد."));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر حفظ مراجعة الفاتورة.");
+      setError(e instanceof Error ? e.message : tr("تعذر حفظ مراجعة الفاتورة."));
     } finally {
       setInvoiceReviewLoading(false);
     }
@@ -474,7 +475,7 @@ export default function Dashboard({ email }: { email: string }) {
       const { data, error: downloadError } = await createClient().functions
         .invoke("download-source-document", { body: { document_id: sourceDocument.id } });
       if (downloadError || typeof data?.signed_url !== "string") {
-        throw new Error("تعذر إنشاء رابط تنزيل آمن. تأكد من صلاحيتك وحالة التحقق.");
+        throw new Error(tr("تعذر إنشاء رابط تنزيل آمن. تأكد من صلاحيتك وحالة التحقق."));
       }
       const link = window.document.createElement("a");
       link.href = data.signed_url;
@@ -484,7 +485,7 @@ export default function Dashboard({ email }: { email: string }) {
       link.click();
       link.remove();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر تنزيل المستند.");
+      setError(e instanceof Error ? e.message : tr("تعذر تنزيل المستند."));
     } finally { setDocumentLoading(false); }
   }
 
@@ -498,14 +499,14 @@ export default function Dashboard({ email }: { email: string }) {
         if (status === 422) {
           const { data: session } = await createClient().auth.getSession();
           if (session.session) await loadCompanyData(selectedCompany, session.session.access_token);
-          throw new Error("الملف غير صالح وتم رفضه.");
+          throw new Error(tr("الملف غير صالح وتم رفضه."));
         }
-        throw new Error("لم يكتمل التحقق. إذا لم يكن الملف قد رُفع بعد، أعد اختياره من نموذج الرفع.");
+        throw new Error(tr("لم يكتمل التحقق. إذا لم يكن الملف قد رُفع بعد، أعد اختياره من نموذج الرفع."));
       }
-      if (data?.status !== "uploaded") throw new Error("لم يتم اعتماد حالة المستند بعد.");
+      if (data?.status !== "uploaded") throw new Error(tr("لم يتم اعتماد حالة المستند بعد."));
       const { data: session } = await createClient().auth.getSession();
       if (session.session) await loadCompanyData(selectedCompany, session.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إعادة التحقق من المستند."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إعادة التحقق من المستند.")); }
     finally { setDocumentLoading(false); }
   }
 
@@ -519,7 +520,7 @@ export default function Dashboard({ email }: { email: string }) {
       setAuditHasMore(rows.length === 50);
     } catch (e) {
       setAuditEvents([]);
-      setError(e instanceof Error ? e.message : "تعذر تحميل سجل التدقيق.");
+      setError(e instanceof Error ? e.message : tr("تعذر تحميل سجل التدقيق."));
     } finally { setAuditLoading(false); }
   }
 
@@ -528,14 +529,14 @@ export default function Dashboard({ email }: { email: string }) {
     setAuditLoading(true);
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api("/v1/organizations/" + selectedOrg + "/audit-events?limit=50&offset=" + auditOffset, data.session.access_token);
       const rows = (result.audit_events || []) as AuditEvent[];
       setAuditEvents(current => [...current, ...rows]);
       setAuditOffset(current => current + rows.length);
       setAuditHasMore(rows.length === 50);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر تحميل المزيد من سجل التدقيق.");
+      setError(e instanceof Error ? e.message : tr("تعذر تحميل المزيد من سجل التدقيق."));
     } finally { setAuditLoading(false); }
   }
 
@@ -546,7 +547,7 @@ export default function Dashboard({ email }: { email: string }) {
       setMembers((result.members || []) as { user_id: string; role: string; created_at: string }[]);
     } catch (e) {
       setMembers([]);
-      setMembersError(e instanceof Error ? e.message : "لا يمكن عرض أعضاء المؤسسة. يلزم أن تكون مالكاً أو مسؤولاً.");
+      setMembersError(e instanceof Error ? e.message : tr("لا يمكن عرض أعضاء المؤسسة. يلزم أن تكون مالكاً أو مسؤولاً."));
     } finally { setMembersLoading(false); }
   }
 
@@ -555,7 +556,7 @@ export default function Dashboard({ email }: { email: string }) {
     const { data, error } = await createClient().rpc("list_organization_invitations", { p_organization_id: orgId });
     if (error) {
       setInvitations([]);
-      setInvitationError("تعذر تحميل الدعوات. تحقق من صلاحية إدارة المؤسسة.");
+      setInvitationError(tr("تعذر تحميل الدعوات. تحقق من صلاحية إدارة المؤسسة."));
       return;
     }
     setInvitations((data || []) as OrganizationInvitation[]);
@@ -569,30 +570,30 @@ export default function Dashboard({ email }: { email: string }) {
       const { data, error } = await createClient().functions.invoke("invite-organization-member", {
         body: { organization_id: selectedOrg, email: invitationEmail.trim(), role: invitationRole },
       });
-      if (error) throw new Error("تعذر إرسال الدعوة. تحقق من إعداد خدمة البريد ورابط قبول الدعوة.");
-      if (!data?.invitation?.id) throw new Error(data?.error || "لم يتم تأكيد إرسال الدعوة.");
+      if (error) throw new Error(tr("تعذر إرسال الدعوة. تحقق من إعداد خدمة البريد ورابط قبول الدعوة."));
+      if (!data?.invitation?.id) throw new Error(data?.error || tr("لم يتم تأكيد إرسال الدعوة."));
       setInvitationEmail("");
-      setInvitationSuccess("تم إرسال الدعوة إلى " + data.invitation.email + ". صلاحيتها 7 أيام.");
+      setInvitationSuccess(tr("تم إرسال الدعوة إلى ") + data.invitation.email + tr(". صلاحيتها 7 أيام."));
       const { data: sessionData } = await createClient().auth.getSession();
       await Promise.all([loadInvitations(selectedOrg), sessionData.session ? loadAuditEvents(selectedOrg, sessionData.session.access_token) : Promise.resolve()]);
     } catch (e) {
-      setInvitationError(e instanceof Error ? e.message : "تعذر إرسال الدعوة.");
+      setInvitationError(e instanceof Error ? e.message : tr("تعذر إرسال الدعوة."));
     } finally { setInvitationLoading(false); }
   }
 
   async function revokeOrganizationInvitation(invitationId: string) {
-    if (!selectedOrg || !window.confirm("هل تريد إلغاء هذه الدعوة؟")) return;
+    if (!selectedOrg || !window.confirm(tr("هل تريد إلغاء هذه الدعوة؟"))) return;
     setInvitationLoading(true); setInvitationError(""); setInvitationSuccess("");
     try {
       const { data, error } = await createClient().rpc("revoke_organization_invitation", { p_invitation_id: invitationId });
       if (error || !Array.isArray(data) || data.length !== 1 || data[0]?.revoked !== true) {
-        throw new Error("تعذر إلغاء الدعوة. ربما تم قبولها أو إلغاؤها بالفعل.");
+        throw new Error(tr("تعذر إلغاء الدعوة. ربما تم قبولها أو إلغاؤها بالفعل."));
       }
       const { data: sessionData } = await createClient().auth.getSession();
       await Promise.all([loadInvitations(selectedOrg), sessionData.session ? loadAuditEvents(selectedOrg, sessionData.session.access_token) : Promise.resolve()]);
-      setInvitationSuccess("تم إلغاء الدعوة.");
+      setInvitationSuccess(tr("تم إلغاء الدعوة."));
     } catch (e) {
-      setInvitationError(e instanceof Error ? e.message : "تعذر إلغاء الدعوة.");
+      setInvitationError(e instanceof Error ? e.message : tr("تعذر إلغاء الدعوة."));
     } finally { setInvitationLoading(false); }
   }
 
@@ -612,7 +613,7 @@ export default function Dashboard({ email }: { email: string }) {
     try {
       const supabase = createClient();
       const { data, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !data.session) throw new Error("انتهت الجلسة. سجّل الدخول مرة أخرى.");
+      if (sessionError || !data.session) throw new Error(tr("انتهت الجلسة. سجّل الدخول مرة أخرى."));
       setCurrentUserId(data.session.user.id);
       const result = await api("/v1/organizations", data.session.access_token);
       try {
@@ -636,7 +637,7 @@ export default function Dashboard({ email }: { email: string }) {
       } else {
         setCompanies([]); setMembers([]); setInvitations([]); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false);
       }
-    } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ غير متوقع."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("حدث خطأ غير متوقع.")); }
     finally { setLoading(false); }
   }
 
@@ -646,7 +647,7 @@ export default function Dashboard({ email }: { email: string }) {
     setSelectedOrg(orgId); setSelectedCompany(""); selectedCompanyRef.current = ""; setCompanies([]); setInvitations([]); setInvitationError(""); setInvitationSuccess(""); setAuditEvents([]); setAuditOffset(0); setAuditHasMore(false); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanLimitReached(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const role = organizations.find(o => o.organization_id === orgId)?.role || "";
       await Promise.all([
         loadCompanies(orgId, data.session.access_token),
@@ -654,7 +655,7 @@ export default function Dashboard({ email }: { email: string }) {
         loadAuditEvents(orgId, data.session.access_token),
         ["owner", "admin"].includes(role) ? loadInvitations(orgId) : Promise.resolve(),
       ]);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الشركات."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تحميل الشركات.")); }
   }
 
   async function changeMemberRole(targetUserId: string, role: string) {
@@ -662,24 +663,24 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setMembersError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/organizations/" + selectedOrg + "/members/" + targetUserId + "/role", data.session.access_token, {
         method: "PATCH", body: JSON.stringify({ role }),
       });
       await Promise.all([loadMembers(selectedOrg, data.session.access_token), loadAuditEvents(selectedOrg, data.session.access_token)]);
-    } catch (e) { setMembersError(e instanceof Error ? e.message : "تعذر تحديث صلاحية العضو."); }
+    } catch (e) { setMembersError(e instanceof Error ? e.message : tr("تعذر تحديث صلاحية العضو.")); }
     finally { setCreating(false); }
   }
 
   async function removeMember(targetUserId: string) {
-    if (!selectedOrg || !window.confirm("هل تريد إزالة هذا العضو من المؤسسة؟")) return;
+    if (!selectedOrg || !window.confirm(tr("هل تريد إزالة هذا العضو من المؤسسة؟"))) return;
     setCreating(true); setMembersError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/organizations/" + selectedOrg + "/members/" + targetUserId, data.session.access_token, { method: "DELETE" });
       await Promise.all([loadMembers(selectedOrg, data.session.access_token), loadAuditEvents(selectedOrg, data.session.access_token)]);
-    } catch (e) { setMembersError(e instanceof Error ? e.message : "تعذر إزالة العضو."); }
+    } catch (e) { setMembersError(e instanceof Error ? e.message : tr("تعذر إزالة العضو.")); }
     finally { setCreating(false); }
   }
 
@@ -687,10 +688,10 @@ export default function Dashboard({ email }: { email: string }) {
     event.preventDefault(); setCreating(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/organizations", data.session.access_token, { method: "POST", body: JSON.stringify({ name: orgName, default_locale: "ar-EG" }) });
       setOrgName(""); await load();
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء المؤسسة."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إنشاء المؤسسة.")); }
     finally { setCreating(false); }
   }
 
@@ -698,12 +699,12 @@ export default function Dashboard({ email }: { email: string }) {
     event.preventDefault(); if (!selectedOrg) return; setCreating(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/organizations/" + selectedOrg + "/companies", data.session.access_token, {
         method: "POST", body: JSON.stringify({ legal_name: companyName, country_code: "EG", base_currency: "EGP", fiscal_year_start_month: 1 }),
       });
       setCompanyName(""); await load();
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء الشركة."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إنشاء الشركة.")); }
     finally { setCreating(false); }
   }
 
@@ -711,22 +712,22 @@ export default function Dashboard({ email }: { email: string }) {
     selectedCompanyRef.current = companyId; setSelectedCompany(companyId); setReviewingExtraction(null); setInvoiceReviewDraft(null); setSuccessMessage(""); setAiSourceText(""); setAiProposal(null); setAiFinancialAnalysis(null); setAiFinancialQuestion(""); setAiFinancialStart(""); setAiFinancialEnd(""); setAiProposalLoading(false); setAiFinancialLoading(false); setAuditFindings([]); setAuditScanLoading(false); setAuditScanCompleted(false); setAuditScanLimitReached(false); setAuditScanStart(""); setAuditScanEnd(""); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await loadCompanyData(companyId, data.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل بيانات الشركة."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تحميل بيانات الشركة.")); }
   }
 
   function aiMetricLabel(key: string): string {
     const labels: Record<string, string> = {
-      total_revenue: "إجمالي الإيرادات",
-      total_expenses: "إجمالي المصروفات",
-      net_income: "صافي الربح أو الخسارة",
-      total_assets: "إجمالي الأصول",
-      total_liabilities: "إجمالي الالتزامات",
-      total_equity: "إجمالي حقوق الملكية",
-      balance_difference: "فرق توازن الميزانية",
-      profit_margin_percent: "هامش صافي الربح %",
-      liabilities_to_equity: "الالتزامات إلى حقوق الملكية",
+      total_revenue: tr("إجمالي الإيرادات"),
+      total_expenses: tr("إجمالي المصروفات"),
+      net_income: tr("صافي الربح أو الخسارة"),
+      total_assets: tr("إجمالي الأصول"),
+      total_liabilities: tr("إجمالي الالتزامات"),
+      total_equity: tr("إجمالي حقوق الملكية"),
+      balance_difference: tr("فرق توازن الميزانية"),
+      profit_margin_percent: tr("هامش صافي الربح %"),
+      liabilities_to_equity: tr("الالتزامات إلى حقوق الملكية"),
     };
     return labels[key] || key;
   }
@@ -742,7 +743,7 @@ export default function Dashboard({ email }: { email: string }) {
     setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const query = new URLSearchParams({
         start_date: auditScanStart,
         end_date: auditScanEnd,
@@ -755,7 +756,7 @@ export default function Dashboard({ email }: { email: string }) {
         setAuditScanCompleted(true);
       }
     } catch (e) {
-      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : "تعذر فحص القيود.");
+      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : tr("تعذر فحص القيود."));
     } finally {
       if (selectedCompanyRef.current === requestCompanyId) setAuditScanLoading(false);
     }
@@ -770,7 +771,7 @@ export default function Dashboard({ email }: { email: string }) {
     setAiFinancialAnalysis(null);
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api("/v1/companies/" + requestCompanyId + "/ai/financial-analysis", data.session.access_token, {
         method: "POST",
         body: JSON.stringify({
@@ -782,7 +783,7 @@ export default function Dashboard({ email }: { email: string }) {
       });
       if (selectedCompanyRef.current === requestCompanyId) setAiFinancialAnalysis(result as AIFinancialAnalysis);
     } catch (e) {
-      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : "تعذر تحليل الأداء المالي.");
+      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : tr("تعذر تحليل الأداء المالي."));
     } finally {
       if (selectedCompanyRef.current === requestCompanyId) setAiFinancialLoading(false);
     }
@@ -795,7 +796,7 @@ export default function Dashboard({ email }: { email: string }) {
     setAiProposalLoading(true); setAiProposal(null); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api("/v1/companies/" + requestCompanyId + "/ai/journal-proposal", data.session.access_token, {
         method: "POST",
         body: JSON.stringify({
@@ -805,7 +806,7 @@ export default function Dashboard({ email }: { email: string }) {
       });
       if (selectedCompanyRef.current === requestCompanyId) setAiProposal(result as AIJournalProposal);
     } catch (e) {
-      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : "تعذر إعداد اقتراح القيد.");
+      if (selectedCompanyRef.current === requestCompanyId) setError(e instanceof Error ? e.message : tr("تعذر إعداد اقتراح القيد."));
     } finally { if (selectedCompanyRef.current === requestCompanyId) setAiProposalLoading(false); }
   }
 
@@ -813,19 +814,19 @@ export default function Dashboard({ email }: { email: string }) {
     if (!selectedCompany) return;
     const latestReview = invoiceReviews[extraction.id]?.[0];
     if (!latestReview || (latestReview.outcome !== "accepted" && latestReview.outcome !== "corrected")) {
-      setError("يجب مراجعة بيانات الفاتورة واعتمادها أو تصحيحها قبل اقتراح القيد.");
+      setError(tr("يجب مراجعة بيانات الفاتورة واعتمادها أو تصحيحها قبل اقتراح القيد."));
       return;
     }
     setAiProposalLoading(true); setAiProposal(null); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const accountingPayload = Object.fromEntries(
         Object.entries(reviewedPayload).filter(([key]) => key !== "review_metadata"),
       );
       const sourceText = JSON.stringify(accountingPayload);
       if (sourceText.length < 20 || sourceText.length > 8000) {
-        throw new Error("بيانات الاستخراج خارج النطاق المسموح لإنشاء اقتراح قيد.");
+        throw new Error(tr("بيانات الاستخراج خارج النطاق المسموح لإنشاء اقتراح قيد."));
       }
       const result = await api("/v1/companies/" + selectedCompany + "/ai/journal-proposal", data.session.access_token, {
         method: "POST",
@@ -837,7 +838,7 @@ export default function Dashboard({ email }: { email: string }) {
       setAiProposal(result as AIJournalProposal);
       document.getElementById("ai-assistant")?.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر إعداد اقتراح القيد من الفاتورة.");
+      setError(e instanceof Error ? e.message : tr("تعذر إعداد اقتراح القيد من الفاتورة."));
     } finally {
       setAiProposalLoading(false);
     }
@@ -849,13 +850,13 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/accounts", data.session.access_token, {
         method: "POST", body: JSON.stringify({ code: accountCode, name: accountName, account_type: accountType, parent_account_id: parentAccountId || null }),
       });
       setAccountCode(""); setAccountName(""); setParentAccountId("");
       await loadCompanyData(selectedCompany, data.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء الحساب."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إنشاء الحساب.")); }
     finally { setCreating(false); }
   }
 
@@ -863,10 +864,10 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/companies/" + selectedCompany + "/journal-entries/" + entryId + "/" + action, data.session.access_token, { method: "POST" });
       await loadCompanyData(selectedCompany, data.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تنفيذ الإجراء على القيد."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تنفيذ الإجراء على القيد.")); }
     finally { setCreating(false); }
   }
 
@@ -876,15 +877,15 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setError(""); setLastDraft("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api("/v1/companies/" + selectedCompany + "/journal-entries/" + reverseEntryId + "/reverse", data.session.access_token, {
         method: "POST",
         body: JSON.stringify({ period_id: selectedPeriod, reversal_date: reversalDate, description: reversalDescription || null }),
       });
-      setLastDraft("تم إنشاء مسودة القيد العكسي: " + (result.journal_entry.entry_number || result.journal_entry.id || "تم الحفظ"));
+      setLastDraft(tr("تم إنشاء مسودة القيد العكسي: ") + (result.journal_entry.entry_number || result.journal_entry.id || tr("تم الحفظ")));
       setReverseEntryId(""); setReversalDescription("");
       await loadCompanyData(selectedCompany, data.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء القيد العكسي."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إنشاء القيد العكسي.")); }
     finally { setCreating(false); }
   }
 
@@ -892,10 +893,10 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/companies/" + selectedCompany + "/accounting-periods/" + periodId + "/close", data.session.access_token, { method: "POST" });
       await loadCompanyData(selectedCompany, data.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إقفال الفترة."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إقفال الفترة.")); }
     finally { setCreating(false); }
   }
 
@@ -905,13 +906,13 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/companies/" + selectedCompany + "/accounting-periods/" + reopenPeriodId + "/reopen", data.session.access_token, {
         method: "POST", body: JSON.stringify({ reason: reopenReason }),
       });
       setReopenPeriodId(""); setReopenReason("");
       await loadCompanyData(selectedCompany, data.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إعادة فتح الفترة."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إعادة فتح الفترة.")); }
     finally { setCreating(false); }
   }
 
@@ -921,13 +922,13 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/accounting-periods", data.session.access_token, {
         method: "POST", body: JSON.stringify({ name: periodName, starts_on: periodStart, ends_on: periodEnd }),
       });
       setPeriodName(""); setPeriodStart(""); setPeriodEnd("");
       await loadCompanyData(selectedCompany, data.session.access_token);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء الفترة المالية."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إنشاء الفترة المالية.")); }
     finally { setCreating(false); }
   }
 
@@ -937,7 +938,7 @@ export default function Dashboard({ email }: { email: string }) {
     setCreating(true); setError(""); setLastDraft("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/journal-entries", data.session.access_token, {
         method: "POST",
         body: JSON.stringify({
@@ -947,10 +948,10 @@ export default function Dashboard({ email }: { email: string }) {
           })),
         }),
       });
-      setLastDraft("تم إنشاء مسودة القيد: " + (result.journal_entry.entry_number || result.journal_entry.id || "تم الحفظ"));
+      setLastDraft(tr("تم إنشاء مسودة القيد: ") + (result.journal_entry.entry_number || result.journal_entry.id || tr("تم الحفظ")));
       setEntryDescription("");
       setJournalLines(lines => lines.map(line => ({ ...line, debit: "0", credit: "0" })));
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر إنشاء مسودة القيد."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر إنشاء مسودة القيد.")); }
     finally { setCreating(false); }
   }
 
@@ -960,12 +961,12 @@ export default function Dashboard({ email }: { email: string }) {
     setJournalCsvPeriodId("");
     if (!file) return;
     if (file.size < 1 || file.size > 2 * 1024 * 1024) {
-      setError("حجم ملف CSV يجب أن يكون أكبر من صفر ولا يتجاوز 2 ميجابايت.");
+      setError(tr("حجم ملف CSV يجب أن يكون أكبر من صفر ولا يتجاوز 2 ميجابايت."));
       return;
     }
     const period = periods.find(item => item.id === selectedPeriod && item.status === "open");
     if (!period) {
-      setError("اختر فترة محاسبية مفتوحة قبل معاينة ملف القيود.");
+      setError(tr("اختر فترة محاسبية مفتوحة قبل معاينة ملف القيود."));
       return;
     }
     try {
@@ -975,7 +976,7 @@ export default function Dashboard({ email }: { email: string }) {
       setJournalCsvPeriodId(period.id);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر قراءة ملف CSV.");
+      setError(e instanceof Error ? e.message : tr("تعذر قراءة ملف CSV."));
       setJournalCsvInputKey(value => value + 1);
     }
   }
@@ -983,7 +984,7 @@ export default function Dashboard({ email }: { email: string }) {
   async function importJournalCsv() {
     if (!selectedOrg || !selectedCompany || !selectedPeriod || !journalCsvDrafts.length) return;
     if (journalCsvPeriodId !== selectedPeriod) {
-      setError("الفترة المختارة تغيرت. أعد معاينة ملف CSV قبل الاستيراد.");
+      setError(tr("الفترة المختارة تغيرت. أعد معاينة ملف CSV قبل الاستيراد."));
       setJournalCsvDrafts([]);
       return;
     }
@@ -993,7 +994,7 @@ export default function Dashboard({ email }: { email: string }) {
     let created = 0;
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       for (const draft of journalCsvDrafts) {
         await api("/v1/organizations/" + selectedOrg + "/companies/" + selectedCompany + "/journal-entries", data.session.access_token, {
           method: "POST",
@@ -1006,7 +1007,7 @@ export default function Dashboard({ email }: { email: string }) {
         });
         created += 1;
       }
-      setLastDraft(`تم إنشاء ${created} مسودة قيد من ملف ${journalCsvName}. لم يتم اعتمادها أو ترحيلها.`);
+      setLastDraft(tr("تم إنشاء {0} مسودة قيد من ملف {1}. لم يتم اعتمادها أو ترحيلها.", created, journalCsvName));
       setJournalCsvDrafts([]);
       setJournalCsvName("");
       setJournalCsvPeriodId("");
@@ -1014,7 +1015,7 @@ export default function Dashboard({ email }: { email: string }) {
       await loadCompanyData(selectedCompany, data.session.access_token);
     } catch (e) {
       setJournalCsvDrafts(current => current.slice(created));
-      setError(`تم إنشاء ${created} من أصل ${journalCsvDrafts.length} مسودة قبل توقف الاستيراد. ${e instanceof Error ? e.message : "تعذر استيراد الملف."}`);
+      setError(tr("تم إنشاء {0} من أصل {1} مسودة قبل توقف الاستيراد. {2}", created, journalCsvDrafts.length, e instanceof Error ? e.message : tr("تعذر استيراد الملف.")));
     } finally {
       setJournalCsvLoading(false);
     }
@@ -1026,10 +1027,10 @@ export default function Dashboard({ email }: { email: string }) {
     setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api("/v1/companies/" + selectedCompany + "/reports/income-statement?start_date=" + incomeStart + "&end_date=" + incomeEnd, data.session.access_token);
       setIncomeReport(result);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل قائمة الدخل."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تحميل قائمة الدخل.")); }
   }
 
   async function runBalanceReport(event: FormEvent<HTMLFormElement>) {
@@ -1038,10 +1039,10 @@ export default function Dashboard({ email }: { email: string }) {
     setError("");
     try {
       const { data } = await createClient().auth.getSession();
-      if (!data.session) throw new Error("سجّل الدخول مرة أخرى.");
+      if (!data.session) throw new Error(tr("سجّل الدخول مرة أخرى."));
       const result = await api("/v1/companies/" + selectedCompany + "/reports/balance-sheet?as_of_date=" + balanceDate, data.session.access_token);
       setBalanceReport(result);
-    } catch (e) { setError(e instanceof Error ? e.message : "تعذر تحميل الميزانية العمومية."); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تحميل الميزانية العمومية.")); }
   }
 
   function decimalToUnits(value: string): bigint | null {
@@ -1091,215 +1092,210 @@ export default function Dashboard({ email }: { email: string }) {
   return <main className="app-shell">
     <aside className="sidebar">
       <div className="sidebar-brand"><span className="brand-icon">A</span><div><strong>ACCOUNTANT AI</strong><small>FINANCE WORKSPACE</small></div></div>
-      <div className="nav-label">مساحة العمل</div><a className="nav-item selected" href="/dashboard">▦ <span>نظرة عامة</span></a>
-      <div className="nav-label">المحاسبة</div>
-      <a className="nav-item" href="/dashboard/business-partners">♧ <span>العملاء والموردون</span></a>
-      <a className="nav-item" href="/dashboard/commercial-invoices">▤ <span>فواتير المبيعات والمشتريات</span></a>
-      <a className="nav-item" href="/dashboard/commercial-payments">⇄ <span>التحصيلات والمدفوعات</span></a>
-      <a className="nav-item" href="/dashboard/commercial-credit-debit-notes">▤ <span>الإشعارات الدائنة والمدينة</span></a>
-      <a className="nav-item" href="/dashboard/bank-reconciliation">⇄ <span>التسوية البنكية</span></a>
-      <a className="nav-item" href="/dashboard/inventory">▦ <span>إدارة المخزون</span></a>
-      <a className="nav-item" href="/dashboard/recurring-journals">▤ <span>القيود المتكررة</span></a>
-      <a className="nav-item" href="/dashboard/budgets">▤ <span>الموازنات ومقارنة الأداء</span></a>
-      <a className="nav-item" href="/dashboard/sales-stock-issue">▤ <span>صرف بضاعة للمبيعات</span></a>
-      <a className="nav-item" href="/dashboard/fixed-assets">▤ <span>الأصول الثابتة</span></a>
-      <a className="nav-item" href="/dashboard/asset-disposal">⊖ <span>بيع واستبعاد الأصول</span></a>
-      <a className="nav-item" href="/dashboard/cash-flow">▣ <span>التدفقات النقدية</span></a>
-      <a className="nav-item" href="/dashboard/cash-flow-statement">≋ <span>قائمة التدفقات النقدية</span></a>
-      <a className="nav-item" href="/dashboard/tax-settings">٪ <span>إعدادات الضرائب</span></a>
-      <a className="nav-item" href="/dashboard/eta-master-data">▣ <span>إعدادات الفاتورة الإلكترونية ETA</span></a>
-      <a className="nav-item" href="#accounts">▤ <span>دليل الحسابات</span></a>
-      <a className="nav-item" href="#journals">⇄ <span>القيود اليومية</span></a>
-      <a className="nav-item" href="#ledger">▧ <span>دفتر الأستاذ</span></a>
-      <a className="nav-item" href="#documents">▣ <span>المستندات</span></a>
-      <a className="nav-item" href="#ai-assistant">✦ <span>مساعد القيود</span></a>
-      <a className="nav-item" href="#audit">◷ <span>سجل التدقيق</span></a>
-      <a className="nav-item" href="#reports">▥ <span>التقارير المالية</span></a>
-      <div className="sidebar-bottom"><div className="user-dot">{email.slice(0, 1).toUpperCase() || "U"}</div><div className="user-info"><strong>{email || "حساب المستخدم"}</strong><small>مستخدم موثّق</small></div><button onClick={signOut} className="signout">خروج</button></div>
+      <div className="nav-label">{tr("مساحة العمل")}</div><a className="nav-item selected" href="/dashboard">▦ <span>{tr("نظرة عامة")}</span></a>
+      <div className="nav-label">{tr("المحاسبة")}</div>
+      <a className="nav-item" href="/dashboard/business-partners">♧ <span>{tr("العملاء والموردون")}</span></a>
+      <a className="nav-item" href="/dashboard/commercial-invoices">▤ <span>{tr("فواتير المبيعات والمشتريات")}</span></a>
+      <a className="nav-item" href="/dashboard/commercial-payments">⇄ <span>{tr("التحصيلات والمدفوعات")}</span></a>
+      <a className="nav-item" href="/dashboard/commercial-credit-debit-notes">▤ <span>{tr("الإشعارات الدائنة والمدينة")}</span></a>
+      <a className="nav-item" href="/dashboard/bank-reconciliation">⇄ <span>{tr("التسوية البنكية")}</span></a>
+      <a className="nav-item" href="/dashboard/inventory">▦ <span>{tr("إدارة المخزون")}</span></a>
+      <a className="nav-item" href="/dashboard/recurring-journals">▤ <span>{tr("القيود المتكررة")}</span></a>
+      <a className="nav-item" href="/dashboard/budgets">▤ <span>{tr("الموازنات ومقارنة الأداء")}</span></a>
+      <a className="nav-item" href="/dashboard/sales-stock-issue">▤ <span>{tr("صرف بضاعة للمبيعات")}</span></a>
+      <a className="nav-item" href="/dashboard/fixed-assets">▤ <span>{tr("الأصول الثابتة")}</span></a>
+      <a className="nav-item" href="/dashboard/asset-disposal">⊖ <span>{tr("بيع واستبعاد الأصول")}</span></a>
+      <a className="nav-item" href="/dashboard/cash-flow">▣ <span>{tr("التدفقات النقدية")}</span></a>
+      <a className="nav-item" href="/dashboard/cash-flow-statement">≋ <span>{tr("قائمة التدفقات النقدية")}</span></a>
+      <a className="nav-item" href="/dashboard/tax-settings">{tr("٪ ")}<span>{tr("إعدادات الضرائب")}</span></a>
+      <a className="nav-item" href="/dashboard/eta-master-data">▣ <span>{tr("إعدادات الفاتورة الإلكترونية ETA")}</span></a>
+      <a className="nav-item" href="#accounts">▤ <span>{tr("دليل الحسابات")}</span></a>
+      <a className="nav-item" href="#journals">⇄ <span>{tr("القيود اليومية")}</span></a>
+      <a className="nav-item" href="#ledger">▧ <span>{tr("دفتر الأستاذ")}</span></a>
+      <a className="nav-item" href="#documents">▣ <span>{tr("المستندات")}</span></a>
+      <a className="nav-item" href="#ai-assistant">✦ <span>{tr("مساعد القيود")}</span></a>
+      <a className="nav-item" href="#audit">◷ <span>{tr("سجل التدقيق")}</span></a>
+      <a className="nav-item" href="#reports">▥ <span>{tr("التقارير المالية")}</span></a>
+      <div className="sidebar-bottom"><div className="user-dot">{email.slice(0, 1).toUpperCase() || "U"}</div><div className="user-info"><strong>{email || tr("حساب المستخدم")}</strong><small>{tr("مستخدم موثّق")}</small></div><button onClick={signOut} className="signout">{tr("خروج")}</button></div>
     </aside>
     <section className="main-area">
-      <header className="topbar"><div><p className="eyebrow">لوحة التحكم</p><h1>أهلاً بك في ACCOUNTANT AI</h1></div><span className="status-pill"><i /> بيئة تطوير</span></header>
-      <div className="welcome-panel"><div><p className="eyebrow light">YOUR FINANCE, IN CONTROL</p><h2>إدارة مالية أكثر وضوحاً</h2><p>ابدأ بتنظيم مؤسستك وشركاتك. ستظهر بيانات الحسابات والتقارير هنا عند إعدادها.</p></div><div className="welcome-art">A<span>AI</span></div></div>
-      <div className="development-warning" role="note"><strong>بيئة تطوير فقط</strong><span>استخدم بيانات تجريبية. لا ترفع ملفات عملاء أو مرتبات حقيقية، ولا تعتمد على التقارير الحالية لإقرارات أو قرارات مالية رسمية.</span></div>
+      <header className="topbar"><div><p className="eyebrow">{tr("لوحة التحكم")}</p><h1>{tr("أهلاً بك في ACCOUNTANT AI")}</h1></div><span className="status-pill"><i />{tr(" بيئة تطوير")}</span></header>
+      <div className="welcome-panel"><div><p className="eyebrow light">YOUR FINANCE, IN CONTROL</p><h2>{tr("إدارة مالية أكثر وضوحاً")}</h2><p>{tr("ابدأ بتنظيم مؤسستك وشركاتك. ستظهر بيانات الحسابات والتقارير هنا عند إعدادها.")}</p></div><div className="welcome-art">A<span>AI</span></div></div>
+      <div className="development-warning" role="note"><strong>{tr("بيئة تطوير فقط")}</strong><span>{tr("استخدم بيانات تجريبية. لا ترفع ملفات عملاء أو مرتبات حقيقية، ولا تعتمد على التقارير الحالية لإقرارات أو قرارات مالية رسمية.")}</span></div>
       {error && <div className="alert" role="alert">{error}</div>}
-      <div className="section-heading"><div><h2>مؤسساتك</h2><p>اختر مساحة العمل التي تريد إدارتها</p></div><button className="outline-button" onClick={() => void load()}>↻ تحديث</button></div>
-      {loading ? <div className="empty-state">جارٍ تحميل بيانات حسابك...</div> : organizations.length ? <div className="org-layout">
-        <div className="org-list">{organizations.map(org => <button key={org.organization_id} onClick={() => void selectOrganization(org.organization_id)} className={"org-card " + (selectedOrg === org.organization_id ? "org-active" : "")}><span className="org-avatar">{(org.organizations?.name || "م").slice(0, 1)}</span><span><strong>{org.organizations?.name || "مؤسسة"}</strong><small>{org.role === "owner" ? "مالك" : org.role}</small></span><b>›</b></button>)}</div>
-        <div className="company-panel"><div className="section-heading compact"><div><h3>الشركات</h3><p>الشركات التابعة للمؤسسة المحددة</p></div><span className="count">{companies.length}</span></div>
-          {companies.length ? <div className="company-list">{companies.map(company => <button type="button" className={"company-row company-choice " + (selectedCompany === company.id ? "company-selected" : "")} key={company.id} onClick={() => void selectCompany(company.id)}><span className="company-icon">▦</span><div><strong>{company.legal_name}</strong><small>{company.country_code} · {company.base_currency}</small></div><span className="active-tag">{selectedCompany === company.id ? "محددة" : "اختيار"}</span></button>)}</div> : <div className="mini-empty">لا توجد شركات مضافة لهذه المؤسسة بعد.</div>}
-          {canManageOrganization && <form className="inline-create" onSubmit={createCompany}><input value={companyName} onChange={e => setCompanyName(e.target.value)} minLength={2} required placeholder="اسم الشركة الجديدة" /><button disabled={creating}>{creating ? "..." : "إضافة شركة"}</button></form>}
+      <div className="section-heading"><div><h2>{tr("مؤسساتك")}</h2><p>{tr("اختر مساحة العمل التي تريد إدارتها")}</p></div><button className="outline-button" onClick={() => void load()}>{tr("↻ تحديث")}</button></div>
+      {loading ? <div className="empty-state">{tr("جارٍ تحميل بيانات حسابك...")}</div> : organizations.length ? <div className="org-layout">
+        <div className="org-list">{organizations.map(org => <button key={org.organization_id} onClick={() => void selectOrganization(org.organization_id)} className={"org-card " + (selectedOrg === org.organization_id ? "org-active" : "")}><span className="org-avatar">{(org.organizations?.name || tr("م")).slice(0, 1)}</span><span><strong>{org.organizations?.name || tr("مؤسسة")}</strong><small>{org.role === "owner" ? tr("مالك") : org.role}</small></span><b>›</b></button>)}</div>
+        <div className="company-panel"><div className="section-heading compact"><div><h3>{tr("الشركات")}</h3><p>{tr("الشركات التابعة للمؤسسة المحددة")}</p></div><span className="count">{companies.length}</span></div>
+          {companies.length ? <div className="company-list">{companies.map(company => <button type="button" className={"company-row company-choice " + (selectedCompany === company.id ? "company-selected" : "")} key={company.id} onClick={() => void selectCompany(company.id)}><span className="company-icon">▦</span><div><strong>{company.legal_name}</strong><small>{company.country_code} · {company.base_currency}</small></div><span className="active-tag">{selectedCompany === company.id ? tr("محددة") : tr("اختيار")}</span></button>)}</div> : <div className="mini-empty">{tr("لا توجد شركات مضافة لهذه المؤسسة بعد.")}</div>}
+          {canManageOrganization && <form className="inline-create" onSubmit={createCompany}><input value={companyName} onChange={e => setCompanyName(e.target.value)} minLength={2} required placeholder={tr("اسم الشركة الجديدة")} /><button disabled={creating}>{creating ? "..." : tr("إضافة شركة")}</button></form>}
         </div>
-      </div> : <div className="empty-state"><h3>لم تنشئ مؤسسة بعد</h3><p>أنشئ مؤسستك الأولى لبدء إعداد الشركات والحسابات.</p></div>}
+      </div> : <div className="empty-state"><h3>{tr("لم تنشئ مؤسسة بعد")}</h3><p>{tr("أنشئ مؤسستك الأولى لبدء إعداد الشركات والحسابات.")}</p></div>}
       {!loading && selectedOrg && <section className="accounting-workspace">
-        <div className="section-heading"><div><h2>إدارة أعضاء المؤسسة</h2><p>إدارة الصلاحيات وإرسال دعوات آمنة بالبريد الإلكتروني وقبولها.</p></div><span className="count">{members.length} عضو</span></div>
+        <div className="section-heading"><div><h2>{tr("إدارة أعضاء المؤسسة")}</h2><p>{tr("إدارة الصلاحيات وإرسال دعوات آمنة بالبريد الإلكتروني وقبولها.")}</p></div><span className="count">{members.length}{tr(" عضو")}</span></div>
         <div className="company-panel">
-          {membersLoading ? <div className="mini-empty">جارٍ تحميل الأعضاء...</div> : membersError ? <div className="mini-empty">{membersError}</div> : members.length ? <div className="account-table">
-            <div className="account-table-head"><span>معرّف المستخدم</span><span>الصلاحية</span><span>الإجراء</span></div>
+          {membersLoading ? <div className="mini-empty">{tr("جارٍ تحميل الأعضاء...")}</div> : membersError ? <div className="mini-empty">{membersError}</div> : members.length ? <div className="account-table">
+            <div className="account-table-head"><span>{tr("معرّف المستخدم")}</span><span>{tr("الصلاحية")}</span><span>{tr("الإجراء")}</span></div>
             {members.map(member => <div className="account-table-row" key={member.user_id}>
               <strong title={member.user_id}>{member.user_id.slice(0, 8)}…</strong>
-              <span>{member.role === "owner" ? "مالك" : member.role === "admin" ? "مسؤول" : member.role === "accountant" ? "محاسب" : member.role === "approver" ? "معتمد" : member.role === "auditor" ? "مراجع" : member.role}</span>
-              <small>{member.role === "owner" ? "المالك محمي" : (organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || (organizations.find(o => o.organization_id === selectedOrg)?.role === "admin" && member.role !== "admin")) ? <select aria-label="تغيير صلاحية العضو" disabled={creating} value={member.role} onChange={e => void changeMemberRole(member.user_id, e.target.value)}>
-                <option value="accountant">محاسب</option><option value="approver">معتمد</option><option value="auditor">مراجع</option>{organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" && <option value="admin">مسؤول</option>}
+              <span>{member.role === "owner" ? tr("مالك") : member.role === "admin" ? tr("مسؤول") : member.role === "accountant" ? tr("محاسب") : member.role === "approver" ? tr("معتمد") : member.role === "auditor" ? tr("مراجع") : member.role}</span>
+              <small>{member.role === "owner" ? tr("المالك محمي") : (organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || (organizations.find(o => o.organization_id === selectedOrg)?.role === "admin" && member.role !== "admin")) ? <select aria-label={tr("تغيير صلاحية العضو")} disabled={creating} value={member.role} onChange={e => void changeMemberRole(member.user_id, e.target.value)}>
+                <option value="accountant">{tr("محاسب")}</option><option value="approver">{tr("معتمد")}</option><option value="auditor">{tr("مراجع")}</option>{organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" && <option value="admin">{tr("مسؤول")}</option>}
               </select> : "—"}
-              {member.role !== "owner" && (organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || (organizations.find(o => o.organization_id === selectedOrg)?.role === "admin" && member.role !== "admin")) && <button type="button" className="period-action" disabled={creating} onClick={() => void removeMember(member.user_id)}>إزالة</button>}
+              {member.role !== "owner" && (organizations.find(o => o.organization_id === selectedOrg)?.role === "owner" || (organizations.find(o => o.organization_id === selectedOrg)?.role === "admin" && member.role !== "admin")) && <button type="button" className="period-action" disabled={creating} onClick={() => void removeMember(member.user_id)}>{tr("إزالة")}</button>}
               </small>
             </div>)}
-          </div> : <div className="mini-empty">لا يوجد أعضاء لعرضهم، أو لا تملك صلاحية إدارة الأعضاء.</div>}
+          </div> : <div className="mini-empty">{tr("لا يوجد أعضاء لعرضهم، أو لا تملك صلاحية إدارة الأعضاء.")}</div>}
           {canManageOrganization && <>
-            <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>تحديث قائمة الأعضاء</button>
+            <button type="button" className="outline-button" disabled={membersLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session) await loadMembers(selectedOrg, data.session.access_token); }}>{tr("تحديث قائمة الأعضاء")}</button>
             <div className="account-create invitation-panel">
-              <h3>دعوة عضو جديد</h3>
+              <h3>{tr("دعوة عضو جديد")}</h3>
               <form className="account-form-grid" onSubmit={sendOrganizationInvitation}>
-                <input type="email" value={invitationEmail} onChange={event => setInvitationEmail(event.target.value)} required maxLength={254} placeholder="البريد الإلكتروني للعضو" aria-label="البريد الإلكتروني للعضو" />
-                <select value={invitationRole} onChange={event => setInvitationRole(event.target.value)} aria-label="صلاحية العضو المدعو">
-                  <option value="accountant">محاسب</option><option value="approver">معتمد</option><option value="auditor">مراجع</option>
-                  {currentRole === "owner" && <option value="admin">مسؤول</option>}
+                <input type="email" value={invitationEmail} onChange={event => setInvitationEmail(event.target.value)} required maxLength={254} placeholder={tr("البريد الإلكتروني للعضو")} aria-label={tr("البريد الإلكتروني للعضو")} />
+                <select value={invitationRole} onChange={event => setInvitationRole(event.target.value)} aria-label={tr("صلاحية العضو المدعو")}>
+                  <option value="accountant">{tr("محاسب")}</option><option value="approver">{tr("معتمد")}</option><option value="auditor">{tr("مراجع")}</option>
+                  {currentRole === "owner" && <option value="admin">{tr("مسؤول")}</option>}
                 </select>
-                <button className="primary-button" disabled={invitationLoading || !invitationEmail.trim()}>{invitationLoading ? "جارٍ إرسال الدعوة..." : "إرسال دعوة"}</button>
+                <button className="primary-button" disabled={invitationLoading || !invitationEmail.trim()}>{invitationLoading ? tr("جارٍ إرسال الدعوة...") : tr("إرسال دعوة")}</button>
               </form>
-              <p className="field-hint">تنتهي الدعوة بعد 7 أيام. لا تُمنح العضوية إلا بعد فتح رابط البريد بحساب يحمل نفس البريد الإلكتروني المؤكد.</p>
+              <p className="field-hint">{tr("تنتهي الدعوة بعد 7 أيام. لا تُمنح العضوية إلا بعد فتح رابط البريد بحساب يحمل نفس البريد الإلكتروني المؤكد.")}</p>
               {invitationError && <p className="alert" role="alert">{invitationError}</p>}
               {invitationSuccess && <p className="field-hint" role="status">{invitationSuccess}</p>}
-              <h4>الدعوات المعلقة ({invitations.length})</h4>
+              <h4>{tr("الدعوات المعلقة (")}{invitations.length})</h4>
               {invitations.length ? <div className="account-table">
                 {invitations.map(invitation => <div className="account-table-row" key={invitation.invitation_id}>
-                  <strong>{invitation.email}<small>{invitation.role === "admin" ? "مسؤول" : invitation.role === "accountant" ? "محاسب" : invitation.role === "approver" ? "معتمد" : "مراجع"}</small></strong>
-                  <span>{new Date(invitation.expires_at).getTime() <= Date.now() ? "انتهت الصلاحية" : "تنتهي " + new Date(invitation.expires_at).toLocaleDateString("ar-EG")}</span>
-                  <button type="button" className="period-action" disabled={invitationLoading} onClick={() => void revokeOrganizationInvitation(invitation.invitation_id)}>إلغاء الدعوة</button>
+                  <strong>{invitation.email}<small>{invitation.role === "admin" ? tr("مسؤول") : invitation.role === "accountant" ? tr("محاسب") : invitation.role === "approver" ? tr("معتمد") : tr("مراجع")}</small></strong>
+                  <span>{new Date(invitation.expires_at).getTime() <= Date.now() ? tr("انتهت الصلاحية") : tr("تنتهي ") + new Date(invitation.expires_at).toLocaleDateString(locale())}</span>
+                  <button type="button" className="period-action" disabled={invitationLoading} onClick={() => void revokeOrganizationInvitation(invitation.invitation_id)}>{tr("إلغاء الدعوة")}</button>
                 </div>)}
-              </div> : <p className="field-hint">لا توجد دعوات معلقة.</p>}
+              </div> : <p className="field-hint">{tr("لا توجد دعوات معلقة.")}</p>}
             </div>
           </>}
         </div>
       </section>}
       {!loading && selectedOrg && <section id="audit" className="accounting-workspace">
-        <div className="section-heading"><div><h2>سجل التدقيق</h2><p>تاريخ موثق لتغييرات الأعضاء والقيود والفترات والمستندات داخل المؤسسة</p></div><span className="count">{auditEvents.length} حدث</span><button type="button" className="outline-button" disabled={auditLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session && selectedOrg) await loadAuditEvents(selectedOrg, data.session.access_token); }}>تحديث</button></div>
+        <div className="section-heading"><div><h2>{tr("سجل التدقيق")}</h2><p>{tr("تاريخ موثق لتغييرات الأعضاء والقيود والفترات والمستندات داخل المؤسسة")}</p></div><span className="count">{auditEvents.length}{tr(" حدث")}</span><button type="button" className="outline-button" disabled={auditLoading} onClick={async () => { const { data } = await createClient().auth.getSession(); if (data.session && selectedOrg) await loadAuditEvents(selectedOrg, data.session.access_token); }}>{tr("تحديث")}</button></div>
         <div className="company-panel journal-queue">
-          {auditLoading && !auditEvents.length ? <div className="mini-empty">جارٍ تحميل سجل التدقيق...</div> : auditEvents.length ? auditEvents.map(event => <div className="journal-entry-row" key={event.id}>
-            <div><strong>{event.event_type}</strong><small>{new Date(event.occurred_at).toLocaleString("ar-EG")} · {event.entity_type}{event.entity_id ? " · " + event.entity_id.slice(0, 8) + "…" : ""}</small></div>
-            <span>{event.actor_user_id ? "المستخدم " + event.actor_user_id.slice(0, 8) + "…" : "النظام"}</span>
+          {auditLoading && !auditEvents.length ? <div className="mini-empty">{tr("جارٍ تحميل سجل التدقيق...")}</div> : auditEvents.length ? auditEvents.map(event => <div className="journal-entry-row" key={event.id}>
+            <div><strong>{event.event_type}</strong><small>{new Date(event.occurred_at).toLocaleString(locale())} · {event.entity_type}{event.entity_id ? " · " + event.entity_id.slice(0, 8) + "…" : ""}</small></div>
+            <span>{event.actor_user_id ? tr("المستخدم ") + event.actor_user_id.slice(0, 8) + "…" : tr("النظام")}</span>
             <small className="audit-details">{JSON.stringify(event.details || {})}</small>
-          </div>) : <div className="mini-empty">لا توجد أحداث تدقيق مسجلة لهذه المؤسسة بعد.</div>}
-          {auditHasMore && <button type="button" className="outline-button" disabled={auditLoading} onClick={() => void loadMoreAuditEvents()}>{auditLoading ? "جارٍ التحميل..." : "تحميل 50 حدثاً إضافياً"}</button>}
+          </div>) : <div className="mini-empty">{tr("لا توجد أحداث تدقيق مسجلة لهذه المؤسسة بعد.")}</div>}
+          {auditHasMore && <button type="button" className="outline-button" disabled={auditLoading} onClick={() => void loadMoreAuditEvents()}>{auditLoading ? tr("جارٍ التحميل...") : tr("تحميل 50 حدثاً إضافياً")}</button>}
           <div className="audit-scan-panel">
-            <h3>مراجع تكرار القيود المرحلة</h3>
-            <p className="field-hint">يفحص القيود المرحلة بحثاً عن قيود متطابقة تماماً في التاريخ والبيان والحسابات والمبالغ. النتيجة مؤشر للمراجعة وليست حكماً نهائياً بوجود تكرار.</p>
+            <h3>{tr("مراجع تكرار القيود المرحلة")}</h3>
+            <p className="field-hint">{tr("يفحص القيود المرحلة بحثاً عن قيود متطابقة تماماً في التاريخ والبيان والحسابات والمبالغ. النتيجة مؤشر للمراجعة وليست حكماً نهائياً بوجود تكرار.")}</p>
             <form className="report-filter" onSubmit={runAuditScan}>
-              <label>من تاريخ<input type="date" value={auditScanStart} onChange={e => { setAuditScanStart(e.target.value); setAuditScanCompleted(false); setAuditFindings([]); setAuditScanLimitReached(false); }} required /></label>
-              <label>إلى تاريخ<input type="date" value={auditScanEnd} onChange={e => { setAuditScanEnd(e.target.value); setAuditScanCompleted(false); setAuditFindings([]); setAuditScanLimitReached(false); }} required /></label>
-              <button className="primary-button" disabled={auditScanLoading || !auditScanStart || !auditScanEnd || auditScanEnd < auditScanStart}>{auditScanLoading ? "جارٍ الفحص..." : "فحص القيود"}</button>
+              <label>{tr("من تاريخ")}<input type="date" value={auditScanStart} onChange={e => { setAuditScanStart(e.target.value); setAuditScanCompleted(false); setAuditFindings([]); setAuditScanLimitReached(false); }} required /></label>
+              <label>{tr("إلى تاريخ")}<input type="date" value={auditScanEnd} onChange={e => { setAuditScanEnd(e.target.value); setAuditScanCompleted(false); setAuditFindings([]); setAuditScanLimitReached(false); }} required /></label>
+              <button className="primary-button" disabled={auditScanLoading || !auditScanStart || !auditScanEnd || auditScanEnd < auditScanStart}>{auditScanLoading ? tr("جارٍ الفحص...") : tr("فحص القيود")}</button>
             </form>
             {auditFindings.length > 0 ? <div className="audit-findings">{auditFindings.map((finding, index) => <div className="audit-finding" key={index}>
-              <strong>احتمال تكرار قيد · {finding.entry_date}</strong>
+              <strong>{tr("احتمال تكرار قيد · ")}{finding.entry_date}</strong>
               <p>{finding.description}</p>
-              <small>{finding.entries.map(entry => entry.entry_number ? "قيد #" + entry.entry_number : "قيد " + entry.id.slice(0, 8)).join(" · ")}</small>
-              <small>{finding.entries.length} قيود متطابقة · قيمة القيد: {finding.entries[0]?.total_debit}</small>
+              <small>{finding.entries.map(entry => entry.entry_number ? tr("قيد #") + entry.entry_number : tr("قيد ") + entry.id.slice(0, 8)).join(" · ")}</small>
+              <small>{finding.entries.length}{tr(" قيود متطابقة · قيمة القيد: ")}{finding.entries[0]?.total_debit}</small>
               <p className="field-hint">{finding.explanation}</p>
-            </div>)}</div> : auditFindings.length === 0 && auditScanCompleted && !auditScanLoading && !auditScanLimitReached && <p className="field-hint">لم يتم العثور على قيود متطابقة تماماً ضمن نتائج الفحص. هذا لا يضمن خلو الدفاتر من كل أنواع الأخطاء.</p>}
-            {auditScanLimitReached && <p className="field-hint">وصل الفحص إلى حد السجلات المحدد؛ ضيّق الفترة لإكمال مراجعة النطاق المطلوب.</p>}
+            </div>)}</div> : auditFindings.length === 0 && auditScanCompleted && !auditScanLoading && !auditScanLimitReached && <p className="field-hint">{tr("لم يتم العثور على قيود متطابقة تماماً ضمن نتائج الفحص. هذا لا يضمن خلو الدفاتر من كل أنواع الأخطاء.")}</p>}
+            {auditScanLimitReached && <p className="field-hint">{tr("وصل الفحص إلى حد السجلات المحدد؛ ضيّق الفترة لإكمال مراجعة النطاق المطلوب.")}</p>}
           </div>
         </div>
       </section>}
       {!loading && selectedCompany && <section id="accounts" className="accounting-workspace">
-        <div className="section-heading"><div><h2>دليل الحسابات</h2><p>الحسابات المسجلة للشركة المحددة</p></div><span className="count">{accounts.length} حساب</span></div>
+        <div className="section-heading"><div><h2>{tr("دليل الحسابات")}</h2><p>{tr("الحسابات المسجلة للشركة المحددة")}</p></div><span className="count">{accounts.length}{tr(" حساب")}</span></div>
         <div className="accounting-grid">
           <div className="company-panel">
-            {accounts.length ? <div className="account-table"><div className="account-table-head"><span>الكود</span><span>اسم الحساب</span><span>النوع</span></div>{accounts.map(account => { const parent = accounts.find(item => item.id === account.parent_account_id); return <div className="account-table-row" key={account.id}><strong>{account.code}</strong><span>{account.parent_account_id ? "↳ " : ""}{account.name}<small>{parent ? "يتبع " + parent.code + " - " + parent.name : "حساب رئيسي"}</small></span><small>{account.account_type === "asset" ? "أصول" : account.account_type === "liability" ? "التزامات" : account.account_type === "equity" ? "حقوق ملكية" : account.account_type === "revenue" ? "إيرادات" : "مصروفات"}</small></div>; })}</div> : <div className="mini-empty">دليل الحسابات فارغ حالياً. أضف أول حساب.</div>}
+            {accounts.length ? <div className="account-table"><div className="account-table-head"><span>{tr("الكود")}</span><span>{tr("اسم الحساب")}</span><span>{tr("النوع")}</span></div>{accounts.map(account => { const parent = accounts.find(item => item.id === account.parent_account_id); return <div className="account-table-row" key={account.id}><strong>{account.code}</strong><span>{account.parent_account_id ? "↳ " : ""}{account.name}<small>{parent ? tr("يتبع ") + parent.code + " - " + parent.name : tr("حساب رئيسي")}</small></span><small>{account.account_type === "asset" ? tr("أصول") : account.account_type === "liability" ? tr("التزامات") : account.account_type === "equity" ? tr("حقوق ملكية") : account.account_type === "revenue" ? tr("إيرادات") : tr("مصروفات")}</small></div>; })}</div> : <div className="mini-empty">{tr("دليل الحسابات فارغ حالياً. أضف أول حساب.")}</div>}
             {canManageAccounting && <form className="account-create" onSubmit={createAccount}>
-              <h3>إضافة حساب جديد</h3>
+              <h3>{tr("إضافة حساب جديد")}</h3>
               <div className="account-form-grid">
-                <input value={accountCode} onChange={e => setAccountCode(e.target.value)} required placeholder="كود الحساب" />
-                <input value={accountName} onChange={e => setAccountName(e.target.value)} minLength={1} required placeholder="اسم الحساب" />
-                <select value={accountType} onChange={e => { setAccountType(e.target.value); setParentAccountId(""); }}><option value="asset">أصول</option><option value="liability">التزامات</option><option value="equity">حقوق ملكية</option><option value="revenue">إيرادات</option><option value="expense">مصروفات</option></select>
-                <select value={parentAccountId} onChange={e => setParentAccountId(e.target.value)}><option value="">بدون حساب أب (رئيسي)</option>{accounts.filter(account => account.is_active && account.account_type === accountType).map(account => <option key={account.id} value={account.id}>{account.code} - {account.name}</option>)}</select>
-                <button className="primary-button" disabled={creating}>{creating ? "جارٍ الحفظ..." : "حفظ الحساب"}</button>
+                <input value={accountCode} onChange={e => setAccountCode(e.target.value)} required placeholder={tr("كود الحساب")} />
+                <input value={accountName} onChange={e => setAccountName(e.target.value)} minLength={1} required placeholder={tr("اسم الحساب")} />
+                <select value={accountType} onChange={e => { setAccountType(e.target.value); setParentAccountId(""); }}><option value="asset">{tr("أصول")}</option><option value="liability">{tr("التزامات")}</option><option value="equity">{tr("حقوق ملكية")}</option><option value="revenue">{tr("إيرادات")}</option><option value="expense">{tr("مصروفات")}</option></select>
+                <select value={parentAccountId} onChange={e => setParentAccountId(e.target.value)}><option value="">{tr("بدون حساب أب (رئيسي)")}</option>{accounts.filter(account => account.is_active && account.account_type === accountType).map(account => <option key={account.id} value={account.id}>{account.code} - {account.name}</option>)}</select>
+                <button className="primary-button" disabled={creating}>{creating ? tr("جارٍ الحفظ...") : tr("حفظ الحساب")}</button>
               </div>
             </form>}
           </div>
           <div className="company-panel">
-            <div className="section-heading compact"><div><h3>ميزان المراجعة</h3><p>أرصدة القيود المرحلة فقط</p></div><span className="count">{trialBalance.length} بند</span>{trialBalance.length > 0 && <button type="button" className="outline-button" onClick={() => exportCsv("trial-balance.csv", ["كود الحساب", "اسم الحساب", "مدين", "دائن"], trialBalance.map(row => [row.account_code, row.account_name, row.debit_balance, row.credit_balance]))}>تصدير CSV</button>}</div>
-            {trialBalance.length ? <div className="account-table"><div className="balance-head"><span>الحساب</span><span>مدين</span><span>دائن</span></div>{trialBalance.map(row => <div className="balance-row" key={row.account_code}><span><strong>{row.account_code}</strong><small>{row.account_name}</small></span><b>{row.debit_balance}</b><b>{row.credit_balance}</b></div>)}</div> : <div className="mini-empty">لا توجد قيود مرحلة لعرض أرصدة بعد.</div>}
+            <div className="section-heading compact"><div><h3>{tr("ميزان المراجعة")}</h3><p>{tr("أرصدة القيود المرحلة فقط")}</p></div><span className="count">{trialBalance.length}{tr(" بند")}</span>{trialBalance.length > 0 && <button type="button" className="outline-button" onClick={() => exportCsv("trial-balance.csv", [tr("كود الحساب"), tr("اسم الحساب"), tr("مدين"), tr("دائن")], trialBalance.map(row => [row.account_code, row.account_name, row.debit_balance, row.credit_balance]))}>{tr("تصدير CSV")}</button>}</div>
+            {trialBalance.length ? <div className="account-table"><div className="balance-head"><span>{tr("الحساب")}</span><span>{tr("مدين")}</span><span>{tr("دائن")}</span></div>{trialBalance.map(row => <div className="balance-row" key={row.account_code}><span><strong>{row.account_code}</strong><small>{row.account_name}</small></span><b>{row.debit_balance}</b><b>{row.credit_balance}</b></div>)}</div> : <div className="mini-empty">{tr("لا توجد قيود مرحلة لعرض أرصدة بعد.")}</div>}
           </div>
         </div>
         <div id="ledger" className="company-panel">
-          <div className="section-heading compact"><div><h3>دفتر الأستاذ العام</h3><p>حركة الحسابات من القيود المرحلة فقط</p></div><span className="count">{generalLedger.length} حركة</span>{generalLedger.length > 0 && <button type="button" className="outline-button" onClick={() => exportCsv("general-ledger-loaded-rows.csv", ["التاريخ", "رقم القيد", "كود الحساب", "اسم الحساب", "البيان", "مدين", "دائن"], generalLedger.map(row => [row.entry_date, row.entry_number, row.account_code, row.account_name, row.line_description || row.entry_description, row.debit, row.credit]))}>تصدير المعروض CSV</button>}</div>
-          <label className="report-filter">تصفية حسب الحساب
-            <select value={ledgerAccountId} disabled={ledgerLoading} onChange={e => void filterGeneralLedger(e.target.value)}>
-              <option value="">كل الحسابات</option>
+          <div className="section-heading compact"><div><h3>{tr("دفتر الأستاذ العام")}</h3><p>{tr("حركة الحسابات من القيود المرحلة فقط")}</p></div><span className="count">{generalLedger.length}{tr(" حركة")}</span>{generalLedger.length > 0 && <button type="button" className="outline-button" onClick={() => exportCsv("general-ledger-loaded-rows.csv", [tr("التاريخ"), tr("رقم القيد"), tr("كود الحساب"), tr("اسم الحساب"), tr("البيان"), tr("مدين"), tr("دائن")], generalLedger.map(row => [row.entry_date, row.entry_number, row.account_code, row.account_name, row.line_description || row.entry_description, row.debit, row.credit]))}>{tr("تصدير المعروض CSV")}</button>}</div>
+          <label className="report-filter">{tr("تصفية حسب الحساب")}<select value={ledgerAccountId} disabled={ledgerLoading} onChange={e => void filterGeneralLedger(e.target.value)}>
+              <option value="">{tr("كل الحسابات")}</option>
               {accounts.map(account => <option key={account.id} value={account.id}>{account.code} - {account.name}</option>)}
             </select>
           </label>
-          {ledgerLoading && !generalLedger.length ? <div className="mini-empty">جارٍ تحميل دفتر الأستاذ...</div> : generalLedger.length ? <div className="account-table">
-            <div className="account-table-head"><span>التاريخ / القيد</span><span>الحساب والبيان</span><span>مدين / دائن</span></div>
+          {ledgerLoading && !generalLedger.length ? <div className="mini-empty">{tr("جارٍ تحميل دفتر الأستاذ...")}</div> : generalLedger.length ? <div className="account-table">
+            <div className="account-table-head"><span>{tr("التاريخ / القيد")}</span><span>{tr("الحساب والبيان")}</span><span>{tr("مدين / دائن")}</span></div>
             {generalLedger.map((row, index) => <div className="account-table-row" key={row.journal_entry_id + "-" + row.line_number + "-" + index}>
-              <strong>{row.entry_date}<small>قيد #{row.entry_number}</small></strong>
+              <strong>{row.entry_date}<small>{tr("قيد #")}{row.entry_number}</small></strong>
               <span>{row.account_code} · {row.account_name}<small>{row.line_description || row.entry_description}</small></span>
-              <small>مدين: {row.debit} · دائن: {row.credit}</small>
+              <small>{tr("مدين: ")}{row.debit}{tr(" · دائن: ")}{row.credit}</small>
             </div>)}
-          </div> : <div className="mini-empty">لا توجد حركات مرحلة للحسابات المحددة.</div>}
-          {ledgerHasMore && <button type="button" className="outline-button" disabled={ledgerLoading} onClick={() => void loadMoreGeneralLedger()}>{ledgerLoading ? "جارٍ التحميل..." : "تحميل 100 حركة إضافية"}</button>}
+          </div> : <div className="mini-empty">{tr("لا توجد حركات مرحلة للحسابات المحددة.")}</div>}
+          {ledgerHasMore && <button type="button" className="outline-button" disabled={ledgerLoading} onClick={() => void loadMoreGeneralLedger()}>{ledgerLoading ? tr("جارٍ التحميل...") : tr("تحميل 100 حركة إضافية")}</button>}
         </div>
       </section>}
       {!loading && selectedCompany && <section id="documents" className="accounting-workspace">
         {successMessage && <p className="field-hint">{successMessage}</p>}
-        <div className="section-heading"><div><h2>المستندات والمرفقات</h2><p>رفع ملفات الشركة إلى مساحة تخزين خاصة مع التحقق من النوع والحجم والبصمة الرقمية</p></div><span className="count">{documents.length} مستند</span></div>
+        <div className="section-heading"><div><h2>{tr("المستندات والمرفقات")}</h2><p>{tr("رفع ملفات الشركة إلى مساحة تخزين خاصة مع التحقق من النوع والحجم والبصمة الرقمية")}</p></div><span className="count">{documents.length}{tr(" مستند")}</span></div>
         <div className="accounting-grid">
           {canManageAccounting && <form className="company-panel account-create" onSubmit={uploadSourceDocument}>
-            <h3>رفع مستند جديد</h3>
-            <label>الملف
-              <input key={documentInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e => { const file = e.target.files?.[0] || null; setDocumentFile(file); setPendingDocumentUpload(current => current && file && current.fileName === file.name && current.byteSize === file.size && current.lastModified === file.lastModified && current.mediaType === documentMediaType(file) ? current : null); }} required={!pendingDocumentUpload?.uploaded} />
+            <h3>{tr("رفع مستند جديد")}</h3>
+            <label>{tr("الملف")}<input key={documentInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e => { const file = e.target.files?.[0] || null; setDocumentFile(file); setPendingDocumentUpload(current => current && file && current.fileName === file.name && current.byteSize === file.size && current.lastModified === file.lastModified && current.mediaType === documentMediaType(file) ? current : null); }} required={!pendingDocumentUpload?.uploaded} />
             </label>
-            <label>تصنيف المستند
-              <select value={documentCategory} disabled={Boolean(pendingDocumentUpload)} onChange={e => setDocumentCategory(e.target.value)}>
-                <option value="invoice">فاتورة</option><option value="receipt">إيصال</option><option value="bank_statement">كشف حساب بنكي</option><option value="payroll_support">مستندات مرتبات</option><option value="contract">عقد</option><option value="other">أخرى</option>
+            <label>{tr("تصنيف المستند")}<select value={documentCategory} disabled={Boolean(pendingDocumentUpload)} onChange={e => setDocumentCategory(e.target.value)}>
+                <option value="invoice">{tr("فاتورة")}</option><option value="receipt">{tr("إيصال")}</option><option value="bank_statement">{tr("كشف حساب بنكي")}</option><option value="payroll_support">{tr("مستندات مرتبات")}</option><option value="contract">{tr("عقد")}</option><option value="other">{tr("أخرى")}</option>
               </select>
             </label>
-            {pendingDocumentUpload && <p className="field-hint">تم إنشاء سجل المستند. اضغط إعادة المحاولة لإكمال الرفع أو التحقق.</p>}
-            <button className="primary-button" disabled={documentLoading || (!documentFile && !pendingDocumentUpload?.uploaded)}>{documentLoading ? "جارٍ الرفع والتحقق..." : pendingDocumentUpload ? "إعادة المحاولة" : "رفع المستند"}</button>
-            <p className="field-hint">الحد الأقصى 15 ميجابايت. التحقق الحالي يفحص التوقيع والحجم والبصمة؛ لا يشمل فحص الفيروسات أو استخراج النصوص OCR.</p>
+            {pendingDocumentUpload && <p className="field-hint">{tr("تم إنشاء سجل المستند. اضغط إعادة المحاولة لإكمال الرفع أو التحقق.")}</p>}
+            <button className="primary-button" disabled={documentLoading || (!documentFile && !pendingDocumentUpload?.uploaded)}>{documentLoading ? tr("جارٍ الرفع والتحقق...") : pendingDocumentUpload ? tr("إعادة المحاولة") : tr("رفع المستند")}</button>
+            <p className="field-hint">{tr("الحد الأقصى 15 ميجابايت. التحقق الحالي يفحص التوقيع والحجم والبصمة؛ لا يشمل فحص الفيروسات أو استخراج النصوص OCR.")}</p>
           </form>}
           <div className="company-panel">
-            <div className="section-heading compact"><div><h3>سجل المستندات</h3><p>الملفات لا تصبح قابلة للقراءة قبل اجتياز التحقق</p></div></div>
+            <div className="section-heading compact"><div><h3>{tr("سجل المستندات")}</h3><p>{tr("الملفات لا تصبح قابلة للقراءة قبل اجتياز التحقق")}</p></div></div>
             {documents.length ? <div className="account-table">
-              <div className="account-table-head"><span>المستند</span><span>التصنيف والحجم</span><span>الحالة</span></div>
+              <div className="account-table-head"><span>{tr("المستند")}</span><span>{tr("التصنيف والحجم")}</span><span>{tr("الحالة")}</span></div>
               {documents.map(document => <div className="account-table-row" key={document.id}>
-                <strong>{document.original_filename}<small>{new Date(document.created_at).toLocaleDateString("ar-EG")}</small></strong>
-                <span>{document.category === "invoice" ? "فاتورة" : document.category === "receipt" ? "إيصال" : document.category === "bank_statement" ? "كشف حساب" : document.category === "payroll_support" ? "مرتبات" : document.category === "contract" ? "عقد" : "أخرى"}<small>{(document.byte_size / (1024 * 1024)).toFixed(2)} ميجابايت</small></span>
-                <small>{document.status === "pending_upload" ? "بانتظار التحقق" : document.status === "uploaded" ? "تم التحقق من الملف" : document.status === "quarantined" ? "معزول" : document.status === "rejected" ? "مرفوض" : document.status === "processing" ? "قيد المعالجة" : document.status === "processed" ? "تمت المعالجة" : "مؤرشف"}
-                  {document.status === "pending_upload" && document.uploaded_by === currentUserId && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void retryDocumentVerification(document.id)}>إعادة التحقق</button>}
-                  {["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void downloadSourceDocument(document)}>تنزيل</button>}
-                  {document.category === "invoice" && document.status === "uploaded" && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void runInvoiceExtraction(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ استخراج الفاتورة..." : "استخراج الفاتورة بالذكاء الاصطناعي"}</button>}
-                  {document.category === "invoice" && ["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void loadInvoiceExtractions(document.id)}>{invoiceExtractionLoading === document.id ? "جارٍ تحميل النتائج..." : "عرض نتائج الاستخراج"}</button>}
-                  {invoiceExtractions[document.id]?.map(extraction => <span className="field-hint" key={extraction.id}>
-                    محاولة {extraction.attempt_number} · {extraction.extraction_payload.status === "needs_review" ? "تحتاج مراجعة بشرية" : "حالة غير معروفة"} · الثقة: {(Number(extraction.confidence) * 100).toFixed(1)}%
-                    <small>المورد: {extraction.extraction_payload.supplier_name || "غير محدد"} · رقم الفاتورة: {extraction.extraction_payload.invoice_number || "غير محدد"}</small>
-                    <small>تاريخ الإصدار: {extraction.extraction_payload.issue_date || "غير محدد"} · الاستحقاق: {extraction.extraction_payload.due_date || "غير محدد"}</small>
-                    <small>الإجمالي: {extraction.extraction_payload.grand_total ?? "غير محدد"} {extraction.extraction_payload.currency || ""} · الضريبة: {extraction.extraction_payload.tax_total ?? "غير محدد"}</small>
-                    {Boolean(extraction.extraction_payload.warnings?.length) && <small>تنبيهات المراجعة: {extraction.extraction_payload.warnings?.join(" · ")}</small>}
-                    {Boolean(extraction.extraction_payload.evidence?.length) && <small>أدلة المستند: {extraction.extraction_payload.evidence?.slice(0, 3).map(item => item.field_path + ": " + item.excerpt + (item.page_number ? " (صفحة " + item.page_number + ")" : "")).join(" · ")}</small>}
-                    {invoiceReviews[extraction.id]?.[0] && ["accepted", "corrected"].includes(invoiceReviews[extraction.id][0].outcome) && <button type="button" className="period-action" disabled={aiProposalLoading || !canManageAccounting || !aiProposalEnabled} onClick={() => void requestInvoiceJournalProposal(extraction, invoiceReviews[extraction.id][0].reviewed_payload)}>اقتراح قيد من البيانات المراجعة</button>}
-                    {invoiceReviews[extraction.id]?.[0] && <small>آخر مراجعة: {invoiceReviews[extraction.id][0].outcome === "accepted" ? "مطابقة" : invoiceReviews[extraction.id][0].outcome === "corrected" ? "تم التصحيح" : "مرفوضة"} · مراجعة #{invoiceReviews[extraction.id][0].review_number}{invoiceReviews[extraction.id][0].reviewer_notes ? " · ملاحظات: " + invoiceReviews[extraction.id][0].reviewer_notes : ""}</small>}
-                    <button type="button" className="period-action" disabled={!canManageAccounting || invoiceReviewLoading} onClick={() => startInvoiceReview(extraction)}>مراجعة نتيجة الاستخراج</button>
+                <strong>{document.original_filename}<small>{new Date(document.created_at).toLocaleDateString(locale())}</small></strong>
+                <span>{document.category === "invoice" ? tr("فاتورة") : document.category === "receipt" ? tr("إيصال") : document.category === "bank_statement" ? tr("كشف حساب") : document.category === "payroll_support" ? tr("مرتبات") : document.category === "contract" ? tr("عقد") : tr("أخرى")}<small>{(document.byte_size / (1024 * 1024)).toFixed(2)}{tr(" ميجابايت")}</small></span>
+                <small>{document.status === "pending_upload" ? tr("بانتظار التحقق") : document.status === "uploaded" ? tr("تم التحقق من الملف") : document.status === "quarantined" ? tr("معزول") : document.status === "rejected" ? tr("مرفوض") : document.status === "processing" ? tr("قيد المعالجة") : document.status === "processed" ? tr("تمت المعالجة") : tr("مؤرشف")}
+                  {document.status === "pending_upload" && document.uploaded_by === currentUserId && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void retryDocumentVerification(document.id)}>{tr("إعادة التحقق")}</button>}
+                  {["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={documentLoading} onClick={() => void downloadSourceDocument(document)}>{tr("تنزيل")}</button>}
+                  {document.category === "invoice" && document.status === "uploaded" && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void runInvoiceExtraction(document.id)}>{invoiceExtractionLoading === document.id ? tr("جارٍ استخراج الفاتورة...") : tr("استخراج الفاتورة بالذكاء الاصطناعي")}</button>}
+                  {document.category === "invoice" && ["uploaded", "processing", "processed", "archived"].includes(document.status) && <button type="button" className="period-action" disabled={invoiceExtractionLoading === document.id} onClick={() => void loadInvoiceExtractions(document.id)}>{invoiceExtractionLoading === document.id ? tr("جارٍ تحميل النتائج...") : tr("عرض نتائج الاستخراج")}</button>}
+                  {invoiceExtractions[document.id]?.map(extraction => <span className="field-hint" key={extraction.id}>{tr("محاولة ")}{extraction.attempt_number} · {extraction.extraction_payload.status === "needs_review" ? tr("تحتاج مراجعة بشرية") : tr("حالة غير معروفة")}{tr(" · الثقة: ")}{(Number(extraction.confidence) * 100).toFixed(1)}%
+                    <small>{tr("المورد: ")}{extraction.extraction_payload.supplier_name || tr("غير محدد")}{tr(" · رقم الفاتورة: ")}{extraction.extraction_payload.invoice_number || tr("غير محدد")}</small>
+                    <small>{tr("تاريخ الإصدار: ")}{extraction.extraction_payload.issue_date || tr("غير محدد")}{tr(" · الاستحقاق: ")}{extraction.extraction_payload.due_date || tr("غير محدد")}</small>
+                    <small>{tr("الإجمالي: ")}{extraction.extraction_payload.grand_total ?? tr("غير محدد")} {extraction.extraction_payload.currency || ""}{tr(" · الضريبة: ")}{extraction.extraction_payload.tax_total ?? tr("غير محدد")}</small>
+                    {Boolean(extraction.extraction_payload.warnings?.length) && <small>{tr("تنبيهات المراجعة: ")}{extraction.extraction_payload.warnings?.join(" · ")}</small>}
+                    {Boolean(extraction.extraction_payload.evidence?.length) && <small>{tr("أدلة المستند: ")}{extraction.extraction_payload.evidence?.slice(0, 3).map(item => item.field_path + ": " + item.excerpt + (item.page_number ? tr(" (صفحة ") + item.page_number + ")" : "")).join(" · ")}</small>}
+                    {invoiceReviews[extraction.id]?.[0] && ["accepted", "corrected"].includes(invoiceReviews[extraction.id][0].outcome) && <button type="button" className="period-action" disabled={aiProposalLoading || !canManageAccounting || !aiProposalEnabled} onClick={() => void requestInvoiceJournalProposal(extraction, invoiceReviews[extraction.id][0].reviewed_payload)}>{tr("اقتراح قيد من البيانات المراجعة")}</button>}
+                    {invoiceReviews[extraction.id]?.[0] && <small>{tr("آخر مراجعة: ")}{invoiceReviews[extraction.id][0].outcome === "accepted" ? tr("مطابقة") : invoiceReviews[extraction.id][0].outcome === "corrected" ? tr("تم التصحيح") : tr("مرفوضة")}{tr(" · مراجعة #")}{invoiceReviews[extraction.id][0].review_number}{invoiceReviews[extraction.id][0].reviewer_notes ? tr(" · ملاحظات: ") + invoiceReviews[extraction.id][0].reviewer_notes : ""}</small>}
+                    <button type="button" className="period-action" disabled={!canManageAccounting || invoiceReviewLoading} onClick={() => startInvoiceReview(extraction)}>{tr("مراجعة نتيجة الاستخراج")}</button>
                     {reviewingExtraction?.id === extraction.id && invoiceReviewDraft && <div className="invoice-review-panel">
-                      <h4>مراجعة بيانات الفاتورة</h4>
-                      <p className="field-hint">قرار المراجعة يُحفظ في سجل تدقيق مستقل. لا يؤدي إلى إنشاء قيد أو ترحيله.</p>
-                      <label>نتيجة المراجعة
-                        <select value={invoiceReviewDraft.outcome} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, outcome: event.target.value as InvoiceReviewOutcome } : current)}>
-                          <option value="accepted">مطابقة للمستند</option>
-                          <option value="corrected">تصحيح البيانات</option>
-                          <option value="rejected">رفض نتيجة الاستخراج</option>
+                      <h4>{tr("مراجعة بيانات الفاتورة")}</h4>
+                      <p className="field-hint">{tr("قرار المراجعة يُحفظ في سجل تدقيق مستقل. لا يؤدي إلى إنشاء قيد أو ترحيله.")}</p>
+                      <label>{tr("نتيجة المراجعة")}<select value={invoiceReviewDraft.outcome} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, outcome: event.target.value as InvoiceReviewOutcome } : current)}>
+                          <option value="accepted">{tr("مطابقة للمستند")}</option>
+                          <option value="corrected">{tr("تصحيح البيانات")}</option>
+                          <option value="rejected">{tr("رفض نتيجة الاستخراج")}</option>
                         </select>
                       </label>
                       {invoiceReviewDraft.outcome === "corrected" && <>
-                        <label>اسم المورد<input value={invoiceReviewDraft.supplier_name} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, supplier_name: event.target.value } : current)} maxLength={250} /></label>
-                        <label>رقم الفاتورة<input value={invoiceReviewDraft.invoice_number} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, invoice_number: event.target.value } : current)} maxLength={120} /></label>
-                        <label>تاريخ الإصدار<input type="date" value={invoiceReviewDraft.issue_date} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, issue_date: event.target.value } : current)} /></label>
-                        <label>تاريخ الاستحقاق<input type="date" value={invoiceReviewDraft.due_date} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, due_date: event.target.value } : current)} /></label>
-                        <label>الإجمالي<input inputMode="decimal" value={invoiceReviewDraft.grand_total} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, grand_total: event.target.value } : current)} maxLength={24} /></label>
-                        <label>العملة<input value={invoiceReviewDraft.currency} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, currency: event.target.value.toUpperCase() } : current)} maxLength={3} /></label>
-                        <label>قيمة الضريبة<input inputMode="decimal" value={invoiceReviewDraft.tax_total} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, tax_total: event.target.value } : current)} maxLength={24} /></label>
+                        <label>{tr("اسم المورد")}<input value={invoiceReviewDraft.supplier_name} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, supplier_name: event.target.value } : current)} maxLength={250} /></label>
+                        <label>{tr("رقم الفاتورة")}<input value={invoiceReviewDraft.invoice_number} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, invoice_number: event.target.value } : current)} maxLength={120} /></label>
+                        <label>{tr("تاريخ الإصدار")}<input type="date" value={invoiceReviewDraft.issue_date} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, issue_date: event.target.value } : current)} /></label>
+                        <label>{tr("تاريخ الاستحقاق")}<input type="date" value={invoiceReviewDraft.due_date} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, due_date: event.target.value } : current)} /></label>
+                        <label>{tr("الإجمالي")}<input inputMode="decimal" value={invoiceReviewDraft.grand_total} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, grand_total: event.target.value } : current)} maxLength={24} /></label>
+                        <label>{tr("العملة")}<input value={invoiceReviewDraft.currency} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, currency: event.target.value.toUpperCase() } : current)} maxLength={3} /></label>
+                        <label>{tr("قيمة الضريبة")}<input inputMode="decimal" value={invoiceReviewDraft.tax_total} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, tax_total: event.target.value } : current)} maxLength={24} /></label>
                       </>}
-                      <label>ملاحظات المراجع<textarea value={invoiceReviewDraft.reviewer_notes} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, reviewer_notes: event.target.value } : current)} maxLength={2000} rows={2} /></label>
+                      <label>{tr("ملاحظات المراجع")}<textarea value={invoiceReviewDraft.reviewer_notes} onChange={event => setInvoiceReviewDraft(current => current ? { ...current, reviewer_notes: event.target.value } : current)} maxLength={2000} rows={2} /></label>
                       <div className="form-actions">
                         <button type="button" className="primary-button" disabled={invoiceReviewLoading || (invoiceReviewDraft.outcome !== "accepted" && invoiceReviewDraft.reviewer_notes.trim().length < 5) || (invoiceReviewDraft.outcome === "corrected" && (
                           getInvoiceCorrectionFields(extraction, invoiceReviewDraft).length === 0 ||
@@ -1307,162 +1303,160 @@ export default function Dashboard({ email }: { email: string }) {
                           (invoiceReviewDraft.tax_total.trim().length > 0 && !/^[0-9]+([.][0-9]{1,4})?$/.test(invoiceReviewDraft.tax_total.trim())) ||
                           (invoiceReviewDraft.currency.trim().length > 0 && !/^[A-Z]{3}$/.test(invoiceReviewDraft.currency.trim())) ||
                           (invoiceReviewDraft.issue_date.length > 0 && invoiceReviewDraft.due_date.length > 0 && invoiceReviewDraft.due_date < invoiceReviewDraft.issue_date)
-                        ))} onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? "جارٍ حفظ المراجعة..." : "حفظ قرار المراجعة"}</button>
-                        <button type="button" className="period-action" disabled={invoiceReviewLoading} onClick={() => { setReviewingExtraction(null); setInvoiceReviewDraft(null); }}>إلغاء</button>
+                        ))} onClick={() => void submitInvoiceReview()}>{invoiceReviewLoading ? tr("جارٍ حفظ المراجعة...") : tr("حفظ قرار المراجعة")}</button>
+                        <button type="button" className="period-action" disabled={invoiceReviewLoading} onClick={() => { setReviewingExtraction(null); setInvoiceReviewDraft(null); }}>{tr("إلغاء")}</button>
                       </div>
                     </div>}
                   </span>)}
                 </small>
               </div>)}
-            </div> : <div className="mini-empty">لا توجد مستندات مسجلة لهذه الشركة بعد.</div>}
+            </div> : <div className="mini-empty">{tr("لا توجد مستندات مسجلة لهذه الشركة بعد.")}</div>}
           </div>
         </div>
       </section>}
       {!loading && selectedCompany && <section id="ai-assistant" className="accounting-workspace">
-        <div className="section-heading"><div><h2>مساعد اقتراح القيود</h2><p>يحلل نص المستند ويقترح مسودة قابلة للمراجعة فقط</p></div></div>
+        <div className="section-heading"><div><h2>{tr("مساعد اقتراح القيود")}</h2><p>{tr("يحلل نص المستند ويقترح مسودة قابلة للمراجعة فقط")}</p></div></div>
         <div className="company-panel">
-          {!aiProposalEnabled ? <div className="mini-empty">محرك الاقتراحات مبرمج لكنه غير مفعّل حالياً. لن يتم إرسال أي نص إلى مزود خارجي قبل إعداد المزود والموافقة الصريحة على معالجة البيانات والميزانية.</div> : <form className="journal-form" onSubmit={requestAIJournalProposal}>
-            <label>نص المستند أو وصف العملية
-              <textarea value={aiSourceText} onChange={e => { setAiSourceText(e.target.value); setAiProposal(null); }} minLength={20} maxLength={8000} rows={5} required placeholder="الصق نصاً مختصراً من المستند بعد التأكد من صلاحية مشاركته مع مزود الذكاء الاصطناعي..." />
+          {!aiProposalEnabled ? <div className="mini-empty">{tr("محرك الاقتراحات مبرمج لكنه غير مفعّل حالياً. لن يتم إرسال أي نص إلى مزود خارجي قبل إعداد المزود والموافقة الصريحة على معالجة البيانات والميزانية.")}</div> : <form className="journal-form" onSubmit={requestAIJournalProposal}>
+            <label>{tr("نص المستند أو وصف العملية")}<textarea value={aiSourceText} onChange={e => { setAiSourceText(e.target.value); setAiProposal(null); }} minLength={20} maxLength={8000} rows={5} required placeholder={tr("الصق نصاً مختصراً من المستند بعد التأكد من صلاحية مشاركته مع مزود الذكاء الاصطناعي...")} />
             </label>
-            <p className="field-hint">سيتم استخدام دليل الحسابات النشط للشركة فقط. الاقتراح لا ينشئ قيداً ولا يعتمده ولا يرحّله.</p>
-            <button className="primary-button" disabled={aiProposalLoading || aiSourceText.trim().length < 20}>{aiProposalLoading ? "جارٍ التحليل..." : "إنشاء اقتراح للمراجعة"}</button>
+            <p className="field-hint">{tr("سيتم استخدام دليل الحسابات النشط للشركة فقط. الاقتراح لا ينشئ قيداً ولا يعتمده ولا يرحّله.")}</p>
+            <button className="primary-button" disabled={aiProposalLoading || aiSourceText.trim().length < 20}>{aiProposalLoading ? tr("جارٍ التحليل...") : tr("إنشاء اقتراح للمراجعة")}</button>
           </form>}
           <div className="ai-financial-panel">
-            <h3>محلل الأداء المالي</h3>
-            {!aiProposalEnabled ? <p className="field-hint">التحليل المالي بالذكاء الاصطناعي غير مفعّل حتى إعداد مزود معتمد والموافقة على معالجة البيانات والميزانية.</p> : <form className="journal-form" onSubmit={requestFinancialAnalysis}>
+            <h3>{tr("محلل الأداء المالي")}</h3>
+            {!aiProposalEnabled ? <p className="field-hint">{tr("التحليل المالي بالذكاء الاصطناعي غير مفعّل حتى إعداد مزود معتمد والموافقة على معالجة البيانات والميزانية.")}</p> : <form className="journal-form" onSubmit={requestFinancialAnalysis}>
               <div className="period-form-grid">
-                <label>من تاريخ<input type="date" value={aiFinancialStart} onChange={e => { setAiFinancialStart(e.target.value); setAiFinancialAnalysis(null); }} required /></label>
-                <label>إلى تاريخ<input type="date" value={aiFinancialEnd} onChange={e => { setAiFinancialEnd(e.target.value); setAiFinancialAnalysis(null); }} required /></label>
+                <label>{tr("من تاريخ")}<input type="date" value={aiFinancialStart} onChange={e => { setAiFinancialStart(e.target.value); setAiFinancialAnalysis(null); }} required /></label>
+                <label>{tr("إلى تاريخ")}<input type="date" value={aiFinancialEnd} onChange={e => { setAiFinancialEnd(e.target.value); setAiFinancialAnalysis(null); }} required /></label>
               </div>
-              <label>ما الذي تريد تحليله؟
-                <textarea value={aiFinancialQuestion} onChange={e => { setAiFinancialQuestion(e.target.value); setAiFinancialAnalysis(null); }} minLength={5} maxLength={1000} rows={3} required placeholder="مثال: ما أبرز نقاط القوة والمخاطر في نتائج الفترة؟" />
+              <label>{tr("ما الذي تريد تحليله؟")}<textarea value={aiFinancialQuestion} onChange={e => { setAiFinancialQuestion(e.target.value); setAiFinancialAnalysis(null); }} minLength={5} maxLength={1000} rows={3} required placeholder={tr("مثال: ما أبرز نقاط القوة والمخاطر في نتائج الفترة؟")} />
               </label>
-              <p className="field-hint">يعتمد التحليل على القوائم المالية والقيود المرحلة فقط. القيم الرقمية يحسبها النظام، والمساعد يكتب التفسير دون تنفيذ أي إجراء.</p>
-              <button className="primary-button" disabled={aiFinancialLoading || !aiFinancialStart || !aiFinancialEnd || aiFinancialEnd < aiFinancialStart || aiFinancialQuestion.trim().length < 5}>{aiFinancialLoading ? "جارٍ التحليل..." : "تحليل الأداء المالي"}</button>
+              <p className="field-hint">{tr("يعتمد التحليل على القوائم المالية والقيود المرحلة فقط. القيم الرقمية يحسبها النظام، والمساعد يكتب التفسير دون تنفيذ أي إجراء.")}</p>
+              <button className="primary-button" disabled={aiFinancialLoading || !aiFinancialStart || !aiFinancialEnd || aiFinancialEnd < aiFinancialStart || aiFinancialQuestion.trim().length < 5}>{aiFinancialLoading ? tr("جارٍ التحليل...") : tr("تحليل الأداء المالي")}</button>
             </form>}
             {aiFinancialAnalysis && <div className="ai-financial-result">
-              <h4>المؤشرات المحسوبة</h4>
+              <h4>{tr("المؤشرات المحسوبة")}</h4>
               <div className="ai-metric-grid">{Object.entries(aiFinancialAnalysis.metrics).filter(([, value]) => value !== null).map(([key, value]) => <div className="ai-metric" key={key}><small>{aiMetricLabel(key)}</small><strong>{value} {aiFinancialAnalysis.currency}</strong></div>)}</div>
-              <h4>نتيجة المحلل</h4>
+              <h4>{tr("نتيجة المحلل")}</h4>
               <p>{aiFinancialAnalysis.analysis.summary}</p>
               {aiFinancialAnalysis.analysis.insights.map((insight, index) => <div className="ai-insight" key={index}>
                 <strong>{insight.title}</strong>
                 <p>{insight.explanation}</p>
-                <small>{insight.priority === "high" ? "أولوية مرتفعة" : insight.priority === "medium" ? "أولوية متوسطة" : "أولوية منخفضة"} · المؤشرات: {insight.metric_keys.map(key => aiMetricLabel(key)).join("، ")}</small>
+                <small>{insight.priority === "high" ? tr("أولوية مرتفعة") : insight.priority === "medium" ? tr("أولوية متوسطة") : tr("أولوية منخفضة")}{tr(" · المؤشرات: ")}{insight.metric_keys.map(key => aiMetricLabel(key)).join(tr("، "))}</small>
               </div>)}
-              {aiFinancialAnalysis.analysis.warnings.length > 0 && <p className="field-hint">تنبيهات: {aiFinancialAnalysis.analysis.warnings.join(" · ")}</p>}
-              {aiFinancialAnalysis.analysis.follow_up_questions.length > 0 && <p className="field-hint">أسئلة متابعة: {aiFinancialAnalysis.analysis.follow_up_questions.join(" · ")}</p>}
-              <p className="field-hint">{aiFinancialAnalysis.notice} الثقة المعلنة: {(aiFinancialAnalysis.analysis.confidence * 100).toFixed(0)}%.</p>
+              {aiFinancialAnalysis.analysis.warnings.length > 0 && <p className="field-hint">{tr("تنبيهات: ")}{aiFinancialAnalysis.analysis.warnings.join(" · ")}</p>}
+              {aiFinancialAnalysis.analysis.follow_up_questions.length > 0 && <p className="field-hint">{tr("أسئلة متابعة: ")}{aiFinancialAnalysis.analysis.follow_up_questions.join(" · ")}</p>}
+              <p className="field-hint">{aiFinancialAnalysis.notice}{tr(" الثقة المعلنة: ")}{(aiFinancialAnalysis.analysis.confidence * 100).toFixed(0)}%.</p>
             </div>}
           </div>
           {aiProposal && <div className="ai-proposal-result">
-            <h3>{aiProposal.status === "needs_input" ? "المعلومات غير كافية" : "اقتراح محاسبي للمراجعة"}</h3>
+            <h3>{aiProposal.status === "needs_input" ? tr("المعلومات غير كافية") : tr("اقتراح محاسبي للمراجعة")}</h3>
             <p>{aiProposal.summary}</p>
-            {aiProposal.warnings.length > 0 && <div className="field-hint">تنبيهات: {aiProposal.warnings.join(" · ")}</div>}
-            {aiProposal.assumptions.length > 0 && <div className="field-hint">افتراضات: {aiProposal.assumptions.join(" · ")}</div>}
+            {aiProposal.warnings.length > 0 && <div className="field-hint">{tr("تنبيهات: ")}{aiProposal.warnings.join(" · ")}</div>}
+            {aiProposal.assumptions.length > 0 && <div className="field-hint">{tr("افتراضات: ")}{aiProposal.assumptions.join(" · ")}</div>}
             {aiProposal.lines.length > 0 && <div className="account-table">
-              <div className="account-table-head"><span>الحساب</span><span>مدين</span><span>دائن</span></div>
+              <div className="account-table-head"><span>{tr("الحساب")}</span><span>{tr("مدين")}</span><span>{tr("دائن")}</span></div>
               {aiProposal.lines.map((line, index) => <div className="account-table-row" key={line.account_id + "-" + index}>
-                <span><strong>{line.account_code}</strong><small>{line.account_name}</small><small>الدليل: {line.evidence}</small></span>
+                <span><strong>{line.account_code}</strong><small>{line.account_name}</small><small>{tr("الدليل: ")}{line.evidence}</small></span>
                 <b>{line.debit}</b><b>{line.credit}</b>
               </div>)}
             </div>}
-            <div className="report-results"><div><span>إجمالي المدين</span><b>{aiProposal.total_debit}</b></div><div><span>إجمالي الدائن</span><b>{aiProposal.total_credit}</b></div><div><span>درجة الثقة المعلنة</span><b>{(aiProposal.confidence * 100).toFixed(0)}%</b></div></div>
-            <p className="field-hint">{aiProposal.notice || "اقتراح آلي فقط. راجع الأدلة والحسابات قبل إدخال أي قيد."}</p>
+            <div className="report-results"><div><span>{tr("إجمالي المدين")}</span><b>{aiProposal.total_debit}</b></div><div><span>{tr("إجمالي الدائن")}</span><b>{aiProposal.total_credit}</b></div><div><span>{tr("درجة الثقة المعلنة")}</span><b>{(aiProposal.confidence * 100).toFixed(0)}%</b></div></div>
+            <p className="field-hint">{aiProposal.notice || tr("اقتراح آلي فقط. راجع الأدلة والحسابات قبل إدخال أي قيد.")}</p>
           </div>}
         </div>
       </section>}
       {!loading && selectedCompany && <section id="journals" className="accounting-workspace">
-        <div className="section-heading"><div><h2>الفترات والقيود اليومية</h2><p>إنشاء فترة محاسبية ثم إعداد مسودة قيد متوازن</p></div><span className="count">{periods.length} فترة</span></div>
+        <div className="section-heading"><div><h2>{tr("الفترات والقيود اليومية")}</h2><p>{tr("إنشاء فترة محاسبية ثم إعداد مسودة قيد متوازن")}</p></div><span className="count">{periods.length}{tr(" فترة")}</span></div>
         <div className="accounting-grid">
           <div className="company-panel">
-            <div className="section-heading compact"><div><h3>الفترات المحاسبية</h3><p>الفترة المفتوحة فقط تقبل القيود الجديدة</p></div></div>
-            {periods.length ? periods.map(period => <div className="period-row" key={period.id}><span><strong>{period.name}</strong><small>{period.starts_on} — {period.ends_on}</small></span><b className={period.status === "open" ? "period-open" : "period-closed"}>{period.status === "open" ? "مفتوحة" : "مغلقة"}</b>{period.status === "open" && canManagePeriods ? <button type="button" className="period-action" disabled={creating} onClick={() => void closePeriod(period.id)}>إقفال</button> : period.status !== "open" && canManagePeriods ? <button type="button" className="period-action" onClick={() => setReopenPeriodId(period.id)}>إعادة فتح</button> : null}</div>) : <div className="mini-empty">لا توجد فترات محاسبية مسجلة.</div>}
-            {reopenPeriodId && canManagePeriods && <form className="reopen-form" onSubmit={reopenPeriod}><label>سبب إعادة فتح الفترة<input value={reopenReason} onChange={e => setReopenReason(e.target.value)} minLength={10} maxLength={500} required placeholder="اكتب سبباً موثقاً (10 أحرف على الأقل)" /></label><div><button className="primary-button" disabled={creating || reopenReason.trim().length < 10}>تأكيد إعادة الفتح</button><button type="button" className="outline-button" onClick={() => setReopenPeriodId("")}>إلغاء</button></div></form>}
+            <div className="section-heading compact"><div><h3>{tr("الفترات المحاسبية")}</h3><p>{tr("الفترة المفتوحة فقط تقبل القيود الجديدة")}</p></div></div>
+            {periods.length ? periods.map(period => <div className="period-row" key={period.id}><span><strong>{period.name}</strong><small>{period.starts_on} — {period.ends_on}</small></span><b className={period.status === "open" ? "period-open" : "period-closed"}>{period.status === "open" ? tr("مفتوحة") : tr("مغلقة")}</b>{period.status === "open" && canManagePeriods ? <button type="button" className="period-action" disabled={creating} onClick={() => void closePeriod(period.id)}>{tr("إقفال")}</button> : period.status !== "open" && canManagePeriods ? <button type="button" className="period-action" onClick={() => setReopenPeriodId(period.id)}>{tr("إعادة فتح")}</button> : null}</div>) : <div className="mini-empty">{tr("لا توجد فترات محاسبية مسجلة.")}</div>}
+            {reopenPeriodId && canManagePeriods && <form className="reopen-form" onSubmit={reopenPeriod}><label>{tr("سبب إعادة فتح الفترة")}<input value={reopenReason} onChange={e => setReopenReason(e.target.value)} minLength={10} maxLength={500} required placeholder={tr("اكتب سبباً موثقاً (10 أحرف على الأقل)")} /></label><div><button className="primary-button" disabled={creating || reopenReason.trim().length < 10}>{tr("تأكيد إعادة الفتح")}</button><button type="button" className="outline-button" onClick={() => setReopenPeriodId("")}>{tr("إلغاء")}</button></div></form>}
             {canManageAccounting && <form className="account-create" onSubmit={createPeriod}>
-              <h3>إنشاء فترة مالية</h3>
-              <div className="period-form-grid"><input value={periodName} onChange={e => setPeriodName(e.target.value)} required placeholder="اسم الفترة" /><input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} required /><input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} required /><button className="primary-button" disabled={creating}>{creating ? "..." : "إضافة الفترة"}</button></div>
+              <h3>{tr("إنشاء فترة مالية")}</h3>
+              <div className="period-form-grid"><input value={periodName} onChange={e => setPeriodName(e.target.value)} required placeholder={tr("اسم الفترة")} /><input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} required /><input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} required /><button className="primary-button" disabled={creating}>{creating ? "..." : tr("إضافة الفترة")}</button></div>
             </form>}
           </div>
           <div className="company-panel">
-            <div className="section-heading compact"><div><h3>مسودة قيد يومية</h3><p>المسودة لا تُرحّل تلقائياً</p></div></div>
-            {!canManageAccounting ? <div className="mini-empty">صلاحية المحاسب أو المسؤول مطلوبة لإنشاء القيود.</div> : !periods.some(p => p.status === "open") || accounts.length < 2 ? <div className="mini-empty">يلزم وجود فترة مفتوحة وحسابين على الأقل لإنشاء قيد.</div> : <form className="journal-form" onSubmit={createDraft}>
-              <label>الفترة<select value={selectedPeriod} onChange={e => { setSelectedPeriod(e.target.value); setJournalCsvDrafts([]); setJournalCsvName(""); setJournalCsvPeriodId(""); setJournalCsvInputKey(value => value + 1); }} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-              <label>تاريخ القيد<input type="date" value={entryDate} onChange={e => setEntryDate(e.target.value)} required /></label>
-              <label>البيان<input value={entryDescription} onChange={e => setEntryDescription(e.target.value)} required placeholder="وصف العملية المحاسبية" /></label>
+            <div className="section-heading compact"><div><h3>{tr("مسودة قيد يومية")}</h3><p>{tr("المسودة لا تُرحّل تلقائياً")}</p></div></div>
+            {!canManageAccounting ? <div className="mini-empty">{tr("صلاحية المحاسب أو المسؤول مطلوبة لإنشاء القيود.")}</div> : !periods.some(p => p.status === "open") || accounts.length < 2 ? <div className="mini-empty">{tr("يلزم وجود فترة مفتوحة وحسابين على الأقل لإنشاء قيد.")}</div> : <form className="journal-form" onSubmit={createDraft}>
+              <label>{tr("الفترة")}<select value={selectedPeriod} onChange={e => { setSelectedPeriod(e.target.value); setJournalCsvDrafts([]); setJournalCsvName(""); setJournalCsvPeriodId(""); setJournalCsvInputKey(value => value + 1); }} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              <label>{tr("تاريخ القيد")}<input type="date" value={entryDate} onChange={e => setEntryDate(e.target.value)} required /></label>
+              <label>{tr("البيان")}<input value={entryDescription} onChange={e => setEntryDescription(e.target.value)} required placeholder={tr("وصف العملية المحاسبية")} /></label>
               {journalLines.map((line, index) => <div className="journal-line" key={index}>
-                <strong>السطر {index + 1}</strong>
-                <select aria-label={"حساب السطر " + (index + 1)} value={line.accountId} onChange={e => updateJournalLine(index, { accountId: e.target.value })}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select>
-                <input aria-label={"مدين السطر " + (index + 1)} type="number" min="0" step="0.0001" value={line.debit} onChange={e => updateJournalLine(index, { debit: e.target.value, credit: e.target.value === "0" ? line.credit : "0" })} />
-                <input aria-label={"دائن السطر " + (index + 1)} type="number" min="0" step="0.0001" value={line.credit} onChange={e => updateJournalLine(index, { credit: e.target.value, debit: e.target.value === "0" ? line.debit : "0" })} />
-                <button type="button" className="outline-button" disabled={journalLines.length <= 2} onClick={() => removeJournalLine(index)} aria-label={"حذف السطر " + (index + 1)}>حذف</button>
+                <strong>{tr("السطر ")}{index + 1}</strong>
+                <select aria-label={tr("حساب السطر ") + (index + 1)} value={line.accountId} onChange={e => updateJournalLine(index, { accountId: e.target.value })}>{accounts.map(a => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}</select>
+                <input aria-label={tr("مدين السطر ") + (index + 1)} type="number" min="0" step="0.0001" value={line.debit} onChange={e => updateJournalLine(index, { debit: e.target.value, credit: e.target.value === "0" ? line.credit : "0" })} />
+                <input aria-label={tr("دائن السطر ") + (index + 1)} type="number" min="0" step="0.0001" value={line.credit} onChange={e => updateJournalLine(index, { credit: e.target.value, debit: e.target.value === "0" ? line.debit : "0" })} />
+                <button type="button" className="outline-button" disabled={journalLines.length <= 2} onClick={() => removeJournalLine(index)} aria-label={tr("حذف السطر ") + (index + 1)}>{tr("حذف")}</button>
               </div>)}
-              <button type="button" className="outline-button" disabled={journalLines.length >= 500} onClick={addJournalLine}>+ إضافة سطر</button>
-              <p className="field-hint">إجمالي المدين: {formatJournalUnits(debitUnits)} · إجمالي الدائن: {formatJournalUnits(creditUnits)} — {journalBalanced ? "القيد متوازن وجاهز للحفظ كمسودة" : "أدخل قيمة واحدة لكل سطر واجعل الطرفين متساويين."}</p>
-              <button className="primary-button" disabled={creating || !entryDate || !journalBalanced}>{creating ? "جارٍ الحفظ..." : "حفظ كمسودة"}</button>
+              <button type="button" className="outline-button" disabled={journalLines.length >= 500} onClick={addJournalLine}>{tr("+ إضافة سطر")}</button>
+              <p className="field-hint">{tr("إجمالي المدين: ")}{formatJournalUnits(debitUnits)}{tr(" · إجمالي الدائن: ")}{formatJournalUnits(creditUnits)} — {journalBalanced ? tr("القيد متوازن وجاهز للحفظ كمسودة") : tr("أدخل قيمة واحدة لكل سطر واجعل الطرفين متساويين.")}</p>
+              <button className="primary-button" disabled={creating || !entryDate || !journalBalanced}>{creating ? tr("جارٍ الحفظ...") : tr("حفظ كمسودة")}</button>
             </form>}
             <div className="import-panel">
-              <h3>استيراد قيود من CSV</h3>
-              <p className="field-hint">الأعمدة بالترتيب: reference, entry_date, description, account_code, debit, credit. كل reference يجمع سطور قيد واحد؛ ثبّت التاريخ والبيان، واستخدم أكواد حسابات الشركة. تتم مراجعة التوازن قبل الإرسال، والاستيراد ينشئ مسودات فقط.</p>
+              <h3>{tr("استيراد قيود من CSV")}</h3>
+              <p className="field-hint">{tr("الأعمدة بالترتيب: reference, entry_date, description, account_code, debit, credit. كل reference يجمع سطور قيد واحد؛ ثبّت التاريخ والبيان، واستخدم أكواد حسابات الشركة. تتم مراجعة التوازن قبل الإرسال، والاستيراد ينشئ مسودات فقط.")}</p>
               <div className="import-actions">
-                <input key={journalCsvInputKey} type="file" accept=".csv,text/csv" aria-label="ملف قيود CSV" onChange={event => void previewJournalCsv(event.target.files?.[0] || null)} />
-                <button type="button" className="outline-button" onClick={() => exportCsv("accountant-ai-journal-template.csv", ["reference", "entry_date", "description", "account_code", "debit", "credit"], [])}>تنزيل نموذج CSV</button>
+                <input key={journalCsvInputKey} type="file" accept=".csv,text/csv" aria-label={tr("ملف قيود CSV")} onChange={event => void previewJournalCsv(event.target.files?.[0] || null)} />
+                <button type="button" className="outline-button" onClick={() => exportCsv("accountant-ai-journal-template.csv", ["reference", "entry_date", "description", "account_code", "debit", "credit"], [])}>{tr("تنزيل نموذج CSV")}</button>
               </div>
               {journalCsvDrafts.length > 0 && <>
-                <p className="field-hint" role="status">تمت معاينة {journalCsvDrafts.length} قيداً و{journalCsvDrafts.reduce((sum, draft) => sum + draft.lines.length, 0)} سطراً في {journalCsvName}. إجمالي قيمة القيود: {formatJournalUnits(journalCsvDrafts.reduce((sum, draft) => sum + (csvAmountUnits(draft.total) ?? BigInt(0)), BigInt(0)))}.</p>
-                <div className="csv-preview">{journalCsvDrafts.map(draft => <div className="csv-preview-row" key={draft.reference}><span><strong>{draft.reference}</strong><small>{draft.entryDate} · {draft.description}</small></span><b>{draft.lines.length} سطر · {draft.total}</b></div>)}</div>
+                <p className="field-hint" role="status">{tr("تمت معاينة ")}{journalCsvDrafts.length}{tr(" قيداً و")}{journalCsvDrafts.reduce((sum, draft) => sum + draft.lines.length, 0)}{tr(" سطراً في ")}{journalCsvName}{tr(". إجمالي قيمة القيود: ")}{formatJournalUnits(journalCsvDrafts.reduce((sum, draft) => sum + (csvAmountUnits(draft.total) ?? BigInt(0)), BigInt(0)))}.</p>
+                <div className="csv-preview">{journalCsvDrafts.map(draft => <div className="csv-preview-row" key={draft.reference}><span><strong>{draft.reference}</strong><small>{draft.entryDate} · {draft.description}</small></span><b>{draft.lines.length}{tr(" سطر · ")}{draft.total}</b></div>)}</div>
               </>}
-              <button type="button" className="primary-button" disabled={journalCsvLoading || !journalCsvDrafts.length || !canManageAccounting} onClick={() => void importJournalCsv()}>{journalCsvLoading ? "جارٍ إنشاء المسودات..." : "استيراد المسودات المعاينة"}</button>
+              <button type="button" className="primary-button" disabled={journalCsvLoading || !journalCsvDrafts.length || !canManageAccounting} onClick={() => void importJournalCsv()}>{journalCsvLoading ? tr("جارٍ إنشاء المسودات...") : tr("استيراد المسودات المعاينة")}</button>
             </div>
             {lastDraft && <p className="success-message" role="status">{lastDraft}</p>}
           </div>
         </div>
       </section>}
       {!loading && selectedCompany && <section className="accounting-workspace">
-        <div className="section-heading"><div><h2>مراجعة القيود اليومية</h2><p>الاعتماد والترحيل يتمان كخطوتين منفصلتين</p></div><span className="count">{journalEntries.length} قيد</span></div>
+        <div className="section-heading"><div><h2>{tr("مراجعة القيود اليومية")}</h2><p>{tr("الاعتماد والترحيل يتمان كخطوتين منفصلتين")}</p></div><span className="count">{journalEntries.length}{tr(" قيد")}</span></div>
         <div className="company-panel journal-queue">
           {journalEntries.length ? journalEntries.map(entry => <div className="journal-entry-row" key={entry.id}>
-            <div><strong>{entry.entry_number ? "قيد #" + entry.entry_number : "مسودة"}</strong><small>{entry.entry_date} · {entry.description}</small></div>
-            <span className={"journal-status status-" + entry.status}>{entry.status === "draft" ? "مسودة" : entry.status === "approved" ? "معتمد" : entry.status === "posted" ? "مرحّل" : "معكوس"}</span>
-            {entry.status === "draft" && canApproveEntries && entry.created_by !== currentUserId && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "approve")}>اعتماد</button>}{entry.status === "draft" && entry.created_by === currentUserId && <small>لا يمكنك اعتماد قيد أنشأته بنفسك</small>}{entry.status === "draft" && !canApproveEntries && <small>لا تملك صلاحية الاعتماد</small>}
-            {entry.status === "approved" && canPostEntries && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "post")}>ترحيل</button>}{entry.status === "approved" && !canPostEntries && <small>لا تملك صلاحية الترحيل</small>}
-            {entry.status === "posted" && canManageAccounting && <button type="button" disabled={creating} onClick={() => setReverseEntryId(entry.id)}>إنشاء عكس</button>}
-          </div>) : <div className="mini-empty">لا توجد قيود مسجلة لهذه الشركة بعد.</div>}
+            <div><strong>{entry.entry_number ? tr("قيد #") + entry.entry_number : tr("مسودة")}</strong><small>{entry.entry_date} · {entry.description}</small></div>
+            <span className={"journal-status status-" + entry.status}>{entry.status === "draft" ? tr("مسودة") : entry.status === "approved" ? tr("معتمد") : entry.status === "posted" ? tr("مرحّل") : tr("معكوس")}</span>
+            {entry.status === "draft" && canApproveEntries && entry.created_by !== currentUserId && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "approve")}>{tr("اعتماد")}</button>}{entry.status === "draft" && entry.created_by === currentUserId && <small>{tr("لا يمكنك اعتماد قيد أنشأته بنفسك")}</small>}{entry.status === "draft" && !canApproveEntries && <small>{tr("لا تملك صلاحية الاعتماد")}</small>}
+            {entry.status === "approved" && canPostEntries && <button type="button" disabled={creating} onClick={() => void journalAction(entry.id, "post")}>{tr("ترحيل")}</button>}{entry.status === "approved" && !canPostEntries && <small>{tr("لا تملك صلاحية الترحيل")}</small>}
+            {entry.status === "posted" && canManageAccounting && <button type="button" disabled={creating} onClick={() => setReverseEntryId(entry.id)}>{tr("إنشاء عكس")}</button>}
+          </div>) : <div className="mini-empty">{tr("لا توجد قيود مسجلة لهذه الشركة بعد.")}</div>}
         </div>
         {reverseEntryId && <form className="company-panel reversal-form" onSubmit={createReversal}>
-          <h3>إنشاء قيد عكسي</h3>
-          <p className="field-hint">سيتم إنشاء مسودة عكسية مرتبطة بالقيد الأصلي. الاعتماد والترحيل يظلان خطوتين منفصلتين.</p>
-          <label>الفترة المفتوحة<select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label>تاريخ العكس<input type="date" value={reversalDate} onChange={e => setReversalDate(e.target.value)} required /></label>
-          <label>البيان (اختياري)<input value={reversalDescription} onChange={e => setReversalDescription(e.target.value)} placeholder="سبب أو وصف العكس" /></label>
-          <div className="reversal-actions"><button className="primary-button" disabled={creating || !periods.some(p => p.status === "open") || !reversalDate}>إنشاء المسودة العكسية</button><button type="button" className="outline-button" onClick={() => setReverseEntryId("")}>إلغاء</button></div>
+          <h3>{tr("إنشاء قيد عكسي")}</h3>
+          <p className="field-hint">{tr("سيتم إنشاء مسودة عكسية مرتبطة بالقيد الأصلي. الاعتماد والترحيل يظلان خطوتين منفصلتين.")}</p>
+          <label>{tr("الفترة المفتوحة")}<select value={selectedPeriod} onChange={e => setSelectedPeriod(e.target.value)} required>{periods.filter(p => p.status === "open").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+          <label>{tr("تاريخ العكس")}<input type="date" value={reversalDate} onChange={e => setReversalDate(e.target.value)} required /></label>
+          <label>{tr("البيان (اختياري)")}<input value={reversalDescription} onChange={e => setReversalDescription(e.target.value)} placeholder={tr("سبب أو وصف العكس")} /></label>
+          <div className="reversal-actions"><button className="primary-button" disabled={creating || !periods.some(p => p.status === "open") || !reversalDate}>{tr("إنشاء المسودة العكسية")}</button><button type="button" className="outline-button" onClick={() => setReverseEntryId("")}>{tr("إلغاء")}</button></div>
         </form>}
       </section>}
       {!loading && selectedCompany && <section id="reports" className="accounting-workspace">
-        <div className="section-heading"><div><h2>القوائم المالية</h2><p>تقارير مستخرجة من القيود المرحلة فقط</p></div></div>
+        <div className="section-heading"><div><h2>{tr("القوائم المالية")}</h2><p>{tr("تقارير مستخرجة من القيود المرحلة فقط")}</p></div></div>
         <div className="accounting-grid">
           <div className="company-panel">
-            <h3 className="report-title">قائمة الدخل</h3>
+            <h3 className="report-title">{tr("قائمة الدخل")}</h3>
             <form className="report-filter" onSubmit={runIncomeReport}>
-              <label>من تاريخ<input type="date" value={incomeStart} onChange={e => setIncomeStart(e.target.value)} required /></label>
-              <label>إلى تاريخ<input type="date" value={incomeEnd} onChange={e => setIncomeEnd(e.target.value)} required /></label>
-              <button className="primary-button">عرض التقرير</button>
+              <label>{tr("من تاريخ")}<input type="date" value={incomeStart} onChange={e => setIncomeStart(e.target.value)} required /></label>
+              <label>{tr("إلى تاريخ")}<input type="date" value={incomeEnd} onChange={e => setIncomeEnd(e.target.value)} required /></label>
+              <button className="primary-button">{tr("عرض التقرير")}</button>
             </form>
-            {incomeReport && <><div className="report-results"><div><span>الإيرادات</span><b>{incomeReport.total_revenue}</b></div><div><span>المصروفات</span><b>{incomeReport.total_expenses}</b></div><div className="report-net"><span>صافي الربح / (الخسارة)</span><b>{incomeReport.net_income}</b></div></div>{incomeReport.accounts.length > 0 && <div className="account-table"><div className="account-table-head"><span>الكود</span><span>الحساب</span><span>القيمة</span></div>{incomeReport.accounts.map(account => <div className="account-table-row" key={account.account_id || account.account_code}><strong>{account.account_code}</strong><span>{account.account_name}</span><b>{account.amount}</b></div>)}</div>}<button type="button" className="outline-button" onClick={() => exportCsv("income-statement.csv", ["كود الحساب", "اسم الحساب", "النوع", "القيمة"], [...incomeReport.accounts.map(account => [account.account_code, account.account_name, account.account_type, account.amount]), ["", "الإيرادات", "", incomeReport.total_revenue], ["", "المصروفات", "", incomeReport.total_expenses], ["", "صافي الربح أو الخسارة", "", incomeReport.net_income]])}>تصدير قائمة الدخل CSV</button></>}
+            {incomeReport && <><div className="report-results"><div><span>{tr("الإيرادات")}</span><b>{incomeReport.total_revenue}</b></div><div><span>{tr("المصروفات")}</span><b>{incomeReport.total_expenses}</b></div><div className="report-net"><span>{tr("صافي الربح / (الخسارة)")}</span><b>{incomeReport.net_income}</b></div></div>{incomeReport.accounts.length > 0 && <div className="account-table"><div className="account-table-head"><span>{tr("الكود")}</span><span>{tr("الحساب")}</span><span>{tr("القيمة")}</span></div>{incomeReport.accounts.map(account => <div className="account-table-row" key={account.account_id || account.account_code}><strong>{account.account_code}</strong><span>{account.account_name}</span><b>{account.amount}</b></div>)}</div>}<button type="button" className="outline-button" onClick={() => exportCsv("income-statement.csv", [tr("كود الحساب"), tr("اسم الحساب"), tr("النوع"), tr("القيمة")], [...incomeReport.accounts.map(account => [account.account_code, account.account_name, account.account_type, account.amount]), ["", tr("الإيرادات"), "", incomeReport.total_revenue], ["", tr("المصروفات"), "", incomeReport.total_expenses], ["", tr("صافي الربح أو الخسارة"), "", incomeReport.net_income]])}>{tr("تصدير قائمة الدخل CSV")}</button></>}
           </div>
           <div className="company-panel">
-            <h3 className="report-title">الميزانية العمومية</h3>
+            <h3 className="report-title">{tr("الميزانية العمومية")}</h3>
             <form className="report-filter" onSubmit={runBalanceReport}>
-              <label>كما في تاريخ<input type="date" value={balanceDate} onChange={e => setBalanceDate(e.target.value)} required /></label>
-              <button className="primary-button">عرض التقرير</button>
+              <label>{tr("كما في تاريخ")}<input type="date" value={balanceDate} onChange={e => setBalanceDate(e.target.value)} required /></label>
+              <button className="primary-button">{tr("عرض التقرير")}</button>
             </form>
-            {balanceReport && <><div className="report-results"><div><span>إجمالي الأصول</span><b>{balanceReport.total_assets}</b></div><div><span>إجمالي الالتزامات</span><b>{balanceReport.total_liabilities}</b></div><div><span>إجمالي حقوق الملكية</span><b>{balanceReport.total_equity}</b></div><div><span>الالتزامات وحقوق الملكية</span><b>{balanceReport.liabilities_and_equity}</b></div><div className="report-net"><span>فرق المعادلة المحاسبية</span><b>{balanceReport.balance_difference}</b></div></div>{balanceReport.accounts.length > 0 && <div className="account-table"><div className="account-table-head"><span>الكود</span><span>الحساب</span><span>القيمة</span></div>{balanceReport.accounts.map(account => <div className="account-table-row" key={account.account_id || account.account_code}><strong>{account.account_code}</strong><span>{statementAccountLabel(account)}</span><b>{account.amount}</b></div>)}</div>}<button type="button" className="outline-button" onClick={() => exportCsv("balance-sheet.csv", ["كود الحساب", "اسم الحساب", "النوع", "القيمة"], [...balanceReport.accounts.map(account => [account.account_code, statementAccountLabel(account), account.account_type, account.amount]), ["", "إجمالي الأصول", "", balanceReport.total_assets], ["", "إجمالي الالتزامات", "", balanceReport.total_liabilities], ["", "إجمالي حقوق الملكية", "", balanceReport.total_equity], ["", "الالتزامات وحقوق الملكية", "", balanceReport.liabilities_and_equity], ["", "فرق المعادلة المحاسبية", "", balanceReport.balance_difference]])}>تصدير الميزانية CSV</button></>}
+            {balanceReport && <><div className="report-results"><div><span>{tr("إجمالي الأصول")}</span><b>{balanceReport.total_assets}</b></div><div><span>{tr("إجمالي الالتزامات")}</span><b>{balanceReport.total_liabilities}</b></div><div><span>{tr("إجمالي حقوق الملكية")}</span><b>{balanceReport.total_equity}</b></div><div><span>{tr("الالتزامات وحقوق الملكية")}</span><b>{balanceReport.liabilities_and_equity}</b></div><div className="report-net"><span>{tr("فرق المعادلة المحاسبية")}</span><b>{balanceReport.balance_difference}</b></div></div>{balanceReport.accounts.length > 0 && <div className="account-table"><div className="account-table-head"><span>{tr("الكود")}</span><span>{tr("الحساب")}</span><span>{tr("القيمة")}</span></div>{balanceReport.accounts.map(account => <div className="account-table-row" key={account.account_id || account.account_code}><strong>{account.account_code}</strong><span>{statementAccountLabel(account)}</span><b>{account.amount}</b></div>)}</div>}<button type="button" className="outline-button" onClick={() => exportCsv("balance-sheet.csv", [tr("كود الحساب"), tr("اسم الحساب"), tr("النوع"), tr("القيمة")], [...balanceReport.accounts.map(account => [account.account_code, statementAccountLabel(account), account.account_type, account.amount]), ["", tr("إجمالي الأصول"), "", balanceReport.total_assets], ["", tr("إجمالي الالتزامات"), "", balanceReport.total_liabilities], ["", tr("إجمالي حقوق الملكية"), "", balanceReport.total_equity], ["", tr("الالتزامات وحقوق الملكية"), "", balanceReport.liabilities_and_equity], ["", tr("فرق المعادلة المحاسبية"), "", balanceReport.balance_difference]])}>{tr("تصدير الميزانية CSV")}</button></>}
           </div>
         </div>
       </section>}
-      {!loading && <form className="create-org" onSubmit={createOrganization}><label>إنشاء مؤسسة جديدة</label><div><input value={orgName} onChange={e => setOrgName(e.target.value)} minLength={2} required placeholder="مثال: شركة النور للاستثمار" /><button className="primary-button" disabled={creating}>{creating ? "جارٍ الإنشاء..." : "إنشاء مؤسسة"}</button></div></form>}
-      <footer>ACCOUNTANT AI <span>·</span> منصة قيد التطوير — لا تستخدم بيانات مالية حقيقية حالياً</footer>
+      {!loading && <form className="create-org" onSubmit={createOrganization}><label>{tr("إنشاء مؤسسة جديدة")}</label><div><input value={orgName} onChange={e => setOrgName(e.target.value)} minLength={2} required placeholder={tr("مثال: شركة النور للاستثمار")} /><button className="primary-button" disabled={creating}>{creating ? tr("جارٍ الإنشاء...") : tr("إنشاء مؤسسة")}</button></div></form>}
+      <footer>ACCOUNTANT AI <span>·</span>{tr(" منصة قيد التطوير — لا تستخدم بيانات مالية حقيقية حالياً")}</footer>
     </section>
   </main>;
 }

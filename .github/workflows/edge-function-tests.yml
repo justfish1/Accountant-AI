@@ -7,11 +7,17 @@ on:
       - "supabase/functions/**"
       - "frontend/lib/journal-csv.ts"
       - "frontend/tests/journal-csv.test.ts"
+      - "frontend/app/**"
+      - "frontend/lib/**"
+      - "frontend/tests/**"
       - ".github/workflows/edge-function-tests.yml"
   pull_request:
     branches: [main]
     paths:
       - "supabase/functions/**"
+      - "frontend/app/**"
+      - "frontend/lib/**"
+      - "frontend/tests/**"
       - ".github/workflows/edge-function-tests.yml"
 
 permissions:
@@ -41,3 +47,5 @@ jobs:
         run: deno test frontend/tests/journal-csv.test.ts
       - name: Type-check journal CSV import parser
         run: deno check frontend/lib/journal-csv.ts frontend/tests/journal-csv.test.ts
+      - name: Check English translation coverage
+        run: deno test --allow-read frontend/tests/i18n.test.ts
