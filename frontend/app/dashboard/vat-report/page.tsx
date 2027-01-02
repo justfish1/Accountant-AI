@@ -91,7 +91,7 @@ export default function VatReportPage() {
         {report.lines.map((l) => <tr key={l.direction + l.code + l.category + l.rate}><td>{l.direction === "output" ? tr("مبيعات") : tr("مشتريات")}</td><td>{l.code || tr("بدون كود ضريبي")}</td><td>{Number(l.rate)}</td><td>{money(l.base_amount)}</td><td>{money(l.tax_amount)}</td></tr>)}
         {!report.lines.length && <tr><td colSpan={5}>{tr("لا توجد فواتير مرحلة في هذه الفترة.")}</td></tr>}
       </tbody></table></div>
-      {report.notes.length > 0 && <><h3>{tr("إشعارات الفترة")}</h3><p className="muted">{tr("الإشعارات لا تحمل ضريبة تلقائياً ولا تدخل في الأرقام أعلاه. عدّل الضريبة المقابلة لها يدوياً.")}</p>
+      {report.notes.length > 0 && <><h3>{tr("إشعارات الفترة")}</h3><p className="muted">{tr("هذه الإشعارات مرحلة بدون ضريبة ولا تدخل في الأرقام أعلاه. تأكد أنها لا تحتاج تعديلاً ضريبياً.")}</p>
         <div className="table-wrap"><table><thead><tr><th>{tr("التاريخ")}</th><th>{tr("النوع")}</th><th>{tr("الرقم")}</th><th>{tr("المبلغ")}</th></tr></thead><tbody>
           {report.notes.map((n) => <tr key={n.note_type + n.note_number}><td>{n.note_date}</td><td>{noteLabel[n.note_type] || n.note_type}</td><td>{n.note_number}</td><td>{money(n.total_amount)} {n.currency}</td></tr>)}
         </tbody></table></div></>}
