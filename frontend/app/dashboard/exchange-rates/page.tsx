@@ -17,6 +17,9 @@ const errorLabel: Record<string, string> = {
   "Exchange gain must be a revenue account and loss an expense account": tr("حساب الربح يجب أن يكون إيراداً وحساب الخسارة مصروفاً"),
 };
 
+type Revaluation = { id: string; as_of: string; rates: Record<string, string>; journal_entry_id: string };
+type Period = { period_id?: string; id?: string; starts_on: string; ends_on: string; status: string };
+
 export default function ExchangeRatesPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -32,6 +35,9 @@ export default function ExchangeRatesPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [revaluations, setRevaluations] = useState<Revaluation[]>([]);
+  const [asOf, setAsOf] = useState("");
+  const [closing, setClosing] = useState([{ currency: "USD", rate: "" }]);
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
     const response = await fetch(API + path, { ...init, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, cache: "no-store" });
     const body = await response.json().catch(() => ({}));
@@ -47,6 +53,8 @@ export default function ExchangeRatesPage() {
     ]);
     setDocuments(d.documents || []);
     setAccounts((a.accounts || []).filter((x: Account) => x.is_active));
+    const r = await request("/v1/companies/" + companyId + "/fx-revaluations");
+    setRevaluations(r.revaluations || []);
   }, [companyId, token, request]);
 
   useEffect(() => {
@@ -75,15 +83,35 @@ export default function ExchangeRatesPage() {
   }, [organizationId, token, request]);
 
   useEffect(() => {
-    setDocuments([]); setRates({}); setGain(""); setLoss(""); setError(""); setNotice("");
+    setDocuments([]); setRevaluations([]); setRates({}); setGain(""); setLoss(""); setError(""); setNotice("");
     void load().catch((e: Error) => setError(e.message));
   }, [load]);
 
   async function run(fn: () => Promise<unknown>, message: string) {
     setSaving(true); setError(""); setNotice("");
     try { await fn(); await load(); setNotice(message); }
-    catch (e) { setError(e instanceof Error ? e.message : tr("تعذر تنفيذ العملية")); }
+    catch (e) { setError(e instanceof Error ? errorLabel[e.message] || e.message : tr("تعذر تنفيذ العملية")); }
     finally { setSaving(false); }
+  }
+
+  const errorLabel: Record<string, string> = {
+    "Invalid revaluation date or rates": tr("تاريخ أو أسعار إعادة التقييم غير صحيحة"),
+    "A revaluation already exists for this date": tr("توجد إعادة تقييم لهذا التاريخ بالفعل"),
+    "Set the exchange gain and loss accounts first": tr("حدد حسابات فروق العملة أولاً"),
+    "Entry date must be inside an open accounting period": tr("تاريخ القيد خارج الفترات المحاسبية المفتوحة"),
+    "A closing rate is missing for an open currency": tr("سعر الإقفال ناقص لإحدى العملات المفتوحة"),
+    "There is no exchange difference to record": tr("لا يوجد فرق عملة لتسجيله"),
+  };
+
+  async function reverse(item: Revaluation) {
+    const next = new Date(item.as_of + "T00:00:00Z");
+    next.setUTCDate(next.getUTCDate() + 1);
+    const day = next.toISOString().slice(0, 10);
+    const result = await request("/v1/companies/" + companyId + "/accounting-periods");
+    const periods: Period[] = result.accounting_periods || result.periods || [];
+    const period = periods.find((p) => p.status === "open" && p.starts_on <= day && p.ends_on >= day);
+    if (!period) throw new Error(tr("لا توجد فترة مفتوحة لليوم التالي."));
+    await request("/v1/companies/" + companyId + "/journal-entries/" + item.journal_entry_id + "/reverse", { method: "POST", body: JSON.stringify({ period_id: period.period_id || period.id, reversal_date: day }) });
   }
 
   const options = (type: string) => accounts.filter((a) => a.account_type === type).map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>);
@@ -107,5 +135,20 @@ export default function ExchangeRatesPage() {
       <label>{tr("حساب خسائر العملة")}<select required value={loss} onChange={(e) => setLoss(e.target.value)}><option value="">{tr("اختر الحساب")}</option>{options("expense")}</select></label>
       <button disabled={saving || !companyId}>{tr("حفظ")}</button>
     </form></section>
+    <section className="panel"><h2>{tr("إعادة تقييم نهاية الفترة")}</h2><p className="muted">{tr("تنشئ مسودة قيد بفرق العملة على الفواتير الأجنبية المفتوحة. بعد ترحيلها أنشئ قيد العكس في اليوم التالي ثم رحّله.")}</p>
+      <form className="form-grid" onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => request("/v1/companies/" + companyId + "/fx-revaluations", { method: "POST", body: JSON.stringify({ as_of: asOf, rates: Object.fromEntries(closing.map((c) => [c.currency.toUpperCase(), c.rate])) }) }), tr("تم إنشاء مسودة قيد إعادة التقييم.")); }}>
+        <label>{tr("تاريخ الإقفال")}<input required type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></label>
+        {closing.map((c, index) => <div className="form-grid" key={index}>
+          <label>{tr("العملة")}<input required pattern="[A-Za-z]{3}" maxLength={3} value={c.currency} onChange={(e) => setClosing(closing.map((x, i) => i === index ? { ...x, currency: e.target.value } : x))} /></label>
+          <label>{tr("سعر الإقفال")}<input required type="number" min="0" step="any" value={c.rate} onChange={(e) => setClosing(closing.map((x, i) => i === index ? { ...x, rate: e.target.value } : x))} /></label>
+        </div>)}
+        <button type="button" className="button-secondary" onClick={() => setClosing([...closing, { currency: "", rate: "" }])}>{tr("إضافة عملة")}</button>
+        <button disabled={saving || !companyId}>{tr("إنشاء مسودة القيد")}</button>
+      </form>
+      <div className="table-wrap"><table><thead><tr><th>{tr("التاريخ")}</th><th>{tr("الأسعار")}</th><th>{tr("قيد اليومية:")}</th><th>{tr("إجراء")}</th></tr></thead><tbody>
+        {revaluations.map((r) => <tr key={r.id}><td>{r.as_of}</td><td>{Object.entries(r.rates).map(([k, v]) => k + " " + v).join(" · ")}</td><td>{r.journal_entry_id}</td><td><button type="button" disabled={saving} onClick={() => void run(() => reverse(r), tr("تم إنشاء مسودة قيد العكس."))}>{tr("إنشاء قيد العكس")}</button></td></tr>)}
+        {!revaluations.length && <tr><td colSpan={4}>{tr("لا توجد إعادة تقييم بعد.")}</td></tr>}
+      </tbody></table></div>
+    </section>
   </main>;
 }
