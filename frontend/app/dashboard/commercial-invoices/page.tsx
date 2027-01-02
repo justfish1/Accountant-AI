@@ -225,7 +225,8 @@ export default function CommercialInvoicesPage() {
       setNotice("تم اعتماد الفاتورة. لم يتم إنشاء قيد أو ترحيل أي مبلغ.");
       await loadInvoices();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر اعتماد الفاتورة");
+      const message = e instanceof Error ? e.message : "تعذر اعتماد الفاتورة";
+      setError(message === "Customer credit limit exceeded" ? "لا يمكن الاعتماد: ستتجاوز الفاتورة حد الائتمان للعميل." : message);
     } finally {
       setSaving(false);
     }

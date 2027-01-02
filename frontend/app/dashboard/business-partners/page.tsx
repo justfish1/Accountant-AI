@@ -178,7 +178,7 @@ export default function BusinessPartnersPage() {
           <label>الهاتف<input maxLength={40} value={form.phone} onChange={e => setForm({...form,phone:e.target.value})} /></label>
           <label>العملة<input required minLength={3} maxLength={3} pattern="[A-Za-z]{3}" value={form.currency} onChange={e => setForm({...form,currency:e.target.value})} /></label>
           <label>مدة السداد بالأيام<input type="number" min="0" max="365" value={form.payment_terms_days} onChange={e => setForm({...form,payment_terms_days:e.target.value})} /></label>
-          <label>حد الائتمان<input type="number" min="0" step="0.0001" value={form.credit_limit} onChange={e => setForm({...form,credit_limit:e.target.value})} /></label>
+          <label>حد الائتمان (0 = بدون حد)<input type="number" min="0" step="0.0001" value={form.credit_limit} onChange={e => setForm({...form,credit_limit:e.target.value})} /></label>
           <button className="bp-submit" disabled={saving || !companyId}>{saving ? "جارٍ الحفظ..." : "حفظ الطرف التجاري"}</button>
         </form>
       </section>

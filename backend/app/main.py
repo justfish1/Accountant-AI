@@ -1019,7 +1019,13 @@ def approve_commercial_invoice(
     if response.status_code in (401, 403):
         raise HTTPException(status_code=403, detail="Invoice approval permission denied")
     if response.status_code == 400:
-        raise HTTPException(status_code=422, detail="Invoice approval was rejected")
+        detail = "Invoice approval was rejected"
+        try:
+            if response.json().get("message") == "Customer credit limit exceeded":
+                detail = "Customer credit limit exceeded"
+        except (ValueError, AttributeError):
+            pass
+        raise HTTPException(status_code=422, detail=detail)
     if response.status_code not in (200, 201):
         raise HTTPException(status_code=502, detail="Unable to approve commercial invoice")
     try:
