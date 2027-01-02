@@ -1,5 +1,6 @@
 "use client";
 
+import { downloadCsv } from "@/lib/csv-download";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { locale, tr } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
@@ -83,6 +84,7 @@ export default function VatReportPage() {
       <button disabled={!companyId}>{tr("عرض التقرير")}</button>
     </form></section>
     {report && <section className="panel"><h2>{tr("الملخص")}</h2>
+      <button type="button" className="button-secondary" onClick={() => downloadCsv("vat-" + from + "-" + to + ".csv", [tr("النوع"), tr("الكود"), tr("النسبة %"), tr("الوعاء"), tr("الضريبة")], report.lines.map((l) => [l.direction === "output" ? tr("مبيعات") : tr("مشتريات"), l.code || "", Number(l.rate), Number(l.base_amount), Number(l.tax_amount)]))}>{tr("تصدير CSV")}</button>
       <p>{tr("ضريبة المخرجات (المبيعات):")} <strong>{money(report.output_tax)}</strong></p>
       <p>{tr("ضريبة المدخلات (المشتريات):")} <strong>{money(report.input_tax)}</strong></p>
       <p>{tr("الصافي من الفواتير (مخرجات ناقص مدخلات):")} <strong>{money(Number(report.output_tax) - Number(report.input_tax))}</strong></p>

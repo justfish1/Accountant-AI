@@ -1,5 +1,6 @@
 "use client";
 
+import { downloadCsv } from "@/lib/csv-download";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { locale, tr } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
@@ -75,6 +76,7 @@ export default function GroupReportPage() {
     {report && <section className="panel"><p className="muted">{tr("الشركات المشمولة:")} {report.companies.join(" · ") || "—"}</p>
       {report.excluded_companies.length > 0 && <div className="alert alert-error" role="alert">{tr("شركات مستبعدة لأن عملتها مختلفة:")} {report.excluded_companies.join(" · ")}</div>}
       {Number(report.elimination_difference) !== 0 && <div className="alert alert-error" role="alert">{tr("الأرصدة البينية المستبعدة غير متطابقة. الفرق: {0}", money(report.elimination_difference))}</div>}
+      <button type="button" className="button-secondary" onClick={() => downloadCsv("group-trial-balance-" + asOf + ".csv", [tr("الكود"), tr("الحساب"), tr("مدين"), tr("دائن")], kept.map((r) => [r.code, r.name, Math.max(Number(r.balance), 0), Math.max(-Number(r.balance), 0)]))}>{tr("تصدير CSV")}</button>
       <div className="table-wrap"><table><thead><tr><th>{tr("الكود")}</th><th>{tr("الحساب")}</th><th>{tr("مدين")}</th><th>{tr("دائن")}</th></tr></thead><tbody>
         {report.rows.map((r) => <tr key={r.code}><td>{r.code}</td><td>{r.name}{r.mixed_types ? " " + tr("(نوع الحساب مختلف بين الشركات)") : ""}{r.eliminated ? " " + tr("(مستبعد)") : ""}</td><td>{Number(r.balance) > 0 ? money(r.balance) : ""}</td><td>{Number(r.balance) < 0 ? money(-Number(r.balance)) : ""}</td></tr>)}
         {!report.rows.length && <tr><td colSpan={4}>{tr("لا توجد أرصدة مرحلة.")}</td></tr>}

@@ -51,3 +51,13 @@ def test_unknown_field_is_rejected_before_the_database(monkeypatch):
 
     assert response.status_code == 422
     assert captured == {}
+
+
+def test_salary_payment_route_is_not_taken_for_a_run_action(monkeypatch):
+    reply = SimpleNamespace(status_code=200, json=lambda: "entry-1")
+    response, captured = call(monkeypatch, reply, BASE + "/runs/00000000-0000-4000-8000-000000000001/payment", {
+        "account_id": "00000000-0000-4000-8000-000000000002", "payment_date": "2026-06-30",
+    })
+
+    assert response.status_code == 201
+    assert captured["url"].endswith("/rpc/pay_payroll_run")

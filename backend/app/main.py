@@ -3810,6 +3810,10 @@ _PAYROLL_ERRORS = {
     "Entry date must be inside an open accounting period",
     "Payroll run action is not allowed",
     "Creator cannot approve their own payroll run",
+    "Post the payroll journal before paying salaries",
+    "Salaries for this run already have a payment entry",
+    "Choose an active cash or bank account",
+    "Reverse the salary payment before voiding the run",
 }
 
 
@@ -3994,7 +3998,7 @@ def get_payroll(company_id: str, user: dict = Depends(get_current_user)) -> dict
         "employees": _payroll_request(user, "get", "employees", params={
             **scope, "select": "id,employee_code,full_name,monthly_salary,insurable_salary,is_active", "order": "employee_code.asc", "limit": "1000"}),
         "runs": _payroll_request(user, "get", "payroll_runs", params={
-            **scope, "select": "id,payroll_month,status,journal_entry_id,payroll_run_lines(employee_code,full_name,gross,employee_si,employer_si,income_tax,net_pay)",
+            **scope, "select": "id,payroll_month,status,journal_entry_id,payment_journal_entry_id,payroll_run_lines(employee_code,full_name,gross,employee_si,employer_si,income_tax,net_pay)",
             "order": "payroll_month.desc", "limit": "24"}),
     }
 
@@ -4037,6 +4041,22 @@ def create_payroll_run(company_id: str, payload: PayrollRunRequest, user: dict =
         "p_company_id": company_id, "p_month": payload.payroll_month.isoformat(),
     })
     return {"run_id": run_id}
+
+
+class PayrollPaymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_id: UUID
+    payment_date: date
+
+
+@app.post("/v1/companies/{company_id}/payroll/runs/{run_id}/payment", tags=["payroll"], status_code=201)
+def pay_payroll_run(company_id: str, run_id: UUID, payload: PayrollPaymentRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    entry_id = _payroll_request(user, "post", "rpc/pay_payroll_run", json={
+        "p_company_id": company_id, "p_run_id": str(run_id),
+        "p_account_id": str(payload.account_id), "p_date": payload.payment_date.isoformat(),
+    })
+    return {"journal_entry_id": entry_id}
 
 
 @app.post("/v1/companies/{company_id}/payroll/runs/{run_id}/{action}", tags=["payroll"])

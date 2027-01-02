@@ -82,3 +82,4 @@
 [dir=ltr] .company-selected{box-shadow:inset 3px 0 #18a999}
 [dir=ltr] .user-info strong,[dir=ltr] .balance-row b,[dir=ltr] .ai-metric strong{text-align:left}
 .language-toggle{position:fixed;inset-block-end:14px;inset-inline-end:14px;z-index:50;border:1px solid #cfd9e3;background:#fff;color:#17334b;border-radius:20px;padding:7px 14px;font-size:11px;font-weight:700;box-shadow:0 4px 14px #142a4022}
+@media print{body:has(.print-area) *{visibility:hidden}body:has(.print-area) .print-area,body:has(.print-area) .print-area *{visibility:visible}.print-area{position:absolute;inset-block-start:0;inset-inline-start:0;width:100%}.print-area .no-print,.print-area .no-print *{visibility:hidden}}
