@@ -3642,6 +3642,93 @@ def list_cash_flow_statement(
     # Never return a truncated financial report as if it were complete.
     raise HTTPException(status_code=502, detail="Cash flow report exceeds the supported 100,000-row retrieval window")
 
+class CreateCostCenterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=30)
+    name: str = Field(min_length=1, max_length=160)
+
+
+class AssignCostCenterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cost_center_id: UUID | None = None
+
+
+_COST_CENTER_ERRORS = {
+    "Cost centers can only change on original draft entries",
+    "Cost centers apply to revenue and expense lines only",
+    "Cost center not available",
+}
+
+
+def _cost_center_rpc(user: dict, rpc_name: str, payload: dict[str, Any]) -> Any:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cost center service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Cost center permission denied")
+    if response.status_code == 409:
+        raise HTTPException(status_code=409, detail="Cost center code already exists")
+    if response.status_code == 400:
+        message = response.json().get("message")
+        detail = message if message in _COST_CENTER_ERRORS else "Cost center request was rejected"
+        raise HTTPException(status_code=422, detail=detail)
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to process cost center request")
+    return response.json()
+
+
+@app.get("/v1/companies/{company_id}/cost-centers", tags=["cost centers"])
+def list_cost_centers(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/cost_centers",
+            params={"select": "id,code,name,is_active", "company_id": f"eq.{company_id}", "order": "code.asc", "limit": "500"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Cost center service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve cost centers")
+    return {"cost_centers": response.json()}
+
+
+@app.post("/v1/companies/{company_id}/cost-centers", tags=["cost centers"], status_code=201)
+def create_cost_center(company_id: str, payload: CreateCostCenterRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    result = _cost_center_rpc(user, "create_cost_center", {"p_company_id": company_id, "p_code": payload.code, "p_name": payload.name})
+    return {"cost_center_id": result}
+
+
+@app.get("/v1/companies/{company_id}/cost-center-draft-lines", tags=["cost centers"])
+def list_cost_center_draft_lines(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    return {"lines": _cost_center_rpc(user, "get_draft_cost_center_lines", {"p_company_id": company_id})}
+
+
+@app.patch("/v1/companies/{company_id}/journal-lines/{line_id}/cost-center", tags=["cost centers"])
+def set_journal_line_cost_center(company_id: str, line_id: UUID, payload: AssignCostCenterRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    result = _cost_center_rpc(user, "set_journal_line_cost_center", {
+        "p_company_id": company_id, "p_line_id": str(line_id),
+        "p_cost_center_id": str(payload.cost_center_id) if payload.cost_center_id else None,
+    })
+    return {"line_id": result}
+
+
+@app.get("/v1/companies/{company_id}/cost-center-report", tags=["cost centers"])
+def get_cost_center_report(company_id: str, from_date: date, to_date: date, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    if from_date > to_date:
+        raise HTTPException(status_code=422, detail="from_date cannot follow to_date")
+    return {"rows": _cost_center_rpc(user, "get_cost_center_report", {
+        "p_company_id": company_id, "p_from": from_date.isoformat(), "p_to": to_date.isoformat(),
+    })}
+
+
 @app.get("/v1/companies/{company_id}/cash-flow-statement-indirect", tags=["cash flow"])
 def get_indirect_cash_flow_statement(
     company_id: str, from_date: date, to_date: date, user: dict = Depends(get_current_user),
