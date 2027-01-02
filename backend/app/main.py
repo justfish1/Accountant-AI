@@ -3886,6 +3886,66 @@ def get_vat_report(
     return response.json()
 
 
+_REVALUATION_ERRORS = {
+    "Invalid revaluation date or rates",
+    "A revaluation already exists for this date",
+    "Set the exchange gain and loss accounts first",
+    "Entry date must be inside an open accounting period",
+    "A closing rate is missing for an open currency",
+    "There is no exchange difference to record",
+}
+
+
+class FxRevaluationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    as_of: date
+    rates: dict[str, Decimal] = Field(min_length=1, max_length=30)
+
+
+@app.get("/v1/companies/{company_id}/fx-revaluations", tags=["exchange rates"])
+def list_fx_revaluations(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/fx_revaluations",
+            headers=_supabase_headers(user), timeout=15.0,
+            params={"company_id": f"eq.{company_id}", "select": "id,as_of,rates,journal_entry_id", "order": "as_of.desc", "limit": "36"},
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Revaluation service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to load revaluations")
+    return {"revaluations": response.json()}
+
+
+@app.post("/v1/companies/{company_id}/fx-revaluations", tags=["exchange rates"], status_code=201)
+def create_fx_revaluation(company_id: str, payload: FxRevaluationRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    if any(len(code) != 3 or not code.isalpha() or not rate.is_finite() or rate <= 0 for code, rate in payload.rates.items()):
+        raise HTTPException(status_code=422, detail="Invalid revaluation date or rates")
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/create_fx_revaluation",
+            headers=_supabase_headers(user), timeout=20.0,
+            json={"p_company_id": company_id, "p_as_of": payload.as_of.isoformat(),
+                  "p_rates": {code.upper(): str(rate) for code, rate in payload.rates.items()}},
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Revaluation service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Revaluation permission denied")
+    if response.status_code == 400:
+        try:
+            message = response.json().get("message")
+        except (ValueError, AttributeError):
+            message = None
+        raise HTTPException(status_code=422, detail=message if message in _REVALUATION_ERRORS else "Revaluation was rejected")
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to create revaluation")
+    return {"revaluation_id": response.json()}
+
+
 @app.get("/v1/companies/{company_id}/payroll", tags=["payroll"])
 def get_payroll(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     scope = {"company_id": f"eq.{company_id}"}
