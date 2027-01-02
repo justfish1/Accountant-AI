@@ -1104,6 +1104,7 @@ export default function Dashboard({ email }: { email: string }) {
       <a className="nav-item" href="/dashboard/budgets">▤ <span>{tr("الموازنات ومقارنة الأداء")}</span></a>
       <a className="nav-item" href="/dashboard/cost-centers">◎ <span>{tr("مراكز التكلفة")}</span></a>
       <a className="nav-item" href="/dashboard/exchange-rates">⇄ <span>{tr("أسعار الصرف")}</span></a>
+      <a className="nav-item" href="/dashboard/payroll">☰ <span>{tr("المرتبات")}</span></a>
       <a className="nav-item" href="/dashboard/sales-stock-issue">▤ <span>{tr("صرف بضاعة للمبيعات")}</span></a>
       <a className="nav-item" href="/dashboard/fixed-assets">▤ <span>{tr("الأصول الثابتة")}</span></a>
       <a className="nav-item" href="/dashboard/asset-disposal">⊖ <span>{tr("بيع واستبعاد الأصول")}</span></a>
