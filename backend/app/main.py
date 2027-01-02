@@ -3284,6 +3284,89 @@ def post_fixed_asset_depreciation_run(company_id: str, run_id: UUID, user: dict 
     return {"depreciation_run": rows[0], "asset_balances_updated": True, "journal_created": False, "journal_required": True, "journal_posted": True}
 
 
+class CreateFixedAssetDisposalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    disposal_date: date
+    proceeds: Decimal = Field(ge=0, max_digits=20, decimal_places=4)
+    asset_account_id: UUID
+    proceeds_account_id: UUID | None = None
+    gain_loss_account_id: UUID | None = None
+
+
+_DISPOSAL_ERRORS = {
+    "Only an active asset can be disposed",
+    "Invalid disposal date or proceeds",
+    "Asset already has a disposal",
+    "Resolve open or later depreciation runs before disposal",
+    "Disposal accounts do not match the disposal",
+    "Entry date must be inside an open accounting period",
+    "Pending disposal not found",
+    "Post the disposal journal first",
+}
+
+
+def _disposal_rpc(user: dict, rpc_name: str, payload: dict[str, Any]) -> str:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/rpc/{rpc_name}",
+            json=payload, headers=_supabase_headers(user), timeout=15.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Fixed asset service temporarily unavailable") from exc
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="Fixed asset permission denied")
+    if response.status_code == 400:
+        message = response.json().get("message")
+        detail = message if message in _DISPOSAL_ERRORS else "Fixed asset request was rejected"
+        raise HTTPException(status_code=422, detail=detail)
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to process fixed asset disposal")
+    result = response.json()
+    if not isinstance(result, str):
+        raise HTTPException(status_code=502, detail="Fixed asset operation could not be confirmed")
+    return result
+
+
+@app.get("/v1/companies/{company_id}/fixed-asset-disposals", tags=["fixed assets"])
+def list_fixed_asset_disposals(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/fixed_asset_disposals",
+            params={"select": "id,asset_id,disposal_date,proceeds,accumulated_depreciation,gain_loss,journal_entry_id,status", "company_id": f"eq.{company_id}", "order": "created_at.desc", "limit": "200"},
+            headers=_supabase_headers(user), timeout=10.0,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Fixed asset service temporarily unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to retrieve fixed asset disposals")
+    return {"fixed_asset_disposals": response.json()}
+
+
+@app.post("/v1/companies/{company_id}/fixed-assets/{asset_id}/disposal", tags=["fixed assets"], status_code=201)
+def create_fixed_asset_disposal(company_id: str, asset_id: UUID, payload: CreateFixedAssetDisposalRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    disposal_id = _disposal_rpc(user, "create_fixed_asset_disposal", {
+        "p_company_id": company_id,
+        "p_asset_id": str(asset_id),
+        "p_disposal_date": payload.disposal_date.isoformat(),
+        "p_proceeds": str(payload.proceeds),
+        "p_asset_account_id": str(payload.asset_account_id),
+        "p_proceeds_account_id": str(payload.proceeds_account_id) if payload.proceeds_account_id else None,
+        "p_gain_loss_account_id": str(payload.gain_loss_account_id) if payload.gain_loss_account_id else None,
+    })
+    return {"disposal_id": disposal_id, "draft_only": True}
+
+
+@app.post("/v1/companies/{company_id}/fixed-asset-disposals/{disposal_id}/{action}", tags=["fixed assets"])
+def resolve_fixed_asset_disposal(company_id: str, disposal_id: UUID, action: Literal["complete", "cancel"], user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    status = _disposal_rpc(user, "resolve_fixed_asset_disposal", {
+        "p_company_id": company_id, "p_disposal_id": str(disposal_id), "p_action": action,
+    })
+    return {"status": status}
+
+
 # Cash-flow, company-tax, and ETA PreProd integration endpoints.
 class CommercialInvoiceLineTaxInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
