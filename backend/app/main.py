@@ -3754,6 +3754,143 @@ def set_exchange_difference_accounts(company_id: str, payload: SetFxAccountsRequ
     return {"saved": True}
 
 
+_PAYROLL_ERRORS = {
+    "Invalid tax brackets",
+    "Payroll accounts must be active expense and liability accounts",
+    "Set up payroll settings first",
+    "No active employees",
+    "A payroll run already exists for this month",
+    "Deductions exceed the salary for an employee",
+    "Entry date must be inside an open accounting period",
+    "Payroll run action is not allowed",
+    "Creator cannot approve their own payroll run",
+}
+
+
+def _payroll_request(user: dict, method: str, path: str, **kwargs: Any) -> Any:
+    settings = get_settings()
+    send = httpx.post if method == "post" else httpx.get
+    try:
+        response = send(
+            f"{str(settings.supabase_url).rstrip('/')}/rest/v1/{path}",
+            headers=_supabase_headers(user), timeout=20.0, **kwargs,
+        )
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=503, detail="Payroll service temporarily unavailable") from exc
+    if response.status_code in (400, 401, 403):
+        try:
+            message = response.json().get("message")
+        except (ValueError, AttributeError):
+            message = None
+        if response.status_code == 400:
+            raise HTTPException(status_code=422, detail=message if message in _PAYROLL_ERRORS else "Payroll request was rejected")
+        raise HTTPException(status_code=403, detail=message if message in _PAYROLL_ERRORS else "Payroll permission denied")
+    if response.status_code != 200:
+        raise HTTPException(status_code=502, detail="Unable to process payroll request")
+    return response.json()
+
+
+class TaxBracket(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    up_to: Decimal | None = Field(default=None, gt=0)
+    rate: Decimal = Field(ge=0, le=100)
+
+
+class PayrollSettingsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    employee_si_rate: Decimal = Field(ge=0, le=100)
+    employer_si_rate: Decimal = Field(ge=0, le=100)
+    si_min_base: Decimal = Field(ge=0)
+    si_max_base: Decimal | None = Field(default=None, ge=0)
+    annual_exemption: Decimal = Field(ge=0)
+    tax_brackets: list[TaxBracket] = Field(min_length=1, max_length=20)
+    salary_expense_account_id: UUID
+    employer_si_expense_account_id: UUID
+    si_payable_account_id: UUID
+    tax_payable_account_id: UUID
+    salaries_payable_account_id: UUID
+
+
+class EmployeeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    employee_code: str = Field(min_length=1, max_length=30)
+    full_name: str = Field(min_length=1, max_length=160)
+    monthly_salary: Decimal = Field(gt=0, max_digits=20, decimal_places=4)
+    insurable_salary: Decimal | None = Field(default=None, ge=0, max_digits=20, decimal_places=4)
+    is_active: bool = True
+
+
+class PayrollRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    payroll_month: date
+
+
+@app.get("/v1/companies/{company_id}/payroll", tags=["payroll"])
+def get_payroll(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    scope = {"company_id": f"eq.{company_id}"}
+    settings_rows = _payroll_request(user, "get", "payroll_settings", params={**scope, "select": "*"})
+    return {
+        "settings": settings_rows[0] if settings_rows else None,
+        "employees": _payroll_request(user, "get", "employees", params={
+            **scope, "select": "id,employee_code,full_name,monthly_salary,insurable_salary,is_active", "order": "employee_code.asc", "limit": "1000"}),
+        "runs": _payroll_request(user, "get", "payroll_runs", params={
+            **scope, "select": "id,payroll_month,status,journal_entry_id,payroll_run_lines(employee_code,full_name,gross,employee_si,employer_si,income_tax,net_pay)",
+            "order": "payroll_month.desc", "limit": "24"}),
+    }
+
+
+@app.post("/v1/companies/{company_id}/payroll/settings", tags=["payroll"])
+def save_payroll_settings(company_id: str, payload: PayrollSettingsRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    _payroll_request(user, "post", "rpc/save_payroll_settings", json={
+        "p_company_id": company_id,
+        "p_employee_rate": str(payload.employee_si_rate), "p_employer_rate": str(payload.employer_si_rate),
+        "p_min_base": str(payload.si_min_base),
+        "p_max_base": None if payload.si_max_base is None else str(payload.si_max_base),
+        "p_exemption": str(payload.annual_exemption),
+        "p_brackets": [
+            {"up_to": None if bracket.up_to is None else str(bracket.up_to), "rate": str(bracket.rate)}
+            for bracket in payload.tax_brackets
+        ],
+        "p_salary_expense": str(payload.salary_expense_account_id),
+        "p_employer_expense": str(payload.employer_si_expense_account_id),
+        "p_si_payable": str(payload.si_payable_account_id),
+        "p_tax_payable": str(payload.tax_payable_account_id),
+        "p_salaries_payable": str(payload.salaries_payable_account_id),
+    })
+    return {"saved": True}
+
+
+@app.post("/v1/companies/{company_id}/payroll/employees", tags=["payroll"])
+def save_employee(company_id: str, payload: EmployeeRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    employee_id = _payroll_request(user, "post", "rpc/save_employee", json={
+        "p_company_id": company_id, "p_code": payload.employee_code, "p_name": payload.full_name,
+        "p_salary": str(payload.monthly_salary),
+        "p_insurable": None if payload.insurable_salary is None else str(payload.insurable_salary),
+        "p_active": payload.is_active,
+    })
+    return {"employee_id": employee_id}
+
+
+@app.post("/v1/companies/{company_id}/payroll/runs", tags=["payroll"], status_code=201)
+def create_payroll_run(company_id: str, payload: PayrollRunRequest, user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    run_id = _payroll_request(user, "post", "rpc/create_payroll_run", json={
+        "p_company_id": company_id, "p_month": payload.payroll_month.isoformat(),
+    })
+    return {"run_id": run_id}
+
+
+@app.post("/v1/companies/{company_id}/payroll/runs/{run_id}/{action}", tags=["payroll"])
+def advance_payroll_run(company_id: str, run_id: UUID, action: Literal["approve", "journal", "void"], user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    status = _payroll_request(user, "post", "rpc/advance_payroll_run", json={
+        "p_company_id": company_id, "p_run_id": str(run_id), "p_action": action,
+    })
+    return {"status": status}
+
+
 @app.get("/v1/companies/{company_id}/cost-centers", tags=["cost centers"])
 def list_cost_centers(company_id: str, user: dict = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
